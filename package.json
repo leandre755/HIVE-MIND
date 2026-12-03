@@ -86,7 +86,7 @@
     "simple-git": "^3.36.0",
     "strip-ansi": "^7.2.0",
     "strip-json-comments": "^5.0.3",
-    "tar": "^7.5.19",
+    "tar": "^8.0.2",
     "telegram": "^2.26.22",
     "tree-sitter-wasms": "^0.1.13",
     "web-tree-sitter": "^0.27.0",
