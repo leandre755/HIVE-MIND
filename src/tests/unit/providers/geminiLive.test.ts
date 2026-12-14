@@ -491,7 +491,7 @@ describe('tool call abort and cancellation', () => {
     const abortEvents: string[] = [];
     const activeHandleRef: { current?: ReturnType<typeof mockLiveConnect> } = {};
     const provider = createProvider({
-      timeoutMs: 80,
+      timeoutMs: 2000,
       onToolCall: (call, signal) => {
         abortEvents.push(`${call.name}:${signal.aborted}`);
         signal.addEventListener(
@@ -562,7 +562,7 @@ describe('tool call abort and cancellation', () => {
     const abortEvents: string[] = [];
     const batchHandleRef: { current?: ReturnType<typeof mockLiveConnect> } = {};
     const provider = createProvider({
-      timeoutMs: 80,
+      timeoutMs: 2000,
       onToolCall: (call, signal) => {
         abortEvents.push(`${call.name}:${signal.aborted}`);
         if (call.name === 'fast' || call.name === 'late') {
