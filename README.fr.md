@@ -40,7 +40,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Version-1.0.0-0D1117?style=flat-square&labelColor=0D1117&color=3FB950" alt="Version" />
   <img src="https://img.shields.io/badge/TypeScript-7.0.2-0D1117?style=flat-square&labelColor=0D1117&color=3178C6&logo=typescript&logoColor=white" alt="TypeScript 7.0.2" />
-  <img src="https://img.shields.io/badge/Node.js-22+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.12.0+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22.12.0+" />
   <img src="https://img.shields.io/badge/Licence-Apache--2.0-0D1117?style=flat-square&labelColor=0D1117&color=F0883E" alt="Apache 2.0" />
 </p>
 
@@ -173,7 +173,7 @@ Le Smart Router bicouche orchestre **8 familles d'adaptateurs natifs** et **22+ 
 > **Note** — HIVE-MIND est un **harnais de recherche expérimental**, pas un produit. Les interfaces sont instables et peuvent changer sans préavis.
 
 <details>
-<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Cloner &amp; Installer (Node 22+ requis)</b></summary>
+<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Cloner &amp; Installer (Node 22.12.0+ requis)</b></summary>
 
 ```bash
 # Cloner le harnais
@@ -237,7 +237,6 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
     <img alt="Aperçu de la Structure du Répertoire HIVE-MIND" src="https://i.ibb.co/gLrbpqN0/Image-Codex-19-sept-2026-21-05-01.png" width="100%" style="border-radius: 10px;" />
   </picture>
 </p>
-
 
 ---
 

@@ -46,9 +46,8 @@ export class CleanupService {
     try {
       return safeLstatSync(filePath);
     } catch (e: unknown) {
-      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT')
         console.warn(`[Cleanup] Erreur stat ${file}: ${e instanceof Error ? e.message : e}`);
-      }
       return null;
     }
   }

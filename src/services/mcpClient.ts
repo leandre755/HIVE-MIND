@@ -44,40 +44,40 @@ function extractErrorMessage(error: unknown): string {
   return 'Unknown error';
 }
 
-const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-function buildSseTransport(name: string, def: Record<string, unknown>): SSEClientTransport {
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+function buildSseTransport(name: string, def: Rec): SSEClientTransport {
   const rawUrl = typeof def.url === 'string' ? def.url.trim() : '';
   if (!rawUrl) throw new Error(`[MCP] Server ${name} (sse) missing required url`);
   const parsed = new URL(rawUrl);
-  const okProto = parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  if (!okProto) throw new Error(`[MCP] Server ${name} (sse) requires http/https`);
+  if (!/^https?:$/.test(parsed.protocol))
+    throw new Error(`[MCP] Server ${name} (sse) requires http/https`);
   return new SSEClientTransport(parsed);
 }
 const isStr = (v: unknown): v is string => typeof v === 'string';
-function buildStdioTransport(name: string, def: Record<string, unknown>): StdioClientTransport {
+function buildStdioTransport(name: string, def: Rec): StdioClientTransport {
   const command = typeof def.command === 'string' ? def.command.trim() : '';
   if (!command) throw new Error(`[MCP] Server ${name} (stdio) missing required command`);
   const args = Array.isArray(def.args) ? def.args.filter(isStr) : [];
   const isPair = (e: [string, unknown]): e is [string, string] => isStr(e[1]);
-  const pairs = isPlainRecord(def.env) ? Object.entries(def.env).filter(isPair) : null;
+  const pairs = isRec(def.env) ? Object.entries(def.env).filter(isPair) : null;
   const opt = pairs ? { command, args, env: Object.fromEntries(pairs) } : { command, args };
   return new StdioClientTransport(opt);
 }
 function buildTransport(name: string, def: unknown): SSEClientTransport | StdioClientTransport {
-  if (!isPlainRecord(def)) throw new Error(`[MCP] Invalid config for server ${name}`);
+  if (!isRec(def)) throw new Error(`[MCP] Invalid config for server ${name}`);
   if (def.type === 'sse') return buildSseTransport(name, def);
   if (def.type === 'stdio') return buildStdioTransport(name, def);
   throw new Error(`[MCP] Server ${name} has unsupported transport type: ${String(def.type)}`);
 }
-function resolveMcpError(r: Record<string, unknown>): string {
+function resolveMcpError(r: Rec): string {
   const c = Array.isArray(r.content) ? (r.content as McpToolContent[]) : [];
   const t = c.flatMap((b) => (b.type === 'text' && isStr(b.text) ? [b.text] : [])).join('\n');
-  const sc = isPlainRecord(r.structuredContent) ? JSON.stringify(r.structuredContent) : '';
+  const sc = isRec(r.structuredContent) ? JSON.stringify(r.structuredContent) : '';
   return t.trim() || sc || (isStr(r.error) ? r.error : '') || 'Unknown MCP error';
 }
-function resolveMcpContent(r: Record<string, unknown>, c: unknown[], texts: string): McpToolResult {
-  const sc = isPlainRecord(r.structuredContent) ? r.structuredContent : undefined;
+function resolveMcpContent(r: Rec, c: unknown[], texts: string): McpToolResult {
+  const sc = isRec(r.structuredContent) ? r.structuredContent : undefined;
   if (!sc) return { success: true, data: texts || (c.length ? c : ''), raw: c };
   const data = texts ? { text: texts, structuredContent: sc } : sc;
   return { success: true, data, structuredContent: sc, raw: c.length ? c : sc };
@@ -88,13 +88,14 @@ async function listAllTools(c: Client) {
   const out: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
   const seen = new Set<string>();
   for (let i = 0, cur: string | undefined; i < 100; i++) {
-    const r = await c.listTools(cur ? { cursor: cur } : undefined);
+    const r = await c.listTools(cur !== undefined ? { cursor: cur } : undefined);
     out.push(...r.tools);
-    if (!r.nextCursor || seen.has(r.nextCursor)) break;
+    if (r.nextCursor === undefined) return out;
+    if (seen.has(r.nextCursor)) throw new Error('[MCP] Repeated pagination cursor');
     cur = r.nextCursor;
     seen.add(cur);
   }
-  return out;
+  throw new Error('[MCP] Pagination limit exceeded');
 }
 class McpClientService {
   private clients: Map<string, Client> = new Map();
@@ -107,7 +108,7 @@ class McpClientService {
     if (existsSync(configPath)) {
       try {
         const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf-8'));
-        if (isPlainRecord(parsed)) return parsed;
+        if (isRec(parsed)) return parsed;
         console.error('[MCP] Invalid .mcprc root: expected JSON object');
       } catch (error: unknown) {
         console.error('[MCP] Failed to parse .mcprc', extractErrorMessage(error));

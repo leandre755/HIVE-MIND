@@ -1,5 +1,24 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-14 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 11 : remédiation CodeRabbit `6076204737` [4 fils + outside-diff] + arbitrage LoC `3640`)
+
+### Contexte & Défauts corrigés (Round 11)
+- `src/providers/geminiLive.ts` (`PRRT_kwDOT0y8pM68cLcp`, Major) : ajout de `LiveSock`, `LiveWsF`, `scopeLive(live, onC, exp)` par instance via `Object.create` (sans mutation partagée de `this.ai.live`), et nettoyage `pending`/`timedOut`/`closeTarget` dans `_openAndRunTurn` à l'expiration du délai `connect()` (pré- ou post-`onopen`).
+- `src/services/mcpClient.ts` (`PRRT_kwDOT0y8pM68cLcw` & `PRRT_kwDOT0y8pM68cLc1`, Minor) : `listAllTools(c)` transmet `{ cursor: cur }` dès que `cur !== undefined` (y compris `''`), termine normalement uniquement quand `r.nextCursor === undefined`, lève `[MCP] Repeated pagination cursor` sur curseur déjà vu avant retour, et lève `[MCP] Pagination limit exceeded` après `100` pages si un curseur de continuation subsiste.
+- `README.md` (`43, 176`), `README.fr.md` (`43, 176`), `ARCHITECTURE.md` (`127`) : prérequis Node.js aligné sur `22.12.0+` / `>= 22.12.0` (`package.json:38`).
+- Suites unitaires dépaquetées en `it(...)` isolés avec `beforeEach` complet (`TOTAL_PR_CODE_LOC=3640`, accepté par `@leandre755`) : `geminiLive.test.ts` (`34`), `mcpClient.test.ts` (`18`), `visualReporterPlugin.test.ts` (`13`: `11` + `2` `CleanupService`), `schedulerCron.test.ts` (`5`).
+
+### Résultats d'exécution vérifiés (Round 11)
+- `npm run build` (`tsc --noEmit`) : exit `0`.
+- `npm run lint:fast` (`oxlint --deny-warnings src/`) : exit `0` (`Found 0 warnings and 0 errors. Finished in 434ms on 375 files with 96 rules using 4 threads.`).
+- `npx eslint --max-warnings 0` sur les `10` fichiers `.ts` de la PR : exit `0`.
+- `npx prettier --check` sur les `10` fichiers `.ts` + `README.md`, `README.fr.md`, `ARCHITECTURE.md` : exit `0`.
+- `npx depcruise --validate .dependency-cruiser.cjs src` : exit `0` (`1 dependency violations (0 errors, 1 warnings)`, cycle préexistant).
+- `TZ=America/New_York npm run test:unit -- --runInBand --coverage` : exit `0`, `Test Suites: 111 passed, 111 total`, `Tests: 1167 passed, 1167 total`, `Time: 183.558 s`.
+- `--randomize` sur les 3 seeds (`1108015125`, `1093902721`, `-555164573`) : `70/70` tests passés (`34` `geminiLive.test.ts`, `18` `mcpClient.test.ts`, `13` `visualReporterPlugin.test.ts`, `5` `schedulerCron.test.ts`).
+- Couverture LCOV du patch vs `origin/master -- src/` : `TOTAL_PATCH_EXEC_LINES=325`, `TOTAL_UNCOVERED_PATCH_LINES=0 []` (`schedulerHandler.ts` `6/6`, `visual_reporter/index.ts` `73/73`, `adapters/geminiLive.ts` `19/19`, `geminiLive.ts` `146/146`, `cleanup.ts` `13/13`, `mcpClient.ts` `68/68`).
+- Double audit `antibug` Round 2 (`14864212` `Specific Fix-Verifier` & `681b2243` `Global System Critic`) : `100% PRODUCTION-GRADE / IMPRESSED` (`Critical: 0 | High: 0 | Medium: 0`).
+
 ## 📅 Date: 2026-11-26 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 10 : remédiation unifiée Greptile `45883165` [2 P1 + 1 P2] + Codex `6065724031` [P2])
 
 ### Contexte & Défauts détectés puis corrigés avant validation finale Round 10

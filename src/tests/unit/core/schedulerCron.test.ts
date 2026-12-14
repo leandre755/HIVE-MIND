@@ -1,41 +1,134 @@
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
-type F<A extends unknown[], R> = jest.MockedFunction<(...a: A) => R>;
-const m = <A extends unknown[], R>() => jest.fn<(...a: A) => R>() as unknown as F<A, R>;
-const [rFn, mFn] = [m<[string, Date], Promise<void>>(), m<[string], Promise<void>>()];
-const mockDb = { rescheduleReminder: rFn, markReminderSent: mFn };
-const sb = { default: mockDb, db: mockDb, supabase: null };
-jest.unstable_mockModule('../../../services/supabase.js', () => sb);
-const { SchedulerHandler } = await import('../../../core/handlers/schedulerHandler.js');
-type Doc = { context_id: string; key: string };
-type Ev = { message: string; cron?: string };
-type Client = { from(t: string): { insert: F<[unknown], Promise<unknown>> } };
-type Internals = {
-  _rescheduleCronReminder(id: string, remindAt: string, cronExpr: string): Promise<void>;
-  _createReminderFromEvent(doc: Doc, ev: Ev, client: Client): Promise<boolean>;
+import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+
+type TypedMock<Args extends unknown[], Result> = jest.MockedFunction<(...args: Args) => Result>;
+const createTypedMock = <Args extends unknown[], Result>() =>
+  jest.fn<(...args: Args) => Result>() as unknown as TypedMock<Args, Result>;
+
+const rescheduleReminderMock = createTypedMock<[string, Date], Promise<void>>();
+const markReminderSentMock = createTypedMock<[string], Promise<void>>();
+const mockDatabase = {
+  rescheduleReminder: rescheduleReminderMock,
+  markReminderSent: markReminderSentMock,
 };
+
+jest.unstable_mockModule('../../../services/supabase.js', () => ({
+  default: mockDatabase,
+  db: mockDatabase,
+  supabase: null,
+}));
+
+const { SchedulerHandler } = await import('../../../core/handlers/schedulerHandler.js');
+
+interface SchedulerDoc {
+  context_id: string;
+  key: string;
+}
+
+interface SchedulerEvent {
+  message: string;
+  cron?: string;
+}
+
+interface SupabaseClientLike {
+  from(table: string): {
+    insert: TypedMock<[unknown], Promise<unknown>>;
+  };
+}
+
+interface SchedulerHandlerInternals {
+  _rescheduleCronReminder(reminderId: string, remindAt: string, cronExpr: string): Promise<void>;
+  _createReminderFromEvent(
+    doc: SchedulerDoc,
+    event: SchedulerEvent,
+    client: SupabaseClientLike,
+  ): Promise<boolean>;
+}
+
 describe('SchedulerHandler cron-parser v5 integration', () => {
-  const origTz = process.env.TZ;
-  afterEach(() => {
-    if (origTz === undefined) Reflect.deleteProperty(process.env, 'TZ');
-    else process.env.TZ = origTz;
+  const originalTz = process.env.TZ;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    rescheduleReminderMock.mockResolvedValue(undefined);
+    markReminderSentMock.mockResolvedValue(undefined);
   });
-  it('parses recurring cron in UTC under non-UTC TZ and handles invalid inputs', async () => {
+
+  afterEach(() => {
+    if (originalTz === undefined) {
+      Reflect.deleteProperty(process.env, 'TZ');
+    } else {
+      process.env.TZ = originalTz;
+    }
+  });
+
+  it('computes next recurring UTC timestamp under non-UTC TZ', async () => {
     process.env.TZ = 'America/New_York';
-    const h = new SchedulerHandler(null) as unknown as Internals;
-    await h._rescheduleCronReminder('r1', '2026-01-01T00:00:00.000Z', '0 9 * * *');
-    expect(mFn).not.toHaveBeenCalled();
-    expect(rFn.mock.calls[0]?.[1].toISOString()).toBe('2026-01-01T09:00:00.000Z');
-    await h._rescheduleCronReminder('r2', '2026-01-01T00:00:00.000Z', 'bad cron');
-    await h._rescheduleCronReminder('r3', 'not-a-date', '0 9 * * *');
-    expect(mFn.mock.calls).toEqual([['r2'], ['r3']]);
-    const insert = m<[unknown], Promise<unknown>>().mockResolvedValue({});
-    const client: Client = { from: () => ({ insert }) };
-    const c = (ev: Ev) => h._createReminderFromEvent({ context_id: 'c1', key: 'k' }, ev, client);
-    const ok = await c({ message: 'Standup', cron: '0 9 * * *' });
-    const bad = await c({ message: 'Bad', cron: 'invalid' });
-    expect([ok, bad, insert.mock.calls.length]).toEqual([true, false, 1]);
-    const row = { context_id: 'c1', message: '[CRON: 0 9 * * *] Standup', sent: false };
-    const ra = expect.stringMatching(/T09:00:00\.000Z/);
-    expect(insert).toHaveBeenCalledWith({ ...row, remind_at: ra });
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+
+    await handler._rescheduleCronReminder('r1', '2026-01-01T00:00:00.000Z', '0 9 * * *');
+
+    expect(markReminderSentMock).not.toHaveBeenCalled();
+    expect(rescheduleReminderMock).toHaveBeenCalledTimes(1);
+    expect(rescheduleReminderMock.mock.calls[0]?.[0]).toBe('r1');
+    expect(rescheduleReminderMock.mock.calls[0]?.[1].toISOString()).toBe(
+      '2026-01-01T09:00:00.000Z',
+    );
+  });
+
+  it('falls back to markReminderSent when cron expression is invalid', async () => {
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+
+    await handler._rescheduleCronReminder('r2', '2026-01-01T00:00:00.000Z', 'bad cron');
+
+    expect(rescheduleReminderMock).not.toHaveBeenCalled();
+    expect(markReminderSentMock).toHaveBeenCalledTimes(1);
+    expect(markReminderSentMock).toHaveBeenCalledWith('r2');
+  });
+
+  it('falls back to markReminderSent when remindAt causes an invalid-date TypeError', async () => {
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+
+    await handler._rescheduleCronReminder('r3', 'not-a-date', '0 9 * * *');
+
+    expect(rescheduleReminderMock).not.toHaveBeenCalled();
+    expect(markReminderSentMock).toHaveBeenCalledTimes(1);
+    expect(markReminderSentMock).toHaveBeenCalledWith('r3');
+  });
+
+  it('inserts a UTC-normalized cron reminder row when event cron is valid', async () => {
+    process.env.TZ = 'America/New_York';
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+    const insertMock = createTypedMock<[unknown], Promise<unknown>>().mockResolvedValue({});
+    const client: SupabaseClientLike = { from: () => ({ insert: insertMock }) };
+
+    const created = await handler._createReminderFromEvent(
+      { context_id: 'c1', key: 'k' },
+      { message: 'Standup', cron: '0 9 * * *' },
+      client,
+    );
+
+    expect(created).toBe(true);
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    expect(insertMock).toHaveBeenCalledWith({
+      context_id: 'c1',
+      message: '[CRON: 0 9 * * *] Standup',
+      sent: false,
+      remind_at: expect.stringMatching(/T09:00:00\.000Z/),
+    });
+  });
+
+  it('skips reminder creation when event cron expression is invalid', async () => {
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+    const insertMock = createTypedMock<[unknown], Promise<unknown>>().mockResolvedValue({});
+    const client: SupabaseClientLike = { from: () => ({ insert: insertMock }) };
+
+    const created = await handler._createReminderFromEvent(
+      { context_id: 'c1', key: 'k' },
+      { message: 'Bad', cron: 'invalid' },
+      client,
+    );
+
+    expect(created).toBe(false);
+    expect(insertMock).not.toHaveBeenCalled();
   });
 });

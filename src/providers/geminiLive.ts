@@ -124,18 +124,32 @@ function collectTurnParts(parts: Part[], audioParts: string[]): string {
   return text;
 }
 
+type LiveSock = { close(): void };
+type LiveWsF = { create(...a: unknown[]): LiveSock };
 type LiveTurnState = { error: Error | null; closed: boolean; wakeup: (() => void) | null };
 type TurnBase = { queue: LiveServerMessage[]; session: Session; state: LiveTurnState };
 type TurnC = TurnBase & { cancelledIds: Set<string>; deadlineMs: number };
 type LiveTurnContext = TurnC & { aborts: Map<string, AbortController> };
+function scopeLive(live: GoogleGenAI['live'], onC: (c: LiveSock) => void, exp: () => boolean) {
+  const base = (live as unknown as { webSocketFactory: LiveWsF }).webSocketFactory;
+  const wsF = Object.assign(Object.create(base) as LiveWsF, {
+    create: (...a: unknown[]) => {
+      if (exp()) throw new LiveTimeoutError();
+      const conn = base.create(...a);
+      onC(conn);
+      return conn;
+    },
+  });
+  const w = Object.assign(Object.create(live) as object, { webSocketFactory: wsF });
+  return w as unknown as typeof live;
+}
 async function raceWithDeadline<T>(p: Promise<T>, deadlineMs: number, onLate?: (v: T) => void) {
   const ms = deadlineMs - Date.now();
   if (ms <= 0) {
     p.then(onLate, () => {}).catch(() => {});
     throw new LiveTimeoutError();
   }
-  let done = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let [done, timer]: [boolean, ReturnType<typeof setTimeout> | undefined] = [false, undefined];
   const tout = new Promise<never>((_, rej) => {
     timer = setTimeout(() => {
       done = true;
@@ -204,14 +218,14 @@ export class GeminiLiveProvider {
     this.onToolCall = callback;
   }
 
-  private _liveConfig(voice: string, inputMode = false): LiveConnectConfig {
-    const cfg: LiveConnectConfig = {
-      responseModalities: [Modality.AUDIO],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
-    };
+  private _liveConfig(voiceName: string, inputMode = false): LiveConnectConfig {
+    const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
+    const cfg: LiveConnectConfig = { responseModalities: [Modality.AUDIO], speechConfig };
     if (!inputMode) return cfg;
-    const comp = { triggerTokens: '25600', slidingWindow: { targetTokens: '12800' } };
-    cfg.contextWindowCompression = comp;
+    cfg.contextWindowCompression = {
+      triggerTokens: '25600',
+      slidingWindow: { targetTokens: '12800' },
+    };
     if (this.tools.length > 0) cfg.tools = [{ functionDeclarations: this.tools }];
     return cfg;
   }
@@ -274,6 +288,17 @@ export class GeminiLiveProvider {
     const [aborts, deadlineMs] = [new Map<string, AbortController>(), Date.now() + this.timeoutMs];
     const state: LiveTurnState = { error: null, closed: false, wakeup: null };
     let [session, closedByClient]: [Session | undefined, boolean] = [undefined, false];
+    const pending: LiveSock[] = [];
+    let timedOut = false;
+    const closeTarget = (t?: LiveSock) => {
+      if (!t || closedByClient) return;
+      closedByClient = true;
+      try {
+        t.close();
+      } catch (e) {
+        console.error('[GeminiLive] Erreur fermeture:', e);
+      }
+    };
     const wake = (abort = false) => {
       if (abort) aborts.forEach((a) => a.abort());
       const cb = state.wakeup;
@@ -281,7 +306,11 @@ export class GeminiLiveProvider {
       cb?.();
     };
     try {
-      const connectP = this.ai.live.connect({
+      const connectP = scopeLive(
+        this.ai.live,
+        (c) => pending.push(c),
+        () => timedOut,
+      ).connect({
         model: this.model,
         config,
         callbacks: {
@@ -309,16 +338,14 @@ export class GeminiLiveProvider {
           },
         },
       });
-      session = await raceWithDeadline(connectP, deadlineMs, (s) => s.close());
+      session = await raceWithDeadline(connectP, deadlineMs, closeTarget);
       sendTurn(session);
       const ctx0 = { queue, cancelledIds, aborts, deadlineMs, state };
       return await this._waitForResponse({ ...ctx0, session });
     } finally {
+      timedOut = true;
       wake(true);
-      if (session) {
-        closedByClient = true;
-        session.close();
-      }
+      closeTarget(session ?? pending.at(-1));
     }
   }
   private async _runToolCall(fn: LiveToolCallHandler, call: FunctionCall, c: LiveTurnContext) {
@@ -332,8 +359,10 @@ export class GeminiLiveProvider {
     let response: ToolRes | null;
     try {
       const p = awaitToolOrTurnEnd((async () => fn(call, ac.signal))(), ac.signal);
-      const q = p.finally(() => c.aborts.delete(id));
-      response = await raceWithDeadline(q, c.deadlineMs);
+      response = await raceWithDeadline(
+        p.finally(() => c.aborts.delete(id)),
+        c.deadlineMs,
+      );
     } catch (err: unknown) {
       if (err instanceof LiveTimeoutError) throw err;
       response = { error: err instanceof Error ? err.message : String(err) };
@@ -354,13 +383,6 @@ export class GeminiLiveProvider {
     const active = !c.state.error && !c.state.closed;
     if (out.length > 0 && active) c.session.sendToolResponse({ functionResponses: out });
   }
-  private async _consumeTurnMessage(m: LiveServerMessage, audio: string[], c: LiveTurnContext) {
-    const parts = m.serverContent?.modelTurn?.parts;
-    const chunk = parts ? collectTurnParts(parts, audio) : '';
-    if (m.toolCall && this.onToolCall) await this._respondToToolCall(m.toolCall, c);
-    return { chunk, done: Boolean(m.serverContent?.turnComplete) };
-  }
-
   /**
    * Attend la réponse complète du modèle.
    *
@@ -389,9 +411,10 @@ export class GeminiLiveProvider {
         await raceWithDeadline(p, context.deadlineMs).finally(() => setW(null));
         continue;
       }
-      const step = await this._consumeTurnMessage(message, audioParts, context);
-      transcription += step.chunk;
-      done = step.done;
+      const parts = message.serverContent?.modelTurn?.parts;
+      if (parts) transcription += collectTurnParts(parts, audioParts);
+      if (message.toolCall) await this._respondToToolCall(message.toolCall, context);
+      done = Boolean(message.serverContent?.turnComplete);
     }
 
     if (!done) throw new Error('[GeminiLive] Limite maximale de messages Live API dépassée');

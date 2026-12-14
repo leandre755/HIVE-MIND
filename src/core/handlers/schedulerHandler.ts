@@ -312,13 +312,9 @@ export class SchedulerHandler {
   private async _rescheduleCronReminder(reminderId: string, remindAt: string, cronExpr: string) {
     try {
       const baseDate = new Date(remindAt);
-      if (Number.isNaN(baseDate.getTime())) {
+      if (Number.isNaN(baseDate.getTime()))
         throw new TypeError(`Invalid remindAt timestamp: ${remindAt}`);
-      }
-      const interval = CronExpressionParser.parse(cronExpr, {
-        currentDate: baseDate,
-        tz: 'UTC',
-      });
+      const interval = CronExpressionParser.parse(cronExpr, { currentDate: baseDate, tz: 'UTC' });
       const nextDate = interval.next().toDate();
       await db.rescheduleReminder(reminderId, nextDate);
       console.log(`[Scheduler] 🔄 Rappel récurrent reprogrammé pour: ${nextDate.toISOString()}`);

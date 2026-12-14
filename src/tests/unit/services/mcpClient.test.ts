@@ -1,95 +1,386 @@
-import { jest, describe, it, expect, afterEach } from '@jest/globals';
-type R = Record<string, unknown>;
-type F<A extends unknown[], R0> = jest.MockedFunction<(...a: A) => R0>;
-const m = <A extends unknown[], R0>() => jest.fn<(...a: A) => R0>() as unknown as F<A, R0>;
-const [mc, mtRaw] = [m<[unknown], Promise<void>>(), m<[], R>()];
-const ml = m<[unknown?], Promise<{ tools: unknown[]; nextCursor?: string }>>();
-const mt = m<[unknown, unknown], Promise<R>>().mockImplementation(async (_req, schema) =>
-  (schema as { parse: (v: unknown) => R }).parse(mtRaw()),
-);
-const cf = () => m<[], Promise<void>>().mockResolvedValue(undefined);
-const [clClose, stClose, ssClose] = [cf(), cf(), cf()];
-type ClMap = { callTool: typeof mt; listTools: typeof ml };
-type MC = ClMap & { connect: typeof mc; close: typeof clClose; onclose?: () => void };
-const cc: MC[] = [];
-const mkC = (): MC => ({ connect: mc, listTools: ml, callTool: mt, close: clClose });
-const mockCtor = m<[], MC>().mockImplementation(() => cc[cc.push(mkC()) - 1]!);
-const st = m<[unknown], { close: typeof stClose }>().mockImplementation(() => ({ close: stClose }));
-const ss = m<[URL], { close: typeof ssClose }>().mockImplementation(() => ({ close: ssClose }));
-const ex = m<[string], boolean>().mockReturnValue(false);
-const rd = m<[string, string], string>().mockReturnValue('{}');
-const u = (p: string, o: Record<string, unknown>) => jest.unstable_mockModule(p, () => o);
-u('@modelcontextprotocol/sdk/client/index.js', { Client: mockCtor });
-u('@modelcontextprotocol/sdk/client/stdio.js', { StdioClientTransport: st });
-u('@modelcontextprotocol/sdk/client/sse.js', { SSEClientTransport: ss });
-u('../../../utils/safeFs.js', { safeExistsSync: ex, safeReadFileSync: rd });
+import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+
+type JsonRecord = Record<string, unknown>;
+type TypedMock<Args extends unknown[], Result> = jest.MockedFunction<(...args: Args) => Result>;
+
+const createTypedMock = <Args extends unknown[], Result>(
+  impl?: (...args: Args) => Result,
+): TypedMock<Args, Result> =>
+  (impl
+    ? jest.fn<(...args: Args) => Result>(impl)
+    : jest.fn<(...args: Args) => Result>()) as unknown as TypedMock<Args, Result>;
+
+interface SchemaLike {
+  parse: (value: unknown) => JsonRecord;
+}
+
+interface ListToolsResponse {
+  tools: Array<{ name: string; description?: string; inputSchema: JsonRecord }>;
+  nextCursor?: string;
+}
+
+const connectMock = createTypedMock<[unknown], Promise<void>>();
+const rawCallResultMock = createTypedMock<[], JsonRecord>();
+const listToolsMock = createTypedMock<[unknown?], Promise<ListToolsResponse>>();
+const callToolMock = createTypedMock<[unknown, SchemaLike], Promise<JsonRecord>>();
+const clientCloseMock = createTypedMock<[], Promise<void>>();
+const stdioCloseMock = createTypedMock<[], Promise<void>>();
+const sseCloseMock = createTypedMock<[], Promise<void>>();
+
+interface ClientMapEntry {
+  callTool: typeof callToolMock;
+  listTools: typeof listToolsMock;
+}
+
+interface MockClientInstance extends ClientMapEntry {
+  connect: typeof connectMock;
+  close: typeof clientCloseMock;
+  onclose?: () => void;
+}
+
+const createdClients: MockClientInstance[] = [];
+const mockClientCtor = createTypedMock<[], MockClientInstance>();
+const stdioTransportCtor = createTypedMock<[unknown], { close: typeof stdioCloseMock }>();
+const sseTransportCtor = createTypedMock<[URL], { close: typeof sseCloseMock }>();
+const existsSyncMock = createTypedMock<[string], boolean>();
+const readFileSyncMock = createTypedMock<[string, string], string>();
+
+jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
+  Client: mockClientCtor,
+}));
+jest.unstable_mockModule('@modelcontextprotocol/sdk/client/stdio.js', () => ({
+  StdioClientTransport: stdioTransportCtor,
+}));
+jest.unstable_mockModule('@modelcontextprotocol/sdk/client/sse.js', () => ({
+  SSEClientTransport: sseTransportCtor,
+}));
+jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
+  safeExistsSync: existsSyncMock,
+  safeReadFileSync: readFileSyncMock,
+}));
+
 const { mcpClient } = await import('../../../services/mcpClient.js');
-describe('McpClientService', () => {
-  const cl = () => (mcpClient as unknown as { clients: Map<string, ClMap> }).clients;
-  const call = (s: string, t: string) => mcpClient.callTool(s, t, {});
-  const [gt, sse] = [() => mcpClient.getTools(), (url: string) => ({ type: 'sse', url })];
-  const local = { type: 'stdio', command: 'node', args: ['s.js'], env: { SAFE: '1' } };
-  afterEach(() => {
+
+const getClientsMap = () =>
+  (mcpClient as unknown as { clients: Map<string, ClientMapEntry> }).clients;
+
+const makeTextBlock = (text: string) => ({ type: 'text', text });
+const makeToolDef = (name: string) => ({
+  name,
+  inputSchema: { type: 'object' },
+});
+
+const localStdioConfig = {
+  type: 'stdio',
+  command: 'node',
+  args: ['s.js'],
+  env: { SAFE: '1' },
+};
+
+const configureLocalServerConfig = () => {
+  existsSyncMock.mockReturnValue(true);
+  readFileSyncMock.mockReturnValue(JSON.stringify({ local: localStdioConfig }));
+};
+
+const registerMcpTestHooks = () => {
+  beforeEach(() => {
     jest.clearAllMocks();
-    [mc, ml, mtRaw].forEach((x) => x.mockReset());
-    ex.mockReturnValue(false);
-    rd.mockReturnValue('{}');
-    cl().clear();
-    cc.length = 0;
+    connectMock.mockReset().mockResolvedValue(undefined);
+    listToolsMock.mockReset().mockResolvedValue({ tools: [] });
+    rawCallResultMock.mockReset().mockReturnValue({});
+    callToolMock
+      .mockReset()
+      .mockImplementation(async (_request, schema) => schema.parse(rawCallResultMock()));
+    clientCloseMock.mockReset().mockResolvedValue(undefined);
+    stdioCloseMock.mockReset().mockResolvedValue(undefined);
+    sseCloseMock.mockReset().mockResolvedValue(undefined);
+    mockClientCtor.mockReset().mockImplementation(() => {
+      const clientInstance: MockClientInstance = {
+        connect: connectMock,
+        listTools: listToolsMock,
+        callTool: callToolMock,
+        close: clientCloseMock,
+      };
+      createdClients.push(clientInstance);
+      return clientInstance;
+    });
+    stdioTransportCtor.mockReset().mockImplementation(() => ({ close: stdioCloseMock }));
+    sseTransportCtor.mockReset().mockImplementation(() => ({ close: sseCloseMock }));
+    existsSyncMock.mockReset().mockReturnValue(false);
+    readFileSyncMock.mockReset().mockReturnValue('{}');
+    getClientsMap().clear();
+    createdClients.length = 0;
+    (mcpClient as unknown as { connectingPromise: Promise<void> | null }).connectingPromise = null;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    getClientsMap().clear();
+    createdClients.length = 0;
     Reflect.deleteProperty(process.env, 'MCP_SECRET_TEST');
   });
-  it('normalizes compatibility, structuredContent, and error tool results', async () => {
-    await expect(call('missing', 'ping')).rejects.toThrow('Server missing');
-    cl().set('srv', { callTool: mt, listTools: ml });
-    const ok = async (v: R, data: unknown, raw?: unknown, sc?: unknown) => {
-      mtRaw.mockReturnValueOnce(v);
-      const sF = sc ? { structuredContent: sc } : {};
-      const rF = raw === undefined ? {} : { raw };
-      expect(await call('srv', 't')).toEqual({ success: true, data, ...sF, ...rF });
-    };
-    const er = async (v: R, error: string) => {
-      mtRaw.mockReturnValueOnce(v);
-      expect(await call('srv', 'rf')).toEqual({ success: false, error, isError: true });
-    };
-    const sc = { count: 42 };
-    const tb = (text: string) => ({ type: 'text', text });
-    const [okB, hiB, mrg] = [tb('ok'), tb('hi'), { text: 'hi', structuredContent: sc }];
-    await ok({ content: [okB] }, 'ok', [okB]);
-    await ok({ structuredContent: sc }, sc, sc, sc);
-    await ok({ content: [hiB], structuredContent: sc }, mrg, [hiB], sc);
-    await ok({ toolResult: 'legacy' }, 'legacy');
-    await er({ isError: true, content: [tb('Denied')] }, 'Denied');
-    await er({ isError: true, structuredContent: { code: 500 } }, '{"code":500}');
-    await er({ isError: true, content: [] }, 'Unknown MCP error');
-    mt.mockRejectedValueOnce(new Error('transport closed'));
-    expect(await call('srv', 'rf')).toEqual({ success: false, error: 'transport closed' });
+};
+
+describe('McpClientService — callTool normalization and errors', () => {
+  registerMcpTestHooks();
+
+  it('rejects callTool when the target server is not connected', async () => {
+    await expect(mcpClient.callTool('missing', 'ping', {})).rejects.toThrow(
+      '[MCP] Server missing not connected',
+    );
   });
-  it('ignores invalid .mcprc files and cleans up failed or closed connects', async () => {
-    ex.mockReturnValueOnce(false).mockReturnValue(true);
-    rd.mockReturnValueOnce('null').mockReturnValueOnce('{bad');
-    expect([await gt(), await gt(), await gt()]).toEqual([[], [], []]);
+
+  const structuredPayload = { count: 42 };
+  const okBlock = makeTextBlock('ok');
+  const hiBlock = makeTextBlock('hi');
+
+  it.each([
+    {
+      label: 'text-only content block',
+      rawResponse: { content: [okBlock] },
+      expected: { success: true, data: 'ok', raw: [okBlock] },
+    },
+    {
+      label: 'structuredContent-only response',
+      rawResponse: { structuredContent: structuredPayload },
+      expected: {
+        success: true,
+        data: structuredPayload,
+        structuredContent: structuredPayload,
+        raw: structuredPayload,
+      },
+    },
+    {
+      label: 'merged text content and structuredContent',
+      rawResponse: { content: [hiBlock], structuredContent: structuredPayload },
+      expected: {
+        success: true,
+        data: { text: 'hi', structuredContent: structuredPayload },
+        structuredContent: structuredPayload,
+        raw: [hiBlock],
+      },
+    },
+    {
+      label: 'legacy toolResult compatibility field',
+      rawResponse: { toolResult: 'legacy' },
+      expected: { success: true, data: 'legacy' },
+    },
+    {
+      label: 'isError with text content',
+      rawResponse: { isError: true, content: [makeTextBlock('Denied')] },
+      expected: { success: false, error: 'Denied', isError: true },
+    },
+    {
+      label: 'isError with structuredContent fallback',
+      rawResponse: { isError: true, structuredContent: { code: 500 } },
+      expected: { success: false, error: '{"code":500}', isError: true },
+    },
+    {
+      label: 'isError with empty content fallback',
+      rawResponse: { isError: true, content: [] },
+      expected: { success: false, error: 'Unknown MCP error', isError: true },
+    },
+  ])(
+    'normalizes $label via CompatibilityCallToolResultSchema',
+    async ({ rawResponse, expected }) => {
+      getClientsMap().set('srv', { callTool: callToolMock, listTools: listToolsMock });
+      rawCallResultMock.mockReturnValueOnce(rawResponse);
+
+      const result = await mcpClient.callTool('srv', 'toolName', {});
+
+      expect(result).toEqual(expected);
+    },
+  );
+
+  it('returns failure payload when callTool throws a transport error', async () => {
+    getClientsMap().set('srv', { callTool: callToolMock, listTools: listToolsMock });
+    callToolMock.mockRejectedValueOnce(new Error('transport closed'));
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await mcpClient.callTool('srv', 'rf', {});
+
+    expect(result).toEqual({ success: false, error: 'transport closed' });
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[MCP] Failed to call tool %s on %s:',
+      'rf',
+      'srv',
+      'transport closed',
+    );
+  });
+});
+
+describe('McpClientService — config loading and connection lifecycle', () => {
+  registerMcpTestHooks();
+
+  it('returns empty tools when .mcprc does not exist', async () => {
+    existsSyncMock.mockReturnValue(false);
+
+    const tools = await mcpClient.getTools();
+
+    expect(tools).toEqual([]);
+    expect(readFileSyncMock).not.toHaveBeenCalled();
+  });
+
+  it('logs an error and returns empty tools when .mcprc root is not a JSON object', async () => {
+    existsSyncMock.mockReturnValue(true);
+    readFileSyncMock.mockReturnValue('null');
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const tools = await mcpClient.getTools();
+
+    expect(tools).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledWith('[MCP] Invalid .mcprc root: expected JSON object');
+  });
+
+  it('logs parse errors and returns empty tools when .mcprc contains malformed JSON', async () => {
+    existsSyncMock.mockReturnValue(true);
+    readFileSyncMock.mockReturnValue('{bad');
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const tools = await mcpClient.getTools();
+
+    expect(tools).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledWith('[MCP] Failed to parse .mcprc', expect.any(String));
+  });
+
+  it('connects valid stdio server without leaking process env while cleaning up failed or closed connections', async () => {
     process.env.MCP_SECRET_TEST = 'do-not-leak';
-    const [down, docs, bF] = [sse('http://127.0.0.1:9998'), sse('https://h/sse'), sse('file:///x')];
-    const noCmd = { type: 'stdio', command: '  ' };
-    rd.mockReturnValue(JSON.stringify({ down, docs, local, noCmd, bF, bt: { type: 'http' } }));
-    mc.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-    mc.mockImplementationOnce(async () => cc.at(-1)?.onclose?.());
+    existsSyncMock.mockReturnValue(true);
+    readFileSyncMock.mockReturnValue(
+      JSON.stringify({
+        downSse: { type: 'sse', url: 'http://127.0.0.1:9998' },
+        closedDuringConnectSse: { type: 'sse', url: 'https://h/sse' },
+        local: localStdioConfig,
+        blankCommandStdio: { type: 'stdio', command: '  ' },
+        forbiddenFileSse: { type: 'sse', url: 'file:///x' },
+        unsupportedTransport: { type: 'http' },
+      }),
+    );
+    connectMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    connectMock.mockImplementationOnce(async () => {
+      createdClients.at(-1)?.onclose?.();
+    });
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
     await mcpClient.connectAll();
-    expect(st).toHaveBeenCalledWith({ command: 'node', args: ['s.js'], env: { SAFE: '1' } });
-    const calls = [ss, ssClose, clClose, stClose, mc].map((x) => x.mock.calls.length);
-    expect([calls, [...cl().keys()]]).toEqual([[2, 2, 2, 0, 3], ['local']]);
+
+    expect(stdioTransportCtor).toHaveBeenCalledTimes(1);
+    expect(stdioTransportCtor).toHaveBeenCalledWith({
+      command: 'node',
+      args: ['s.js'],
+      env: { SAFE: '1' },
+    });
+    expect(sseTransportCtor).toHaveBeenCalledTimes(2);
+    expect(sseCloseMock).toHaveBeenCalledTimes(2);
+    expect(clientCloseMock).toHaveBeenCalledTimes(2);
+    expect(stdioCloseMock).not.toHaveBeenCalled();
+    expect(connectMock).toHaveBeenCalledTimes(3);
+    expect([...getClientsMap().keys()]).toEqual(['local']);
+    expect(errorSpy).toHaveBeenCalled();
   });
-  it('paginates tool cursors, latches concurrent getTools, and reconnects after close', async () => {
-    ex.mockReturnValue(true);
-    rd.mockReturnValue(JSON.stringify({ local }));
-    const td = (n: string) => ({ name: n, inputSchema: { type: 'object' } });
-    const hasCur = (p: unknown) => (p as { cursor?: string } | undefined)?.cursor === 'p2';
-    const page = (s: string) => ({ tools: [td(s)], nextCursor: 'p2' });
-    ml.mockImplementation(async (p) => page(hasCur(p) ? 's2' : 's1'));
-    const [p1, p2] = await Promise.all([gt(), gt()]);
-    expect([mc.mock.calls.length, p1.length, p2.length]).toEqual([1, 2, 2]);
-    expect(p1.map((t) => t.function.name)).toEqual(['mcp__local__s1', 'mcp__local__s2']);
-    cc.forEach((c) => c.onclose?.());
-    expect([(await gt()).length, mc.mock.calls.length]).toEqual([2, 2]);
+});
+
+describe('McpClientService — pagination and reconnects', () => {
+  registerMcpTestHooks();
+
+  it('paginates across undefined, empty-string, and non-empty cursors and latches concurrent getTools calls', async () => {
+    configureLocalServerConfig();
+    listToolsMock.mockImplementation(async (params) => {
+      const cursor = (params as { cursor?: string } | undefined)?.cursor;
+      if (cursor === undefined) return { tools: [makeToolDef('s1')], nextCursor: '' };
+      if (cursor === '') return { tools: [makeToolDef('s2')], nextCursor: 'p3' };
+      return { tools: [makeToolDef('s3')] };
+    });
+
+    const [firstCallTools, secondCallTools] = await Promise.all([
+      mcpClient.getTools(),
+      mcpClient.getTools(),
+    ]);
+
+    expect(connectMock).toHaveBeenCalledTimes(1);
+    expect(firstCallTools).toHaveLength(3);
+    expect(secondCallTools).toHaveLength(3);
+    expect(firstCallTools.map((tool) => tool.function.name)).toEqual([
+      'mcp__local__s1',
+      'mcp__local__s2',
+      'mcp__local__s3',
+    ]);
+    expect(listToolsMock.mock.calls.map((callArgs) => callArgs[0])).toEqual(
+      expect.arrayContaining([undefined, { cursor: '' }, { cursor: 'p3' }]),
+    );
+  });
+
+  it('reconnects cleanly on getTools after an existing client triggers onclose', async () => {
+    configureLocalServerConfig();
+    listToolsMock.mockResolvedValue({ tools: [makeToolDef('s1')] });
+
+    await mcpClient.getTools();
+    expect(connectMock).toHaveBeenCalledTimes(1);
+
+    createdClients.forEach((clientInstance) => clientInstance.onclose?.());
+    const reconnectedTools = await mcpClient.getTools();
+
+    expect(connectMock).toHaveBeenCalledTimes(2);
+    expect(reconnectedTools.map((tool) => tool.function.name)).toEqual(['mcp__local__s1']);
+  });
+
+  it('rejects repeated pagination cursors without publishing partial tools', async () => {
+    configureLocalServerConfig();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    listToolsMock.mockImplementation(async (params) => {
+      const cursor = (params as { cursor?: string } | undefined)?.cursor;
+      if (cursor === undefined) return { tools: [makeToolDef('a')], nextCursor: 'dup' };
+      return { tools: [makeToolDef('b')], nextCursor: 'dup' };
+    });
+
+    const tools = await mcpClient.getTools();
+
+    expect(tools).toEqual([]);
+    expect(listToolsMock).toHaveBeenCalledTimes(2);
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[MCP] Failed to get tools from %s:',
+      'local',
+      expect.stringContaining('[MCP] Repeated pagination cursor'),
+    );
+  });
+
+  it('succeeds at the exact 100-page boundary when the 100th page omits nextCursor', async () => {
+    configureLocalServerConfig();
+    listToolsMock.mockImplementation(async () => {
+      const pageIndex = listToolsMock.mock.calls.length - 1;
+      return {
+        tools: [makeToolDef(`t${pageIndex}`)],
+        ...(pageIndex < 99 ? { nextCursor: `c${pageIndex}` } : {}),
+      };
+    });
+
+    const tools = await mcpClient.getTools();
+
+    expect(listToolsMock).toHaveBeenCalledTimes(100);
+    expect(tools).toHaveLength(100);
+    expect(tools[0]?.function.name).toBe('mcp__local__t0');
+    expect(tools[99]?.function.name).toBe('mcp__local__t99');
+  });
+
+  it('throws pagination limit exceeded when page 100 still returns a cursor and publishes no partial tools', async () => {
+    configureLocalServerConfig();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    listToolsMock.mockImplementation(async () => {
+      const pageIndex = listToolsMock.mock.calls.length - 1;
+      return {
+        tools: [makeToolDef(`t${pageIndex}`)],
+        nextCursor: `c${pageIndex}`,
+      };
+    });
+
+    const tools = await mcpClient.getTools();
+
+    expect(tools).toEqual([]);
+    expect(listToolsMock).toHaveBeenCalledTimes(100);
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[MCP] Failed to get tools from %s:',
+      'local',
+      expect.stringContaining('[MCP] Pagination limit exceeded'),
+    );
   });
 });

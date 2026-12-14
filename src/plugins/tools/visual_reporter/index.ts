@@ -16,43 +16,39 @@ const isStr = (v: unknown): string | undefined => (typeof v === 'string' ? v : u
 const num = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 function parsePdfArgs(raw: unknown): GeneratePdfArgs {
   if (!isRec(raw)) throw new Error('INVALID_ARGS: expected object arguments');
-  const title = isStr(raw.title)?.trim() ?? '';
-  const content = isStr(raw.content) ?? '';
+  const [title, content] = [isStr(raw.title)?.trim() ?? '', isStr(raw.content) ?? ''];
   if (!title || !content.trim()) throw new Error('INVALID_ARGS: title and content are required');
-  const fn = isStr(raw.filename)?.trim() ? (raw.filename as string) : 'report';
-  if (raw.sections === undefined) return { title, content, filename: fn };
+  const filename = isStr(raw.filename)?.trim() || 'report';
+  if (raw.sections === undefined) return { title, content, filename };
   if (!Array.isArray(raw.sections)) throw new Error('INVALID_ARGS: sections must be an array');
-  const sections = raw.sections.map((s, i) => {
+  const sec = (s: unknown, i: number) => {
     if (!isRec(s)) throw new Error(`INVALID_ARGS: sections[${i}] must be an object`);
     return { heading: isStr(s.heading), text: isStr(s.text) };
-  });
-  return { title, content, filename: fn, sections };
+  };
+  return { title, content, filename, sections: raw.sections.map(sec) };
 }
 type EvCb = (arg?: Error) => void;
-type EvFn = (ev: string, cb: EvCb) => unknown;
 type PdfDoc = InstanceType<typeof PdfKitDocument>;
 type PdfStream = ReturnType<typeof safeCreateWriteStream>;
-type EmitterLike = Partial<Record<'off' | 'removeListener' | 'once', EvFn>>;
+type Em = Partial<Record<'off' | 'removeListener' | 'once', (ev: string, cb: EvCb) => unknown>>;
 function createPdfFinishPromise(doc: PdfDoc, stream: PdfStream): Promise<void> {
   const off = (t: unknown, ev: string, cb: EvCb) =>
-    ((t as EmitterLike)?.off ?? (t as EmitterLike)?.removeListener)?.call(t, ev, cb);
+    ((t as Em)?.off ?? (t as Em)?.removeListener)?.call(t, ev, cb);
   const p = new Promise<void>((resolve, reject) => {
     const flags = new Set<'f' | 's'>();
+    const settle = (err?: Error, destroy?: boolean) => {
+      if (flags.has('s')) return;
+      flags.add('s');
+      if (destroy) stream?.destroy?.();
+      return err ? reject(err) : resolve();
+    };
     const onErr = (err?: Error) => settle(err ?? new Error('PDF stream error'), true);
-    const finish = () => flags.add('f');
     const close = () => {
       evs.forEach(([k, h]) => off(stream, k, h));
       off(doc, 'error', onErr);
       settle(flags.has('f') ? undefined : new Error('PDF write stream closed before finish'));
     };
-    const evs = Object.entries<EvCb>({ error: onErr, finish, close });
-    const settle = (err?: Error, destroyStream = false) => {
-      if (flags.has('s')) return;
-      flags.add('s');
-      if (destroyStream) stream?.destroy?.();
-      if (err) reject(err);
-      else resolve();
-    };
+    const evs = Object.entries<EvCb>({ error: onErr, finish: () => flags.add('f'), close });
     evs.forEach(([k, h]) => stream.on(k, h));
     if (typeof doc.on === 'function') doc.on('error', onErr);
   });
@@ -69,15 +65,14 @@ function cleanupFailedPdf(stream: PdfStream | undefined, filePath: string | unde
   };
   stream?.destroy?.();
   unlink();
-  if (filePath) (stream as unknown as EmitterLike)?.once?.('close', unlink);
+  if (filePath) (stream as unknown as Em)?.once?.('close', unlink);
 }
 function writePdfSections(doc: PdfDoc, sections?: PdfSection[]) {
   if (!Array.isArray(sections)) return;
   doc.moveDown();
   for (const s of sections) {
     if (s.heading) {
-      doc.moveDown();
-      doc.font('Helvetica-Bold').fontSize(14).text(s.heading);
+      doc.moveDown().font('Helvetica-Bold').fontSize(14).text(s.heading);
       doc.moveDown(0.5);
     }
     if (s.text)
@@ -105,6 +100,7 @@ interface VisualReporterContext {
   chatId?: string;
 }
 
+const S = { type: 'string' };
 export const plugin = {
   name: 'visual_reporter',
   version: '1.0.0',
@@ -120,15 +116,12 @@ export const plugin = {
         parameters: {
           type: 'object',
           properties: {
-            title: { type: 'string', description: 'The main title of the report' },
-            content: { type: 'string', description: 'The body text. Supports newlines (\\n).' },
-            filename: { type: 'string', description: 'Filename without extension' },
+            title: { ...S, description: 'The main title of the report' },
+            content: { ...S, description: 'The body text. Supports newlines (\\n).' },
+            filename: { ...S, description: 'Filename without extension' },
             sections: {
               type: 'array',
-              items: {
-                type: 'object',
-                properties: { heading: { type: 'string' }, text: { type: 'string' } },
-              },
+              items: { type: 'object', properties: { heading: S, text: S } },
               description: 'Optional: Structured sections for better formatting',
             },
           },
@@ -152,8 +145,8 @@ export const plugin = {
       try {
         return await this.generatePdfReport(parsePdfArgs(args), transport, chatId);
       } catch (error: unknown) {
-        const err = error instanceof Error ? error : new Error(String(error));
-        return { success: false, message: err.message, error: err.message };
+        const msg = error instanceof Error ? error.message : String(error);
+        return { success: false, message: msg, error: msg };
       }
     }
     return { success: false, message: `Unknown tool: ${toolName}` };
@@ -206,12 +199,11 @@ export const plugin = {
       writePdfSections(doc, sections);
 
       // Footer
-      const footerText = 'HiveMind V3 Architecture - Antigravity Agent';
+      const ft = 'HiveMind V3 Architecture - Antigravity Agent';
+      const [pw, ph] = [num(doc.page?.width, 612), num(doc.page?.height, 792)];
       doc.font('Helvetica').fontSize(8).fillColor('grey');
-      const [pageWidth, pageHeight] = [num(doc.page?.width, 612), num(doc.page?.height, 792)];
-      const measured = typeof doc.widthOfString === 'function' ? doc.widthOfString(footerText) : 0;
-      const footerX = measured > 0 ? Math.max(50, (pageWidth - measured) / 2) : 50;
-      doc.text(footerText, footerX, pageHeight - 35, { lineBreak: false });
+      const w = typeof doc.widthOfString === 'function' ? doc.widthOfString(ft) : 0;
+      doc.text(ft, w > 0 ? Math.max(50, (pw - w) / 2) : 50, ph - 35, { lineBreak: false });
       doc.fillColor('black');
 
       doc.end();

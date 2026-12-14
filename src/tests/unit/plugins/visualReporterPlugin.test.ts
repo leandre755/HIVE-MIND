@@ -3,79 +3,173 @@ import { describe, it, beforeEach, beforeAll, jest, expect } from '@jest/globals
 import { PassThrough } from 'stream';
 import { EventEmitter } from 'events';
 import path from 'path';
+
 const { default: RealPdfDocument } = await import('pdfkit');
-type EvCb = (err?: Error) => void;
-type Df = () => unknown;
-type Fs<R> = (p: string) => R;
-const fn = <T extends (...a: never[]) => unknown>(impl?: T) =>
-  (impl ? jest.fn<T>(impl) : jest.fn<T>()) as unknown as jest.MockedFunction<T>;
-const stubStream = (ev?: 'finish' | 'error' | 'close', err?: Error, asyncEmit = false) => ({
-  on: fn<(e: string, cb: EvCb) => void>((e, cb) => {
-    const hit = ev === e || (ev === 'finish' && e === 'close');
-    if (hit) (asyncEmit ? queueMicrotask : (f: () => void) => f())(() => cb(err));
+
+type StreamEventCb = (err?: Error) => void;
+type ChainMockArgs = unknown[];
+type TypedMock<Args extends unknown[], Result> = jest.MockedFunction<(...args: Args) => Result>;
+
+const createTypedMock = <Args extends unknown[], Result>(
+  impl?: (...args: Args) => Result,
+): TypedMock<Args, Result> =>
+  (impl
+    ? jest.fn<(...args: Args) => Result>(impl)
+    : jest.fn<(...args: Args) => Result>()) as unknown as TypedMock<Args, Result>;
+
+interface MockWriteStream {
+  on: TypedMock<[string, StreamEventCb], void>;
+  destroy: TypedMock<[], void>;
+}
+
+type WriteStreamLike = MockWriteStream | EventEmitter | PassThrough;
+
+const createMockStream = (
+  triggerEvent?: 'finish' | 'error' | 'close',
+  error?: Error,
+  asyncEmit = false,
+): MockWriteStream => ({
+  on: createTypedMock<[string, StreamEventCb], void>((event, callback) => {
+    if (event === triggerEvent || (triggerEvent === 'finish' && event === 'close')) {
+      const fire = () => callback(error);
+      if (asyncEmit) {
+        queueMicrotask(fire);
+      } else {
+        fire();
+      }
+    }
   }),
-  destroy: fn<() => void>(),
+  destroy: createTypedMock<[], void>(),
 });
-const [pipe, font, fontSize, fillColor] = [fn<Df>(), fn<Df>(), fn<Df>(), fn<Df>()];
-const [moveDown, text, end] = [fn<Df>(), fn<Df>(), fn<Df>()];
-const on = fn<(e: string, cb: EvCb) => void>();
-const dBase = { pipe, font, fontSize, fillColor, moveDown, text, end, on };
-const mockDoc = { ...dBase, page: { height: 792, width: 612 }, widthOfString: () => 120 };
-[font, fontSize, fillColor].forEach((m) => m.mockReturnValue(mockDoc));
-const mockPdfCtor = fn<() => typeof mockDoc>(() => mockDoc);
+
+const mockPipe = createTypedMock<ChainMockArgs, unknown>();
+const mockFont = createTypedMock<ChainMockArgs, unknown>();
+const mockFontSize = createTypedMock<ChainMockArgs, unknown>();
+const mockFillColor = createTypedMock<ChainMockArgs, unknown>();
+const mockMoveDown = createTypedMock<ChainMockArgs, unknown>();
+const mockText = createTypedMock<ChainMockArgs, unknown>();
+const mockEnd = createTypedMock<[], void>();
+const mockOn = createTypedMock<[string, StreamEventCb], void>();
+
+const mockDoc = {
+  pipe: mockPipe,
+  font: mockFont,
+  fontSize: mockFontSize,
+  fillColor: mockFillColor,
+  moveDown: mockMoveDown,
+  text: mockText,
+  end: mockEnd,
+  on: mockOn,
+  page: { height: 792, width: 612 },
+  widthOfString: () => 120,
+};
+
+const resetMockDoc = () => {
+  for (const chainFn of [mockPipe, mockFont, mockFontSize, mockFillColor, mockMoveDown]) {
+    chainFn.mockReset().mockReturnValue(mockDoc);
+  }
+  mockText.mockReset().mockReturnValue(mockDoc);
+  mockEnd.mockReset();
+  mockOn.mockReset();
+};
+
+resetMockDoc();
+
+const mockPdfCtor = createTypedMock<[], typeof mockDoc>(() => mockDoc);
 jest.unstable_mockModule('pdfkit', () => ({ default: mockPdfCtor }));
-const existsSync = fn<Fs<boolean>>(() => true);
-const [mkdirSync, unlinkSync] = [fn<Fs<void>>(), fn<Fs<void>>()];
-const readdirSync = fn<Fs<string[]>>(() => []);
-const st = { isDirectory: () => false, isSymbolicLink: () => false, mtimeMs: 0 };
-const lstatSync = fn<Fs<typeof st>>(() => st);
-const createWriteStream = fn<() => ReturnType<typeof stubStream>>(() => stubStream('finish'));
-const readFileSync = fn<() => string>(() => JSON.stringify({ fullName: 'Bot' }));
-const f0 = { existsSync, mkdirSync, createWriteStream, readFileSync };
-const fOps = { ...f0, unlinkSync, readdirSync, lstatSync };
-const fsMock = { default: fOps, ...fOps };
-const fsAsync = { unlink: fn<Fs<Promise<void>>>().mockResolvedValue(undefined) };
-const fsPMock = { default: fsAsync, ...fsAsync };
+
+interface StatLike {
+  isDirectory: () => boolean;
+  isSymbolicLink: () => boolean;
+  mtimeMs: number;
+}
+
+const defaultFileStat: StatLike = {
+  isDirectory: () => false,
+  isSymbolicLink: () => false,
+  mtimeMs: 0,
+};
+
+const fsExistsSync = createTypedMock<[string], boolean>(() => true);
+const fsMkdirSync = createTypedMock<[string, unknown?], void>();
+const fsCreateWriteStream = createTypedMock<[string], WriteStreamLike>(() =>
+  createMockStream('finish'),
+);
+const fsReadFileSync = createTypedMock<[string, unknown?], string>(() =>
+  JSON.stringify({ fullName: 'Bot' }),
+);
+const fsUnlinkSync = createTypedMock<[string], void>();
+const fsReaddirSync = createTypedMock<[string], string[]>(() => []);
+const fsLstatSync = createTypedMock<[string], StatLike>(() => defaultFileStat);
+const fsAsyncUnlink = createTypedMock<[string], Promise<void>>().mockResolvedValue(undefined);
+
+const fsOps = {
+  existsSync: fsExistsSync,
+  mkdirSync: fsMkdirSync,
+  createWriteStream: fsCreateWriteStream,
+  readFileSync: fsReadFileSync,
+  unlinkSync: fsUnlinkSync,
+  readdirSync: fsReaddirSync,
+  lstatSync: fsLstatSync,
+};
+
+const fsMock = { default: fsOps, ...fsOps };
+const fsPromisesMock = { default: { unlink: fsAsyncUnlink }, unlink: fsAsyncUnlink };
 
 jest.unstable_mockModule('fs', () => fsMock);
 jest.unstable_mockModule('node:fs', () => fsMock);
-jest.unstable_mockModule('fs/promises', () => fsPMock);
-jest.unstable_mockModule('node:fs/promises', () => fsPMock);
+jest.unstable_mockModule('fs/promises', () => fsPromisesMock);
+jest.unstable_mockModule('node:fs/promises', () => fsPromisesMock);
 
 let VisualReporterPlugin: typeof import('../../../plugins/tools/visual_reporter/index.js').default;
-let pluginLoaderInstance: typeof import('../../../plugins/loader.js').pluginLoader;
-let CleanupServiceCls: typeof import('../../../services/cleanup.js').CleanupService;
+let CleanupService: typeof import('../../../services/cleanup.js').CleanupService;
+
+const restoreFsMocksToDefaults = () => {
+  jest.clearAllMocks();
+  resetMockDoc();
+  mockPdfCtor.mockReset().mockImplementation(() => mockDoc);
+  fsExistsSync.mockReset().mockReturnValue(true);
+  fsMkdirSync.mockReset();
+  fsReadFileSync.mockReset().mockReturnValue(JSON.stringify({ fullName: 'Bot' }));
+  fsCreateWriteStream.mockReset().mockImplementation(() => createMockStream('finish'));
+  fsReaddirSync.mockReset().mockReturnValue([]);
+  fsUnlinkSync.mockReset();
+  fsLstatSync.mockReset().mockReturnValue(defaultFileStat);
+  fsAsyncUnlink.mockReset().mockResolvedValue(undefined);
+};
+
+beforeAll(async () => {
+  const vrMod = await import('../../../plugins/tools/visual_reporter/index.js');
+  VisualReporterPlugin = vrMod.default;
+  const cleanupMod = await import('../../../services/cleanup.js');
+  CleanupService = cleanupMod.CleanupService;
+});
 
 describe('Visual Reporter Plugin', () => {
-  type TransportLike = {
+  interface TransportLike {
     sendFile: (
       chatId: string,
       filePath: string,
       fileName: string,
       caption: string,
     ) => Promise<void>;
-  };
+  }
 
   let mockTransport: {
-    sendFile: jest.MockedFunction<
-      (chatId: string, filePath: string, fileName: string, caption: string) => Promise<void>
-    >;
+    sendFile: TypedMock<[string, string, string, string], Promise<void>>;
   };
   let baseContext: { chatId: string; transport: TransportLike };
 
-  beforeAll(async () => {
-    const vrMod = await import('../../../plugins/tools/visual_reporter/index.js');
-    VisualReporterPlugin = vrMod.default;
-    pluginLoaderInstance = (await import('../../../plugins/loader.js')).pluginLoader;
-    CleanupServiceCls = (await import('../../../services/cleanup.js')).CleanupService;
-  });
+  const executeReport = (args: unknown) =>
+    VisualReporterPlugin.execute(args, baseContext, 'generate_pdf_report');
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    [font, fontSize, fillColor].forEach((m) => m.mockReturnValue(mockDoc));
-    readdirSync.mockReturnValue([]);
+    restoreFsMocksToDefaults();
     mockTransport = {
-      sendFile: fn<(chatId: string, f: string, n: string, cap: string) => Promise<void>>(),
+      sendFile: createTypedMock<
+        [string, string, string, string],
+        Promise<void>
+      >().mockResolvedValue(undefined),
     };
     baseContext = {
       chatId: '123@g.us',
@@ -123,79 +217,208 @@ describe('Visual Reporter Plugin', () => {
     expect(result.success).toBe(false);
     expect(result.message).toContain('Unknown tool');
   });
-  const exec = (a: unknown) => VisualReporterPlugin.execute(a, baseContext, 'generate_pdf_report');
-  it('validates plugin contract, rejects invalid args, and renders a single-page PDF', async () => {
-    const [vp, pl, mod] = [VisualReporterPlugin, pluginLoaderInstance, 'tools/visual_reporter'];
-    type P0 = Parameters<typeof pl._validatePlugin>[0];
-    type T0 = Parameters<typeof pl._validateToolDefinition>[0];
-    const td0 = vp.toolDefinitions[0] as unknown as T0;
-    expect([vp.enabled, pl._validateToolDefinition(td0, mod)]).toEqual([true, true]);
-    expect(() => pl._validatePlugin(vp as unknown as P0, mod)).not.toThrow();
-    const bad = await exec({ title: 'R', content: 'B', sections: [null] });
-    expect([bad.success, bad.message]).toEqual([false, expect.stringContaining('INVALID_ARGS')]);
-    const chunks: Buffer[] = [];
-    const pt = new PassThrough().on('data', (c: Buffer) => chunks.push(c));
-    const real = () => new RealPdfDocument({ margin: 50 }) as unknown as typeof mockDoc;
-    mockPdfCtor.mockImplementationOnce(real);
-    createWriteStream.mockReturnValueOnce(pt as unknown as ReturnType<typeof stubStream>);
-    const res = await exec({ title: 'Real/Report: 1', content: 'Body', filename: 'x'.repeat(400) });
-    const pdf = Buffer.concat(chunks).toString('latin1');
-    const out = 'file_path' in res ? (res.file_path ?? '') : '';
-    const pages = pdf.match(/\/Type \/Page\b/g)?.length;
-    const pdfChk = [res.success, pdf.startsWith('%PDF-'), pdf.includes('/Count 1'), pages];
-    expect([pdfChk, path.basename(out).length <= 100]).toEqual([[true, true, true, 1], true]);
-    const sent = mockTransport.sendFile.mock.calls[0];
-    expect(sent).toEqual(['123@g.us', out, 'Real_Report_ 1.pdf', expect.any(String)]);
+
+  it('validates plugin and tool definitions against pluginLoader contract', async () => {
+    const { pluginLoader } = await import('../../../plugins/loader.js');
+    type ToolDefParam = Parameters<typeof pluginLoader._validateToolDefinition>[0];
+    type PluginParam = Parameters<typeof pluginLoader._validatePlugin>[0];
+
+    const toolDef = VisualReporterPlugin.toolDefinitions[0] as unknown as ToolDefParam;
+    const pluginRef = VisualReporterPlugin as unknown as PluginParam;
+
+    expect(VisualReporterPlugin.enabled).toBe(true);
+    expect(pluginLoader._validateToolDefinition(toolDef, 'tools/visual_reporter')).toBe(true);
+    expect(() => pluginLoader._validatePlugin(pluginRef, 'tools/visual_reporter')).not.toThrow();
   });
-  it('catches sync, doc, premature-close, and post-finish EIO stream errors safely', async () => {
-    const [unhandled, args] = [[] as unknown[], { title: 'E', content: 'B', filename: 'e' }];
-    const onRej = (e: unknown) => unhandled.push(e);
-    const putS = (s: ReturnType<typeof stubStream>) => createWriteStream.mockReturnValueOnce(s);
-    const runS = (s: unknown) => putS(s as unknown as ReturnType<typeof stubStream>) && exec(args);
-    const mkE = () => Object.assign(new EventEmitter(), { destroy: fn<() => void>() });
-    const em = (s: EventEmitter, m: string) => [s.emit('error', new Error(m)), s.emit('close')];
-    const [s1, s2] = [mkE(), mkE()];
-    const exp = (m: string) => [false, `PDF generation error: ${m}`, 0];
-    const chk = (r: { success: boolean; message?: string }, s: EventEmitter, m: string) =>
-      expect([r.success, r.message, s.listenerCount('error')]).toEqual(exp(m));
-    process.on('unhandledRejection', onRej);
-    text.mockImplementationOnce(() => {
+
+  it('rejects invalid report arguments when sections contains non-object entries', async () => {
+    const result = await executeReport({
+      title: 'Report',
+      content: 'Body',
+      sections: [null],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('INVALID_ARGS');
+  });
+
+  it('renders a valid single-page PDF and sanitizes disk and attachment filenames', async () => {
+    const pdfChunks: Buffer[] = [];
+    const passThrough = new PassThrough().on('data', (chunk: Buffer) => pdfChunks.push(chunk));
+    mockPdfCtor.mockImplementationOnce(
+      () => new RealPdfDocument({ margin: 50 }) as unknown as typeof mockDoc,
+    );
+    fsCreateWriteStream.mockReturnValueOnce(passThrough);
+
+    const result = await executeReport({
+      title: 'Real/Report: 1',
+      content: 'Body',
+      filename: 'x'.repeat(400),
+    });
+
+    const pdfContent = Buffer.concat(pdfChunks).toString('latin1');
+    const outputFilePath = 'file_path' in result ? (result.file_path ?? '') : '';
+    const pageMatches = pdfContent.match(/\/Type \/Page\b/g);
+
+    expect(result.success).toBe(true);
+    expect(pdfContent.startsWith('%PDF-')).toBe(true);
+    expect(pdfContent).toContain('/Count 1');
+    expect(pageMatches?.length).toBe(1);
+    expect(path.basename(outputFilePath).length).toBeLessThanOrEqual(100);
+    expect(mockTransport.sendFile).toHaveBeenCalledTimes(1);
+    expect(mockTransport.sendFile).toHaveBeenCalledWith(
+      '123@g.us',
+      outputFilePath,
+      'Real_Report_ 1.pdf',
+      expect.any(String),
+    );
+  });
+
+  it('catches synchronous render errors while cleaning up open-failed stream with zero unhandled rejections', async () => {
+    const unhandledRejections: unknown[] = [];
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+
+    process.on('unhandledRejection', onUnhandledRejection);
+    mockText.mockImplementationOnce(() => {
       throw new Error('sync render fail');
     });
-    const syncRes = await runS(stubStream('error', new Error('open fail'), true));
-    await new Promise((r) => setTimeout(r, 10));
-    process.off('unhandledRejection', onRej);
-    expect([syncRes.success, unhandled, unlinkSync.mock.calls.length]).toEqual([false, [], 1]);
-    end.mockImplementationOnce(() => [s1.emit('finish'), em(s1, 'EIO close')]);
-    chk(await runS(s1), s1, 'EIO close');
+    fsCreateWriteStream.mockReturnValueOnce(
+      createMockStream('error', new Error('open fail'), true),
+    );
+
+    const result = await executeReport({
+      title: 'Error Report',
+      content: 'Body',
+      filename: 'err_sync',
+    })
+      .then((res) => new Promise<typeof res>((resolve) => setTimeout(() => resolve(res), 10)))
+      .finally(() => {
+        process.off('unhandledRejection', onUnhandledRejection);
+      });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('sync render fail');
+    expect(unhandledRejections).toEqual([]);
+    expect(fsUnlinkSync).toHaveBeenCalledTimes(1);
     expect(mockTransport.sendFile).not.toHaveBeenCalled();
-    on.mockImplementationOnce((e, cb) => {
-      if (e === 'error') {
-        cb(new Error('pdf fail'));
-        em(s2, 'ENOENT open');
-      }
-    });
-    chk(await runS(s2), s2, 'pdf fail');
-    const early = await runS(stubStream('close'));
-    expect([early.success, early.message]).toEqual([false, expect.stringContaining('before')]);
   });
-  it('recursively cleans expired temp PDFs while skipping symlinks and missing files', async () => {
-    const [cwdTemp, sub] = [path.resolve('temp'), path.resolve('temp', 'sub')];
-    const mkD = (s: boolean) => ({ ...st, isDirectory: () => true, isSymbolicLink: () => s });
-    lstatSync.mockReturnValueOnce(mkD(true));
-    await new CleanupServiceCls().run();
-    expect(readdirSync).not.toHaveBeenCalled();
-    const entries = ['gone.pdf', 'err.pdf', 'sym.pdf', '.gitkeep', 'sub', 'old.pdf'];
-    const rdSub = (d: string) => (d === sub ? ['sub.pdf'] : ['leak.pdf']);
-    readdirSync.mockImplementation((d: string) => (d === cwdTemp ? entries : rdSub(d)));
-    lstatSync.mockImplementation((p: string) => {
-      if (p.endsWith('gone.pdf')) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
-      if (p.endsWith('err.pdf')) throw new Error('perm');
-      if (p === cwdTemp || p === sub) return mkD(false);
-      return p.endsWith('old.pdf') || p.endsWith('sub.pdf') ? st : mkD(true);
+
+  it('catches post-finish EIO close errors safely without sending the partial PDF', async () => {
+    const stream = Object.assign(new EventEmitter(), { destroy: createTypedMock<[], void>() });
+    fsCreateWriteStream.mockReturnValueOnce(stream);
+    mockEnd.mockImplementationOnce(() => {
+      stream.emit('finish');
+      stream.emit('error', new Error('EIO close'));
+      stream.emit('close');
     });
-    await new CleanupServiceCls().run();
-    const expF = [[path.join(sub, 'sub.pdf')], [path.join(cwdTemp, 'old.pdf')]];
-    expect([readdirSync.mock.calls, unlinkSync.mock.calls]).toEqual([[[cwdTemp], [sub]], expF]);
+
+    const result = await executeReport({
+      title: 'EIO Report',
+      content: 'Body',
+      filename: 'err_eio',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toBe('PDF generation error: EIO close');
+    expect(stream.listenerCount('error')).toBe(0);
+    expect(fsUnlinkSync).toHaveBeenCalledTimes(1);
+    expect(mockTransport.sendFile).not.toHaveBeenCalled();
+  });
+
+  it('catches PDFDocument error events safely and unregisters stream listeners', async () => {
+    const stream = Object.assign(new EventEmitter(), { destroy: createTypedMock<[], void>() });
+    fsCreateWriteStream.mockReturnValueOnce(stream);
+    mockOn.mockImplementationOnce((event, callback) => {
+      if (event !== 'error') return;
+      callback(new Error('pdf fail'));
+      stream.emit('error', new Error('ENOENT open'));
+      stream.emit('close');
+    });
+
+    const result = await executeReport({
+      title: 'Doc Error Report',
+      content: 'Body',
+      filename: 'err_doc',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toBe('PDF generation error: pdf fail');
+    expect(stream.listenerCount('error')).toBe(0);
+    expect(fsUnlinkSync).toHaveBeenCalledTimes(1);
+    expect(mockTransport.sendFile).not.toHaveBeenCalled();
+  });
+
+  it('fails gracefully when write stream closes prematurely before finish', async () => {
+    fsCreateWriteStream.mockReturnValueOnce(createMockStream('close'));
+
+    const result = await executeReport({
+      title: 'Premature Close Report',
+      content: 'Body',
+      filename: 'err_close',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('before finish');
+    expect(fsUnlinkSync).toHaveBeenCalledTimes(1);
+    expect(mockTransport.sendFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('CleanupService', () => {
+  const makeDirStat = (isSymbolicLink: boolean): StatLike => ({
+    ...defaultFileStat,
+    isDirectory: () => true,
+    isSymbolicLink: () => isSymbolicLink,
+  });
+
+  beforeEach(() => {
+    restoreFsMocksToDefaults();
+  });
+
+  it('skips cleanup when temp root directory is a symbolic link', async () => {
+    fsLstatSync.mockReturnValueOnce(makeDirStat(true));
+
+    await new CleanupService().run();
+
+    expect(fsReaddirSync).not.toHaveBeenCalled();
+    expect(fsUnlinkSync).not.toHaveBeenCalled();
+  });
+
+  it('recursively deletes expired temp PDFs while skipping ENOENT, stat errors, symlinks, and .gitkeep', async () => {
+    const cwdTempDir = path.resolve('temp');
+    const subDir = path.resolve('temp', 'sub');
+    const rootEntries = ['gone.pdf', 'err.pdf', 'sym.pdf', '.gitkeep', 'sub', 'old.pdf'];
+
+    fsReaddirSync.mockImplementation((dirPath: string) => {
+      if (dirPath === cwdTempDir) return rootEntries;
+      if (dirPath === subDir) return ['sub.pdf'];
+      return ['leak.pdf'];
+    });
+
+    fsLstatSync.mockImplementation((targetPath: string) => {
+      if (targetPath.endsWith('gone.pdf')) {
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      }
+      if (targetPath.endsWith('err.pdf')) {
+        throw new Error('perm');
+      }
+      if (targetPath === cwdTempDir || targetPath === subDir) {
+        return makeDirStat(false);
+      }
+      if (targetPath.endsWith('old.pdf') || targetPath.endsWith('sub.pdf')) {
+        return defaultFileStat;
+      }
+      return makeDirStat(true);
+    });
+
+    await new CleanupService().run();
+
+    expect(fsReaddirSync.mock.calls).toEqual([[cwdTempDir], [subDir]]);
+    expect(fsUnlinkSync.mock.calls).toEqual([
+      [path.join(subDir, 'sub.pdf')],
+      [path.join(cwdTempDir, 'old.pdf')],
+    ]);
   });
 });
