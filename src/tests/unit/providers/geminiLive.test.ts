@@ -713,12 +713,20 @@ describe('GeminiLiveProvider regression tests (WAV cleanup & empty-queue wakeups
       }
     )._waitForResponse(context);
 
-    for (let i = 0; i < 10_005; i++) {
+    for (let i = 0; i < 10_005;) {
       await Promise.resolve();
-      state.wakeup?.();
+      const cb = state.wakeup;
+      if (cb) {
+        state.wakeup = null;
+        cb();
+        i++;
+      }
+    }
+    while (!state.wakeup) {
+      await Promise.resolve();
     }
     queue.push(asServerMessage(makeTurnCompleteMsg([{ text: 'done' }])));
-    state.wakeup?.();
+    state.wakeup();
 
     const res = await waitPromise;
     expect(res.transcription).toBe('done');

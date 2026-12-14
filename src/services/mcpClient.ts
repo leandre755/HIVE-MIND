@@ -84,24 +84,48 @@ function resolveMcpContent(r: Rec, c: unknown[], texts: string): McpToolResult {
 }
 const closeAll = (...xs: Array<{ close(): unknown } | undefined>) =>
   Promise.allSettled(xs.map((x) => Promise.resolve().then(() => x?.close())));
-async function listAllTools(c: Client) {
-  const out: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
-  const seen = new Set<string>();
-  for (let i = 0, cur: string | undefined; i < 100; i++) {
-    const r = await c.listTools(cur !== undefined ? { cursor: cur } : undefined);
-    out.push(...r.tools);
-    if (r.nextCursor === undefined) {
-      const cache = Reflect.get(c, 'cacheToolMetadata');
-      if (typeof cache === 'function') {
-        (cache as (tools: typeof out) => void).call(c, out);
-      }
-      return out;
-    }
-    if (seen.has(r.nextCursor)) throw new Error('[MCP] Repeated pagination cursor');
-    cur = r.nextCursor;
-    seen.add(cur);
+type McpToolList = Awaited<ReturnType<Client['listTools']>>['tools'];
+const publishedTools = new WeakMap<Client, McpToolList>();
+
+function syncToolMetadata(c: Client, tools: McpToolList): void {
+  const cache = Reflect.get(c, 'cacheToolMetadata');
+  if (typeof cache === 'function') {
+    (cache as (tools: McpToolList) => void).call(c, tools);
   }
-  throw new Error('[MCP] Pagination limit exceeded');
+}
+
+function mergeTools(prev: McpToolList, next: McpToolList): McpToolList {
+  const merged = new Map<string, McpToolList[number]>();
+  for (const t of prev) merged.set(t.name, t);
+  for (const t of next) merged.set(t.name, t);
+  return [...merged.values()];
+}
+
+async function listAllTools(c: Client) {
+  const out: McpToolList = [];
+  const seen = new Set<string>();
+  const prev = publishedTools.get(c) ?? [];
+  try {
+    for (let i = 0, cur: string | undefined; i < 100; i++) {
+      const r = await c.listTools(cur !== undefined ? { cursor: cur } : undefined);
+      out.push(...r.tools);
+      syncToolMetadata(c, mergeTools(prev, out));
+      if (r.nextCursor === undefined) {
+        publishedTools.set(c, out);
+        syncToolMetadata(c, out);
+        return out;
+      }
+      if (seen.has(r.nextCursor)) throw new Error('[MCP] Repeated pagination cursor');
+      cur = r.nextCursor;
+      seen.add(cur);
+    }
+    throw new Error('[MCP] Pagination limit exceeded');
+  } catch (err: unknown) {
+    if (publishedTools.has(c)) {
+      syncToolMetadata(c, prev);
+    }
+    throw err;
+  }
 }
 class McpClientService {
   private clients: Map<string, Client> = new Map();

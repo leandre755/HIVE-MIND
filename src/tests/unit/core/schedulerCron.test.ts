@@ -42,6 +42,7 @@ interface SchedulerHandlerInternals {
     event: SchedulerEvent,
     client: SupabaseClientLike,
   ): Promise<boolean>;
+  _parseReminderMessage(message: string): { actualMessage: string; cronExpr: string | null };
 }
 
 describe('SchedulerHandler cron-parser v5 integration', () => {
@@ -132,5 +133,28 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
 
     expect(created).toBe(false);
     expect(insertMock).not.toHaveBeenCalled();
+  });
+
+  it('parses and reschedules recurring reminder when workspace key contains ]', async () => {
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+    const insertMock = createTypedMock<[unknown], Promise<unknown>>().mockResolvedValue({});
+    const client: SupabaseClientLike = { from: () => ({ insert: insertMock }) };
+
+    const created = await handler._createReminderFromEvent(
+      { context_id: 'c1', key: 'team]x' },
+      { message: 'Standup', cron: '0 9 * * *' },
+      client,
+    );
+
+    expect(created).toBe(true);
+    const insertedRow = insertMock.mock.calls[0]?.[0] as { message: string; remind_at: string };
+    expect(insertedRow.message).toBe('[WS: team]x] [CRON: 0 9 * * *] Standup');
+
+    const parsed = handler._parseReminderMessage(insertedRow.message);
+    expect(parsed).toEqual({ actualMessage: 'Standup', cronExpr: '0 9 * * *' });
+
+    await handler._rescheduleCronReminder('r-bracket', insertedRow.remind_at, parsed.cronExpr!);
+    expect(rescheduleReminderMock).toHaveBeenCalledTimes(1);
+    expect(rescheduleReminderMock.mock.calls[0]?.[0]).toBe('r-bracket');
   });
 });

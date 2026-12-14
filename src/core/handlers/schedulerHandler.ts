@@ -267,9 +267,14 @@ export class SchedulerHandler {
     let cronExpr: string | null = null;
 
     if (actualMessage.startsWith('[WS:')) {
-      const closeIdx = actualMessage.indexOf(']');
-      if (closeIdx !== -1) {
-        actualMessage = actualMessage.slice(closeIdx + 1).trimStart();
+      const cronMarkerIdx = actualMessage.indexOf('] [CRON:');
+      if (cronMarkerIdx !== -1) {
+        actualMessage = actualMessage.slice(cronMarkerIdx + 2).trimStart();
+      } else {
+        const closeIdx = actualMessage.indexOf(']');
+        if (closeIdx !== -1) {
+          actualMessage = actualMessage.slice(closeIdx + 1).trimStart();
+        }
       }
     }
 
