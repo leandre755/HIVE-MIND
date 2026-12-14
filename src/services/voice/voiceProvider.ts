@@ -417,7 +417,16 @@ export class VoiceProvider {
     };
 
     for (const [name, adapter] of this.adapters) {
-      Reflect.set(status.tts, name, adapter.isAvailable() ? 'available' : 'unavailable');
+      let available = adapter.isAvailable();
+      if (name === 'gemini_live' && available) {
+        const hasProvider = adapter instanceof GeminiLiveAdapter && adapter.provider !== null;
+        const hasTtsModelRoute = (this.config.tts_models ?? []).some(
+          (m) =>
+            m.provider === 'gemini_live' && typeof m.model === 'string' && m.model.trim() !== '',
+        );
+        available = hasProvider || hasTtsModelRoute;
+      }
+      Reflect.set(status.tts, name, available ? 'available' : 'unavailable');
     }
 
     return status;

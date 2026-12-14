@@ -111,10 +111,12 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertMock).toHaveBeenCalledWith({
       context_id: 'c1',
-      message: '[CRON: 0 9 * * *] Standup',
+      message: '[WS: k] [CRON: 0 9 * * *] Standup',
       sent: false,
       remind_at: expect.stringMatching(/T09:00:00\.000Z/),
     });
+    const insertedRow = insertMock.mock.calls[0]?.[0] as { message: string };
+    expect(insertedRow.message.startsWith('[WS: k] [CRON: 0 9 * * *]')).toBe(true);
   });
 
   it('skips reminder creation when event cron expression is invalid', async () => {

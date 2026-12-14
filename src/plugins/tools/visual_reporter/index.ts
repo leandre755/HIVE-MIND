@@ -92,12 +92,19 @@ interface GeneratePdfArgs {
 }
 
 interface VisualReporterTransport {
-  sendFile(chatId: string, filePath: string, fileName: string, caption: string): Promise<void>;
+  sendFile(
+    chatId: string,
+    filePath: string,
+    fileName: string,
+    caption: string,
+    sourceChannel?: string,
+  ): Promise<void>;
 }
 
 interface VisualReporterContext {
   transport?: VisualReporterTransport;
   chatId?: string;
+  sourceChannel?: string;
 }
 
 const S = { type: 'string' };
@@ -135,7 +142,7 @@ export const plugin = {
    * Executes the requested tool (Standard Loader Signature)
    */
   async execute(args: unknown, context: VisualReporterContext, toolName: string) {
-    const { transport, chatId } = context || {};
+    const { transport, chatId, sourceChannel } = context || {};
 
     if (!transport || !chatId) {
       return { success: false, message: 'CONTEXT_ERROR: Missing required context.' };
@@ -143,7 +150,7 @@ export const plugin = {
 
     if (toolName === 'generate_pdf_report') {
       try {
-        return await this.generatePdfReport(parsePdfArgs(args), transport, chatId);
+        return await this.generatePdfReport(parsePdfArgs(args), transport, chatId, sourceChannel);
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
         return { success: false, message: msg, error: msg };
@@ -159,6 +166,7 @@ export const plugin = {
     { title, content, filename, sections }: GeneratePdfArgs,
     transport: VisualReporterTransport,
     chatId: string,
+    sourceChannel?: string,
   ) {
     let stream: ReturnType<typeof safeCreateWriteStream> | undefined;
     let filePath: string | undefined;
@@ -216,7 +224,11 @@ export const plugin = {
       const rawStem = title.replace(/[\\/:*?"<>|\r\n]+/g, '_').trim();
       const stem = rawStem.slice(0, 100) || safeFilename;
       const caption = `📄 Here is the requested report: *${title}*`;
-      await sendFile(chatId, filePath, `${stem}.pdf`, caption);
+      if (sourceChannel !== undefined) {
+        await sendFile(chatId, filePath, `${stem}.pdf`, caption, sourceChannel);
+      } else {
+        await sendFile(chatId, filePath, `${stem}.pdf`, caption);
+      }
 
       // Cleanup (Optional: keep for debug or delete?)
       // For now we keep, a cron job (tempCleanup) will handle it

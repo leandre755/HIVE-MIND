@@ -90,7 +90,13 @@ async function listAllTools(c: Client) {
   for (let i = 0, cur: string | undefined; i < 100; i++) {
     const r = await c.listTools(cur !== undefined ? { cursor: cur } : undefined);
     out.push(...r.tools);
-    if (r.nextCursor === undefined) return out;
+    if (r.nextCursor === undefined) {
+      const cache = Reflect.get(c, 'cacheToolMetadata');
+      if (typeof cache === 'function') {
+        (cache as (tools: typeof out) => void).call(c, out);
+      }
+      return out;
+    }
     if (seen.has(r.nextCursor)) throw new Error('[MCP] Repeated pagination cursor');
     cur = r.nextCursor;
     seen.add(cur);

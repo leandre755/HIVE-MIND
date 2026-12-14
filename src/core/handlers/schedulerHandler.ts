@@ -525,7 +525,7 @@ ${textToAnalyze}
       try {
         const interval = CronExpressionParser.parse(ev.cron, { tz: 'UTC' });
         targetDate = interval.next().toDate().toISOString();
-        finalMessage = `[CRON: ${ev.cron}] ${ev.message}`;
+        finalMessage = `[WS: ${doc.key}] [CRON: ${ev.cron}] ${ev.message}`;
       } catch {
         console.error('[Scheduler] Cron invalide ignoré:', ev.cron);
         return false;

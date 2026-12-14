@@ -152,13 +152,14 @@ describe('Visual Reporter Plugin', () => {
       filePath: string,
       fileName: string,
       caption: string,
+      sourceChannel?: string,
     ) => Promise<void>;
   }
 
   let mockTransport: {
-    sendFile: TypedMock<[string, string, string, string], Promise<void>>;
+    sendFile: TypedMock<[string, string, string, string, string?], Promise<void>>;
   };
-  let baseContext: { chatId: string; transport: TransportLike };
+  let baseContext: { chatId: string; transport: TransportLike; sourceChannel?: string };
 
   const executeReport = (args: unknown) =>
     VisualReporterPlugin.execute(args, baseContext, 'generate_pdf_report');
@@ -167,7 +168,7 @@ describe('Visual Reporter Plugin', () => {
     restoreFsMocksToDefaults();
     mockTransport = {
       sendFile: createTypedMock<
-        [string, string, string, string],
+        [string, string, string, string, string?],
         Promise<void>
       >().mockResolvedValue(undefined),
     };
@@ -363,6 +364,19 @@ describe('Visual Reporter Plugin', () => {
     expect(result.message).toContain('before finish');
     expect(fsUnlinkSync).toHaveBeenCalledTimes(1);
     expect(mockTransport.sendFile).not.toHaveBeenCalled();
+  });
+
+  it('forwards sourceChannel as the 5th argument to sendFile when provided', async () => {
+    const result = await VisualReporterPlugin.execute(
+      { title: 'Channel Report', content: 'Body', filename: 'chan_report' },
+      { ...baseContext, sourceChannel: 'telegram' },
+      'generate_pdf_report',
+    );
+
+    expect(result.success).toBe(true);
+    expect(mockTransport.sendFile).toHaveBeenCalledTimes(1);
+    expect(mockTransport.sendFile.mock.calls[0]).toHaveLength(5);
+    expect(mockTransport.sendFile.mock.calls[0]?.[4]).toBe('telegram');
   });
 });
 

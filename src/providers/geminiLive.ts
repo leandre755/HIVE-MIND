@@ -18,7 +18,7 @@ import {
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
-import { safeWriteFile } from '../utils/safeFs.js';
+import { safeUnlink, safeWriteFile } from '../utils/safeFs.js';
 import { requireModel } from './requireModel.js';
 
 /**
@@ -273,8 +273,14 @@ export class GeminiLiveProvider {
     try {
       const res = await this._openAndRunTurn(cfg, (s) => s.sendClientContent({ turns: [text] }));
       if (res.audioBuffer) {
-        res.filePath = join(tmpdir(), `gemini_tts_${randomUUID()}.wav`);
-        await safeWriteFile(res.filePath, this._createWavBuffer(res.audioParts));
+        const filePath = join(tmpdir(), `gemini_tts_${randomUUID()}.wav`);
+        try {
+          await safeWriteFile(filePath, this._createWavBuffer(res.audioParts));
+        } catch (writeErr: unknown) {
+          await safeUnlink(filePath).catch(() => {});
+          throw writeErr;
+        }
+        res.filePath = filePath;
       }
       return res;
     } catch (error: unknown) {
@@ -400,7 +406,6 @@ export class GeminiLiveProvider {
     let iterations = 0;
 
     while (!done && iterations < MAX_TURN_MESSAGES) {
-      iterations++;
       if (context.state.error) throw context.state.error;
       const message = context.queue.shift();
       if (!message) {
@@ -411,6 +416,7 @@ export class GeminiLiveProvider {
         await raceWithDeadline(p, context.deadlineMs).finally(() => setW(null));
         continue;
       }
+      iterations++;
       const parts = message.serverContent?.modelTurn?.parts;
       if (parts) transcription += collectTurnParts(parts, audioParts);
       if (message.toolCall) await this._respondToToolCall(message.toolCall, context);

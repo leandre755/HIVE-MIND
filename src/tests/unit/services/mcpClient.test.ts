@@ -1,5 +1,7 @@
 import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 
+const { Client: RealMcpClient } = await import('@modelcontextprotocol/sdk/client/index.js');
+
 type JsonRecord = Record<string, unknown>;
 type TypedMock<Args extends unknown[], Result> = jest.MockedFunction<(...args: Args) => Result>;
 
@@ -382,5 +384,75 @@ describe('McpClientService — pagination and reconnects', () => {
       'local',
       expect.stringContaining('[MCP] Pagination limit exceeded'),
     );
+  });
+
+  it('re-syncs SDK output validators across all paginated pages in listAllTools', async () => {
+    configureLocalServerConfig();
+    const realClient = new RealMcpClient({ name: 'test-client', version: '1.0.0' });
+
+    const transport: {
+      start: () => Promise<void>;
+      close: () => Promise<void>;
+      send: (msg: {
+        jsonrpc: string;
+        id?: number;
+        method?: string;
+        params?: JsonRecord;
+      }) => Promise<void>;
+      onmessage?: (msg: unknown) => void;
+    } = {
+      start: async () => {},
+      close: async () => {},
+      send: async (msg) => {
+        if (msg.id === undefined) return;
+        let result: JsonRecord = {};
+        if (msg.method === 'initialize') {
+          result = {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'mock-srv', version: '1.0.0' },
+          };
+        } else if (msg.method === 'tools/list') {
+          const cursor = msg.params?.cursor;
+          result =
+            cursor === undefined
+              ? {
+                  tools: [
+                    {
+                      name: 'lookup',
+                      inputSchema: { type: 'object' },
+                      outputSchema: {
+                        type: 'object',
+                        properties: { count: { type: 'number' } },
+                        required: ['count'],
+                      },
+                    },
+                  ],
+                  nextCursor: 'page-2',
+                }
+              : {
+                  tools: [{ name: 'other', inputSchema: { type: 'object' } }],
+                };
+        } else if (msg.method === 'tools/call') {
+          result = { structuredContent: { count: 'bad' } };
+        }
+        queueMicrotask(() => {
+          transport.onmessage?.({ jsonrpc: '2.0', id: msg.id, result });
+        });
+      },
+    };
+
+    stdioTransportCtor.mockImplementationOnce(
+      () => transport as unknown as { close: typeof stdioCloseMock },
+    );
+    mockClientCtor.mockImplementationOnce(() => realClient as unknown as MockClientInstance);
+
+    const tools = await mcpClient.getTools();
+    expect(tools.map((t) => t.function.name)).toEqual(['mcp__local__lookup', 'mcp__local__other']);
+
+    await expect(realClient.callTool({ name: 'lookup', arguments: {} })).rejects.toThrow(
+      /structured content|Invalid/i,
+    );
+    await realClient.close();
   });
 });

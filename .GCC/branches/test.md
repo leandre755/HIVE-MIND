@@ -1,5 +1,22 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-14 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 12 : remédiation des 10 fils CodeRabbit `PRR_kwDOT0y8pM8AAAABedZMSA`)
+
+### Contexte & Défauts corrigés (Round 12)
+- `src/core/handlers/schedulerHandler.ts:528` (`PRRT_kwDOT0y8pM7ECc9Y`, Major) : conservation du préfixe `[WS: ${doc.key}] [CRON: ${ev.cron}] ${ev.message}` sur les rappels récurrents (`schedulerCron.test.ts` mis à jour).
+- `src/plugins/tools/visual_reporter/index.ts` (`PRRT_kwDOT0y8pM7ECc9i`, Major) : transmission de `context.sourceChannel` via `generatePdfReport(..., sourceChannel)` vers `TransportManager.sendFile` (`visualReporterPlugin.test.ts` complété).
+- `src/services/voice/voiceProvider.ts:413-424` (`PRRT_kwDOT0y8pM7ECc9o`, Minor) : `healthCheck()` requiert un `provider` par défaut ou une route `tts_models` `gemini_live` en plus d'`adapter.isAvailable()` (`voiceProvider.test.ts` créé).
+- `src/utils/audioConverter.ts` (`PRRT_kwDOT0y8pM7ECc9u`, Minor) : nettoyage `cleanupTempFiles(outputPath)` sur échec/erreur dans `wavToOgg` et `pcmToOgg` (`audioConverter.test.ts` complété).
+- `src/providers/geminiLive.ts:275-282, 402-418` (`PRRT_kwDOT0y8pM7ECc9y`, `PRRT_kwDOT0y8pM7ECc91`, Minor) : suppression WAV partiel via `safeUnlink` si `safeWriteFile` échoue sans masquer l'erreur ; incrément d'`iterations` uniquement après `shift()` d'un message non nul dans `_waitForResponse` (`geminiLive.test.ts` complété).
+- `src/services/mcpClient.ts:87-102` (`PRRT_kwDOT0y8pM7ECc99`, Minor) : resynchronisation de `cacheToolMetadata(out)` sur `Client` après pagination complète dans `listAllTools` (`mcpClient.test.ts` complété avec régression SDK réel).
+- `.GCC/main.md:506-507` & `.GCC/resume.md:30` (`PRRT_kwDOT0y8pM7ECc9A`, `PRRT_kwDOT0y8pM7ECc9J`, `PRRT_kwDOT0y8pM7ECc9O`, Minor) : statuts commits, note `scratch/` gitignored et commande `gh api` standard documentée.
+
+### Résultats d'exécution vérifiés (Round 12)
+- `npm run build` (`tsc --noEmit`) : exit `0`.
+- `npm run lint:fast` (`oxlint --deny-warnings src/`) : exit `0` (`Found 0 warnings and 0 errors. Finished in 946ms on 376 files with 96 rules using 4 threads.`).
+- `npx eslint --max-warnings 0` et `npx prettier --check` sur les `12` fichiers `.ts` modifiés/créés : exit `0`.
+- `TZ=America/New_York npm run test:unit -- --runInBand` : exit `0`, `Test Suites: 112 passed, 112 total`, `Tests: 1177 passed, 1177 total`, `Time: 430.608 s`.
+
 ## 📅 Date: 2026-12-14 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 11 : remédiation CodeRabbit `6076204737` [4 fils + outside-diff] + arbitrage LoC `3640`)
 
 ### Contexte & Défauts corrigés (Round 11)

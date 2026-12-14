@@ -12,6 +12,7 @@ const createTypedMock = <Args extends unknown[], Result>(
     : jest.fn<(...args: Args) => Result>()) as unknown as TypedMock<Args, Result>;
 
 const safeWriteFileMock = createTypedMock<[string, Buffer], Promise<void>>();
+const safeUnlinkMock = createTypedMock<[string], Promise<void>>();
 const safeReadFileBufferMock = createTypedMock<[string], Promise<Buffer>>();
 const wavToOggMock = createTypedMock<[string], Promise<string>>();
 const oggToPcmMock = createTypedMock<[string], Promise<Buffer>>();
@@ -19,6 +20,7 @@ const cleanupTempFilesMock = createTypedMock<string[], void>();
 
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
   safeWriteFile: safeWriteFileMock,
+  safeUnlink: safeUnlinkMock,
   safeReadFileBuffer: safeReadFileBufferMock,
 }));
 jest.unstable_mockModule('../../../utils/audioConverter.js', () => ({
@@ -115,6 +117,7 @@ const registerGeminiLiveHooks = () => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
     safeWriteFileMock.mockReset().mockResolvedValue(undefined);
+    safeUnlinkMock.mockReset().mockResolvedValue(undefined);
     safeReadFileBufferMock.mockReset();
     wavToOggMock.mockReset();
     oggToPcmMock.mockReset();
@@ -668,5 +671,56 @@ describe('GeminiLiveAdapter cleanup, model override, and transcription', () => {
     expect(result.transcription).toBe('ok');
     expect(result.emotion).toBeNull();
     expect(result.provider).toBe('gemini-live');
+  });
+});
+
+describe('GeminiLiveProvider regression tests (WAV cleanup & empty-queue wakeups)', () => {
+  registerGeminiLiveHooks();
+
+  it('cleans up partial WAV without masking safeWriteFile rejection', async () => {
+    const provider = createProvider();
+    mockLiveConnect(provider, [
+      makeTurnCompleteMsg([{ inlineData: { data: Buffer.from([1, 2]).toString('base64') } }]),
+    ]);
+    safeWriteFileMock.mockRejectedValueOnce(new Error('ENOSPC: no space left'));
+    safeUnlinkMock.mockRejectedValueOnce(new Error('ENOENT'));
+
+    await expect(provider.textToSpeech('hello')).rejects.toThrow('ENOSPC: no space left');
+    expect(safeUnlinkMock).toHaveBeenCalledTimes(1);
+    expect(safeUnlinkMock.mock.calls[0]?.[0]).toMatch(/gemini_tts_.*\.wav$/);
+  });
+
+  it('does not count empty-queue wakeups toward MAX_TURN_MESSAGES', async () => {
+    const provider = createProvider();
+    const state = {
+      error: null as Error | null,
+      closed: false,
+      wakeup: null as (() => void) | null,
+    };
+    const queue: GenAI.LiveServerMessage[] = [];
+    const context = {
+      queue,
+      cancelledIds: new Set<string>(),
+      aborts: new Map<string, AbortController>(),
+      deadlineMs: Date.now() + 10_000,
+      state,
+      session: createMockSession().session,
+    };
+
+    const waitPromise = (
+      provider as unknown as {
+        _waitForResponse: (ctx: typeof context) => Promise<{ transcription: string }>;
+      }
+    )._waitForResponse(context);
+
+    for (let i = 0; i < 10_005; i++) {
+      await Promise.resolve();
+      state.wakeup?.();
+    }
+    queue.push(asServerMessage(makeTurnCompleteMsg([{ text: 'done' }])));
+    state.wakeup?.();
+
+    const res = await waitPromise;
+    expect(res.transcription).toBe('done');
   });
 });
