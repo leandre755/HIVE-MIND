@@ -6,9 +6,11 @@ const createTypedMock = <Args extends unknown[], Result>() =>
 
 const rescheduleReminderMock = createTypedMock<[string, Date], Promise<void>>();
 const markReminderSentMock = createTypedMock<[string], Promise<void>>();
+const getPendingRemindersMock = createTypedMock<[], Promise<unknown[]>>();
 const mockDatabase = {
   rescheduleReminder: rescheduleReminderMock,
   markReminderSent: markReminderSentMock,
+  getPendingReminders: getPendingRemindersMock,
 };
 
 jest.unstable_mockModule('../../../services/supabase.js', () => ({
@@ -43,6 +45,7 @@ interface SchedulerHandlerInternals {
     client: SupabaseClientLike,
   ): Promise<boolean>;
   _parseReminderMessage(message: string): { actualMessage: string; cronExpr: string | null };
+  _handleReminderCheck(): Promise<void>;
 }
 
 describe('SchedulerHandler cron-parser v5 integration', () => {
@@ -52,6 +55,7 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
     jest.clearAllMocks();
     rescheduleReminderMock.mockResolvedValue(undefined);
     markReminderSentMock.mockResolvedValue(undefined);
+    getPendingRemindersMock.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -156,5 +160,31 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
     await handler._rescheduleCronReminder('r-bracket', insertedRow.remind_at, parsed.cronExpr!);
     expect(rescheduleReminderMock).toHaveBeenCalledTimes(1);
     expect(rescheduleReminderMock.mock.calls[0]?.[0]).toBe('r-bracket');
+  });
+
+  it('strips [WS: ...] prefix for non-cron reminders in _handleReminderCheck', async () => {
+    const sendTextMock = createTypedMock<[string, string], Promise<void>>().mockResolvedValue(
+      undefined,
+    );
+    const handler = new SchedulerHandler({
+      sendText: sendTextMock,
+    } as unknown as ConstructorParameters<
+      typeof SchedulerHandler
+    >[0]) as unknown as SchedulerHandlerInternals;
+    getPendingRemindersMock.mockResolvedValueOnce([
+      {
+        id: 'r-ws-1',
+        chat_id: 'chat-1',
+        message: '[WS: k] One-off reminder',
+        remind_at: '2026-01-01T09:00:00.000Z',
+      },
+    ]);
+
+    await handler._handleReminderCheck();
+
+    expect(sendTextMock).toHaveBeenCalledTimes(1);
+    expect(sendTextMock).toHaveBeenCalledWith('chat-1', '⏰ Rappel: One-off reminder');
+    expect(markReminderSentMock).toHaveBeenCalledWith('r-ws-1');
+    expect(rescheduleReminderMock).not.toHaveBeenCalled();
   });
 });

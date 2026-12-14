@@ -552,3 +552,99 @@ describe('McpClientService — real-SDK output validator sync', () => {
     await realClient.close();
   });
 });
+
+describe('McpClientService — real-SDK validator rollback on error', () => {
+  registerMcpTestHooks();
+
+  it('restores previously published output validators when listAllTools fails mid-pagination', async () => {
+    configureLocalServerConfig();
+    const realClient = new RealMcpClient({ name: 'test-client', version: '1.0.0' });
+    let listCallCount = 0;
+
+    const transport: {
+      start: () => Promise<void>;
+      close: () => Promise<void>;
+      send: (msg: {
+        jsonrpc: string;
+        id?: number;
+        method?: string;
+        params?: JsonRecord;
+      }) => Promise<void>;
+      onmessage?: (msg: unknown) => void;
+    } = {
+      start: async () => {},
+      close: async () => {},
+      send: async (msg) => {
+        if (msg.id === undefined) return;
+        if (msg.method === 'tools/list') {
+          listCallCount++;
+          if (listCallCount === 4) {
+            queueMicrotask(() => {
+              transport.onmessage?.({
+                jsonrpc: '2.0',
+                id: msg.id,
+                error: { code: -32603, message: 'page 2 failed' },
+              });
+            });
+            return;
+          }
+        }
+        let result: JsonRecord = {};
+        if (msg.method === 'initialize') {
+          result = {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'mock-srv', version: '1.0.0' },
+          };
+        } else if (msg.method === 'tools/list') {
+          const cursor = msg.params?.cursor;
+          result =
+            cursor === undefined
+              ? {
+                  tools: [{ name: 'first', inputSchema: { type: 'object' } }],
+                  nextCursor: 'page-2',
+                }
+              : {
+                  tools: [
+                    {
+                      name: 'lookup',
+                      inputSchema: { type: 'object' },
+                      outputSchema: {
+                        type: 'object',
+                        properties: { count: { type: 'number' } },
+                        required: ['count'],
+                      },
+                    },
+                  ],
+                };
+        } else if (msg.method === 'tools/call') {
+          result = { structuredContent: { count: 'bad' } };
+        }
+        queueMicrotask(() => {
+          transport.onmessage?.({ jsonrpc: '2.0', id: msg.id, result });
+        });
+      },
+    };
+
+    stdioTransportCtor.mockImplementationOnce(
+      () => transport as unknown as { close: typeof stdioCloseMock },
+    );
+    mockClientCtor.mockImplementationOnce(() => realClient as unknown as MockClientInstance);
+
+    const firstTools = await mcpClient.getTools();
+    expect(firstTools.map((t) => t.function.name)).toEqual([
+      'mcp__local__first',
+      'mcp__local__lookup',
+    ]);
+
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const failedRefreshTools = await mcpClient.getTools();
+    expect(failedRefreshTools).toEqual([]);
+
+    const callRes = await mcpClient.callTool('local', 'lookup', {});
+    expect(callRes.success).toBe(false);
+    expect(errorSpy).toHaveBeenCalled();
+
+    await realClient.close();
+  });
+});
