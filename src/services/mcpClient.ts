@@ -1,7 +1,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
-import { CompatibilityCallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CompatibilityCallToolResultSchema,
+  ListToolsResultSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { safeReadFileSync as readFileSync, safeExistsSync as existsSync } from '../utils/safeFs.js';
 import { join } from 'path';
 
@@ -71,8 +74,10 @@ function buildTransport(name: string, def: unknown): SSEClientTransport | StdioC
   throw new Error(`[MCP] Server ${name} has unsupported transport type: ${String(def.type)}`);
 }
 function resolveMcpError(r: Rec): string {
-  const c = Array.isArray(r.content) ? (r.content as McpToolContent[]) : [];
-  const t = c.flatMap((b) => (b.type === 'text' && isStr(b.text) ? [b.text] : [])).join('\n');
+  const c = Array.isArray(r.content) ? (r.content as unknown[]) : [];
+  const t = c
+    .flatMap((b) => (isRec(b) && b.type === 'text' && isStr(b.text) ? [b.text] : []))
+    .join('\n');
   const sc = isRec(r.structuredContent) ? JSON.stringify(r.structuredContent) : '';
   return t.trim() || sc || (isStr(r.error) ? r.error : '') || 'Unknown MCP error';
 }
@@ -89,8 +94,23 @@ const publishedTools = new WeakMap<Client, McpToolList>();
 
 function syncToolMetadata(c: Client, tools: McpToolList): void {
   const cache = Reflect.get(c, 'cacheToolMetadata');
-  if (typeof cache === 'function') {
-    (cache as (tools: McpToolList) => void).call(c, tools);
+  if (typeof cache !== 'function') return;
+  const cacheFn = cache as (tools: McpToolList) => void;
+  try {
+    cacheFn.call(c, tools);
+  } catch {
+    const sanitized = tools.map((t) => {
+      if (!('outputSchema' in t) || t.outputSchema === undefined) return t;
+      try {
+        cacheFn.call(c, [t]);
+        return t;
+      } catch {
+        const rest = { ...t };
+        delete rest.outputSchema;
+        return rest;
+      }
+    });
+    cacheFn.call(c, sanitized);
   }
 }
 
@@ -101,13 +121,22 @@ function mergeTools(prev: McpToolList, next: McpToolList): McpToolList {
   return [...merged.values()];
 }
 
+function fetchToolsPage(c: Client, cur: string | undefined, hasRawRequest: boolean) {
+  const params = cur !== undefined ? { cursor: cur } : undefined;
+  if (hasRawRequest) {
+    return c.request({ method: 'tools/list', params }, ListToolsResultSchema);
+  }
+  return c.listTools(params);
+}
+
 async function listAllTools(c: Client) {
   const out: McpToolList = [];
   const seen = new Set<string>();
   const prev = publishedTools.get(c) ?? [];
+  const hasRawRequest = typeof (c as { request?: unknown }).request === 'function';
   try {
     for (let i = 0, cur: string | undefined; i < 100; i++) {
-      const r = await c.listTools(cur !== undefined ? { cursor: cur } : undefined);
+      const r = await fetchToolsPage(c, cur, hasRawRequest);
       out.push(...r.tools);
       syncToolMetadata(c, mergeTools(prev, out));
       if (r.nextCursor === undefined) {
@@ -215,7 +244,7 @@ class McpClientService {
   ): Promise<McpToolResult> {
     const client = this.clients.get(serverName);
     if (!client) {
-      throw new Error(`[MCP] Server ${serverName} not connected`);
+      return { success: false, error: `[MCP] Server ${serverName} not connected` };
     }
 
     try {
@@ -241,9 +270,9 @@ class McpClientService {
       }
 
       if ('content' in result && Array.isArray(result.content)) {
-        const texts = (result.content as McpToolContent[])
-          .filter((c) => c.type === 'text' && isStr(c.text))
-          .map((c) => c.text)
+        const texts = (result.content as unknown[])
+          .filter((c): c is McpToolContent => isRec(c) && c.type === 'text' && isStr(c.text))
+          .map((c) => c.text as string)
           .join('\n');
         return resolveMcpContent(rec, result.content, texts);
       }

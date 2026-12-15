@@ -53,8 +53,8 @@ export class CleanupService {
   }
 
   _cleanRecursive(directory: string, now: number, rootDir: string = this.tempDir) {
-    const rootStat = directory === rootDir ? this._safeLstat(rootDir, rootDir) : null;
-    if (directory === rootDir && (!rootStat?.isDirectory() || rootStat.isSymbolicLink())) return;
+    const dirStat = this._safeLstat(directory, directory);
+    if (!dirStat?.isDirectory() || dirStat.isSymbolicLink()) return;
     try {
       const files = safeReaddirSync(directory);
 

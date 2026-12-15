@@ -62,6 +62,7 @@ jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
 }));
 
 const { mcpClient } = await import('../../../services/mcpClient.js');
+const { default: mcpToolsPlugin } = await import('../../../plugins/base/mcp_tools/index.js');
 
 const getClientsMap = () =>
   (mcpClient as unknown as { clients: Map<string, ClientMapEntry> }).clients;
@@ -126,10 +127,11 @@ const registerMcpTestHooks = () => {
 describe('McpClientService — callTool normalization and errors', () => {
   registerMcpTestHooks();
 
-  it('rejects callTool when the target server is not connected', async () => {
-    await expect(mcpClient.callTool('missing', 'ping', {})).rejects.toThrow(
-      '[MCP] Server missing not connected',
-    );
+  it('returns failure payload when callTool is called for a disconnected server', async () => {
+    await expect(mcpClient.callTool('missing', 'ping', {})).resolves.toEqual({
+      success: false,
+      error: '[MCP] Server missing not connected',
+    });
   });
 
   const structuredPayload = { count: 42 };
@@ -193,6 +195,24 @@ describe('McpClientService — callTool normalization and errors', () => {
       expect(result).toEqual(expected);
     },
   );
+
+  it('guards against null entries in content array for both isError and normal responses', async () => {
+    getClientsMap().set('srv', { callTool: callToolMock, listTools: listToolsMock });
+
+    callToolMock.mockResolvedValueOnce({ isError: true, content: [null], error: 'Fallback err' });
+    await expect(mcpClient.callTool('srv', 'toolName', {})).resolves.toEqual({
+      success: false,
+      error: 'Fallback err',
+      isError: true,
+    });
+
+    callToolMock.mockResolvedValueOnce({ content: [null, okBlock] });
+    await expect(mcpClient.callTool('srv', 'toolName', {})).resolves.toEqual({
+      success: true,
+      data: 'ok',
+      raw: [null, okBlock],
+    });
+  });
 
   it('returns failure payload when callTool throws a transport error', async () => {
     getClientsMap().set('srv', { callTool: callToolMock, listTools: listToolsMock });
@@ -459,6 +479,87 @@ describe('McpClientService — real-SDK output validator sync', () => {
     );
     await realClient.close();
   });
+});
+
+describe('McpClientService — real-SDK uncompilable outputSchema isolation', () => {
+  registerMcpTestHooks();
+
+  it('strips only uncompilable outputSchema without dropping usable tools', async () => {
+    configureLocalServerConfig();
+    const realClient = new RealMcpClient({ name: 'test-client', version: '1.0.0' });
+
+    const transport: {
+      start: () => Promise<void>;
+      close: () => Promise<void>;
+      send: (msg: {
+        jsonrpc: string;
+        id?: number;
+        method?: string;
+        params?: JsonRecord;
+      }) => Promise<void>;
+      onmessage?: (msg: unknown) => void;
+    } = {
+      start: async () => {},
+      close: async () => {},
+      send: async (msg) => {
+        if (msg.id === undefined) return;
+        let result: JsonRecord = {};
+        if (msg.method === 'initialize') {
+          result = {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'mock-srv', version: '1.0.0' },
+          };
+        } else if (msg.method === 'tools/list') {
+          result = {
+            tools: [
+              {
+                name: 'broken_schema_tool',
+                inputSchema: { type: 'object' },
+                outputSchema: {
+                  type: 'object',
+                  properties: { bad: { type: 'not_a_valid_json_schema_type' } },
+                },
+              },
+              {
+                name: 'valid_tool',
+                inputSchema: { type: 'object' },
+                outputSchema: {
+                  type: 'object',
+                  properties: { count: { type: 'number' } },
+                  required: ['count'],
+                },
+              },
+            ],
+          };
+        } else if (msg.method === 'tools/call') {
+          result = { structuredContent: { count: 'bad' } };
+        }
+        queueMicrotask(() => {
+          transport.onmessage?.({ jsonrpc: '2.0', id: msg.id, result });
+        });
+      },
+    };
+
+    stdioTransportCtor.mockImplementationOnce(
+      () => transport as unknown as { close: typeof stdioCloseMock },
+    );
+    mockClientCtor.mockImplementationOnce(() => realClient as unknown as MockClientInstance);
+
+    const tools = await mcpClient.getTools();
+    expect(tools.map((t) => t.function.name)).toEqual([
+      'mcp__local__broken_schema_tool',
+      'mcp__local__valid_tool',
+    ]);
+
+    const brokenRes = await mcpClient.callTool('local', 'broken_schema_tool', {});
+    expect(brokenRes.success).toBe(true);
+
+    const validRes = await mcpClient.callTool('local', 'valid_tool', {});
+    expect(validRes.success).toBe(false);
+
+    await realClient.close();
+  });
 
   it('preserves published output validators while overlapping getTools() pauses mid-pagination', async () => {
     configureLocalServerConfig();
@@ -646,5 +747,41 @@ describe('McpClientService — real-SDK validator rollback on error', () => {
     expect(errorSpy).toHaveBeenCalled();
 
     await realClient.close();
+  });
+
+  it('dispatches mcp_tools plugin calls with __ in tool name via definition and fallback', async () => {
+    getClientsMap().set('local', { callTool: callToolMock, listTools: listToolsMock });
+    rawCallResultMock.mockReturnValue({ content: [makeTextBlock('ran')] });
+
+    mcpToolsPlugin.toolDefinitions = [
+      {
+        type: 'function',
+        function: {
+          name: 'mcp__local__report__daily',
+          description: 'Daily report',
+          parameters: { type: 'object' },
+        },
+        _mcpServer: 'local',
+        _mcpTool: 'report__daily',
+      },
+    ];
+
+    const viaDef = await mcpToolsPlugin.execute({}, {}, 'mcp__local__report__daily');
+    expect(viaDef.success).toBe(true);
+    expect(callToolMock).toHaveBeenLastCalledWith(
+      { name: 'report__daily', arguments: {} },
+      expect.anything(),
+    );
+
+    mcpToolsPlugin.toolDefinitions = [];
+    const viaFallback = await mcpToolsPlugin.execute({}, {}, 'mcp__local__report__daily');
+    expect(viaFallback.success).toBe(true);
+    expect(callToolMock).toHaveBeenLastCalledWith(
+      { name: 'report__daily', arguments: {} },
+      expect.anything(),
+    );
+
+    const invalidFmt = await mcpToolsPlugin.execute({}, {}, 'invalid_tool');
+    expect(invalidFmt.success).toBe(false);
   });
 });

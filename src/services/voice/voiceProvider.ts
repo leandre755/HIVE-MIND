@@ -6,6 +6,7 @@ import { safeReadFileSync as readFileSync } from '../../utils/safeFs.js';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { resolveCredentials } from '../../config/keyResolver.js';
+import { envResolver } from '../envResolver.js';
 
 import { MinimaxTTSAdapter } from '../../providers/adapters/minimaxTTS.js';
 import { GeminiTTSAdapter } from '../../providers/adapters/geminiTTS.js';
@@ -141,9 +142,15 @@ export class VoiceProvider {
       return null;
     }
 
+    const quotaProvider =
+      provider === 'gemini_live' &&
+      envResolver.getAvailableKeysForProvider('gemini_live').length === 0
+        ? 'gemini'
+        : provider;
+
     let selectedKeyIndex = 1;
     if (this.quotaManager) {
-      const bestKey = await this.quotaManager.getAvailableKeyForModel(model, provider);
+      const bestKey = await this.quotaManager.getAvailableKeyForModel(model, quotaProvider);
       if (bestKey === null) {
         return null;
       }
@@ -160,7 +167,7 @@ export class VoiceProvider {
       const result = await adapter.synthesize(text, synthesizeOptions);
 
       if (this.quotaManager) {
-        await this.quotaManager.recordUsage(provider, model, 0, selectedKeyIndex);
+        await this.quotaManager.recordUsage(quotaProvider, model, 0, selectedKeyIndex);
       }
 
       console.log(`[VoiceProvider] ✅ TTS réussi via ${provider}/${model}`);
@@ -419,12 +426,21 @@ export class VoiceProvider {
     for (const [name, adapter] of this.adapters) {
       let available = adapter.isAvailable();
       if (name === 'gemini_live' && available) {
-        const hasProvider = adapter instanceof GeminiLiveAdapter && adapter.provider !== null;
-        const hasTtsModelRoute = (this.config.tts_models ?? []).some(
-          (m) =>
-            m.provider === 'gemini_live' && typeof m.model === 'string' && m.model.trim() !== '',
-        );
-        available = hasProvider || hasTtsModelRoute;
+        const hasTtsModelRoute =
+          Array.isArray(this.config.tts_models) &&
+          this.config.tts_models.some(
+            (m) =>
+              Boolean(m) &&
+              typeof m === 'object' &&
+              m.provider === 'gemini_live' &&
+              typeof m.model === 'string' &&
+              m.model.trim() !== '',
+          );
+        const hasQuotaKey =
+          !this.quotaManager ||
+          envResolver.getAvailableKeysForProvider('gemini_live').length > 0 ||
+          envResolver.getAvailableKeysForProvider('gemini').length > 0;
+        available = hasTtsModelRoute && hasQuotaKey;
       }
       Reflect.set(status.tts, name, available ? 'available' : 'unavailable');
     }

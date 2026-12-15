@@ -256,3 +256,5 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:lock.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:lock.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:lock.svg?color=%231f2328" alt="" width="28" height="28" style="vertical-align: middle; margin-right: 8px;" /></picture> Sécurité
 
 Voir [`SECURITY.md`](SECURITY.md).
+
+> **Note de migration MCP (`.mcprc`) :** Les serveurs MCP stdio configurés dans `.mcprc` n'héritent plus de `process.env`. Ils reçoivent uniquement l'objet `env` déclaré dans `.mcprc` ainsi que les variables par défaut du SDK MCP (`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER` sur POSIX). Déclarez explicitement toute autre variable requise dans l'objet `env` de `.mcprc`.

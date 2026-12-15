@@ -435,4 +435,29 @@ describe('CleanupService', () => {
       [path.join(cwdTempDir, 'old.pdf')],
     ]);
   });
+
+  it('skips recursive descent if a subdirectory becomes a symlink before re-stat', async () => {
+    const cwdTempDir = path.resolve(process.cwd(), 'temp');
+    const subDir = path.join(cwdTempDir, 'raced_dir');
+    let subDirStatCount = 0;
+
+    fsReaddirSync.mockImplementation((dirPath: string) => {
+      if (dirPath === cwdTempDir) return ['raced_dir'];
+      return ['should_not_read.pdf'];
+    });
+
+    fsLstatSync.mockImplementation((targetPath: string) => {
+      if (targetPath === cwdTempDir) return makeDirStat(false);
+      if (targetPath === subDir) {
+        subDirStatCount++;
+        return makeDirStat(subDirStatCount > 1);
+      }
+      return defaultFileStat;
+    });
+
+    await new CleanupService().run();
+
+    expect(fsReaddirSync.mock.calls).toEqual([[cwdTempDir]]);
+    expect(fsUnlinkSync).not.toHaveBeenCalled();
+  });
 });

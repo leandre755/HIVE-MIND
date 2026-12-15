@@ -37,12 +37,21 @@ export default {
     }
   },
   async execute(args: unknown, _context: McpToolsContext, toolName: string) {
-    // toolName format: mcp__SERVERNAME__TOOLNAME
-    const parts = toolName.split('__');
-    if (parts.length === 3 && parts[0] === 'mcp') {
-      const serverName = parts[1];
-      const mcpToolName = parts[2];
-
+    // toolName format: mcp__SERVERNAME__TOOLNAME (TOOLNAME may contain '__')
+    const def = this.toolDefinitions.find((t) => t.function.name === toolName);
+    let serverName: string | undefined = def?._mcpServer;
+    let mcpToolName: string | undefined = def?._mcpTool;
+    if (!serverName || !mcpToolName) {
+      if (toolName.startsWith('mcp__')) {
+        const rest = toolName.slice(5);
+        const sepIdx = rest.indexOf('__');
+        if (sepIdx > 0 && sepIdx < rest.length - 2) {
+          serverName = rest.slice(0, sepIdx);
+          mcpToolName = rest.slice(sepIdx + 2);
+        }
+      }
+    }
+    if (serverName && mcpToolName) {
       console.log(`[MCP Plugin] Executing ${mcpToolName} on server ${serverName}`);
       const { default: mcpClient } = await import('../../../services/mcpClient.js');
       const result = await mcpClient.callTool(

@@ -1,5 +1,19 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-15 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 13 : remédiation des 12 fils CodeRabbit `PRR_kwDOT0y8pM8AAAABegAeIg`)
+
+### Contexte & Défauts corrigés (Round 13)
+- `src/services/cleanup.ts:55-58` (`PRRT_kwDOT0y8pM7EHt6C`, Major) : revalidation `_safeLstat(directory, directory)` de chaque sous-répertoire avant descente récursive dans `_cleanRecursive` (`visualReporterPlugin.test.ts` complété).
+- `src/services/voice/voiceProvider.ts` (`PRRT_kwDOT0y8pM7EHt5_` Major, `PRRT_kwDOT0y8pM7EHt6g` & `PRRT_kwDOT0y8pM7EHt6o` Minor) : alignement `quotaProvider` (`gemini_live` -> `gemini` si aucune clé `GEMINI_LIVE_KEY*` dédiée), garde `Array.isArray(this.config.tts_models)` / objet non nul, et exigence d'une route `tts_models` `gemini_live` + clé valide dans `healthCheck()` (`voiceProvider.test.ts` mis à jour).
+- `src/services/mcpClient.ts` & `src/plugins/base/mcp_tools/index.ts` & `README.md`/`README.fr.md` (`PRRT_kwDOT0y8pM7EHt6G`, `PRRT_kwDOT0y8pM7EHt6M`, `PRRT_kwDOT0y8pM7EHt6R`, `PRRT_kwDOT0y8pM7EHt6X`, `PRRT_kwDOT0y8pM7EHt6a`) : note de migration env `.mcprc` stdio, garde `isRec(b)` sur `content: [null]`, `fetchToolsPage` via `c.request(..., ListToolsResultSchema)` + isolation des schémas `outputSchema` invalides dans `syncToolMetadata`, retour `{ success: false }` si serveur déconnecté dans `callTool`, et dispatch exact via `toolDefinitions` / premier `__` après `mcp__` (`mcpClient.test.ts` complété).
+- `.GCC/main.md:506,544` & `.GCC/resume.md:29` (`PRRT_kwDOT0y8pM7EHt5y`, `PRRT_kwDOT0y8pM7EHt54`, `PRRT_kwDOT0y8pM7EHt58`) : statuts Round 12/13, direction suivante et payload JSON explicite pour `gh api` `PATCH`.
+
+### Résultats d'exécution vérifiés (Round 13)
+- `npm run build` (`tsc --noEmit`) : exit `0`.
+- `npm run lint:fast` (`oxlint --deny-warnings src/`) : exit `0` (`Found 0 warnings and 0 errors. Finished in 450ms on 376 files with 96 rules using 4 threads.`).
+- `npx eslint --max-warnings 0` et `npx prettier --check` sur les `7` fichiers `.ts` modifiés/créés : exit `0`.
+- `TZ=America/New_York NODE_OPTIONS='--experimental-vm-modules --no-warnings' npx jest --runInBand --coverage src/tests/unit/plugins/visualReporterPlugin.test.ts src/tests/unit/services/voiceProvider.test.ts src/tests/unit/services/mcpClient.test.ts src/tests/unit/providers/geminiLive.test.ts` : `4/4` suites, `82/82` tests passés, `0` ligne non couverte sur les zones modifiées.
+
 ## 📅 Date: 2026-12-14 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 12 : remédiation des 10 fils CodeRabbit `PRR_kwDOT0y8pM8AAAABedZMSA`)
 
 ### Contexte & Défauts corrigés (Round 12)
