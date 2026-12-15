@@ -212,4 +212,30 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
     expect(markReminderSentMock).toHaveBeenCalledWith('r-ws-1');
     expect(rescheduleReminderMock).not.toHaveBeenCalled();
   });
+
+  it('preserves malformed [WS: message without unescaped ] in _handleReminderCheck', async () => {
+    const sendTextMock = createTypedMock<[string, string], Promise<void>>().mockResolvedValue(
+      undefined,
+    );
+    const handler = new SchedulerHandler({
+      sendText: sendTextMock,
+    } as unknown as ConstructorParameters<
+      typeof SchedulerHandler
+    >[0]) as unknown as SchedulerHandlerInternals;
+    getPendingRemindersMock.mockResolvedValueOnce([
+      {
+        id: 'r-ws-unclosed',
+        chat_id: 'chat-1',
+        message: '[WS: unclosed reminder',
+        remind_at: '2026-01-01T09:00:00.000Z',
+      },
+    ]);
+
+    await handler._handleReminderCheck();
+
+    expect(sendTextMock).toHaveBeenCalledTimes(1);
+    expect(sendTextMock).toHaveBeenCalledWith('chat-1', '⏰ Rappel: [WS: unclosed reminder');
+    expect(markReminderSentMock).toHaveBeenCalledWith('r-ws-unclosed');
+    expect(rescheduleReminderMock).not.toHaveBeenCalled();
+  });
 });
