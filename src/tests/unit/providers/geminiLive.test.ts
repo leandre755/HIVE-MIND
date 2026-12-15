@@ -731,4 +731,29 @@ describe('GeminiLiveProvider regression tests (WAV cleanup & empty-queue wakeups
     const res = await waitPromise;
     expect(res.transcription).toBe('done');
   });
+
+  it('rejects with LiveTimeoutError when turnComplete is queued after deadlineMs', async () => {
+    const provider = createProvider();
+    const state = {
+      error: null as Error | null,
+      closed: false,
+      wakeup: null as (() => void) | null,
+    };
+    const context = {
+      queue: [asServerMessage(makeTurnCompleteMsg([{ text: 'late' }]))],
+      cancelledIds: new Set<string>(),
+      aborts: new Map<string, AbortController>(),
+      deadlineMs: Date.now() - 10,
+      state,
+      session: createMockSession().session,
+    };
+
+    const waitPromise = (
+      provider as unknown as {
+        _waitForResponse: (ctx: typeof context) => Promise<{ transcription: string }>;
+      }
+    )._waitForResponse(context);
+
+    await expect(waitPromise).rejects.toThrow("Délai d'attente Live API dépassé");
+  });
 });

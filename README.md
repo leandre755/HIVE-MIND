@@ -257,4 +257,4 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
 
 See [`SECURITY.md`](SECURITY.md).
 
-> **MCP `.mcprc` Migration Note:** Stdio MCP servers configured in `.mcprc` no longer inherit `process.env`. They receive only their declared `.mcprc` `env` object plus the MCP SDK default environment variables (`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER` on POSIX). Declare any additional required variables explicitly in `.mcprc`'s `env` object.
+> **MCP `.mcprc` Migration Note:** Add `"type": "stdio"` to existing command-only `.mcprc` entries. Stdio MCP servers configured in `.mcprc` no longer inherit `process.env`; they receive only their declared `.mcprc` `env` object plus the MCP SDK default environment variables (`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER` on POSIX), so declare any additional required variables explicitly in `.mcprc`'s `env` object.

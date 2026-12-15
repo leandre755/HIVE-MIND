@@ -82,6 +82,25 @@ function getErrorMessage(err: unknown): string {
   return String(err);
 }
 
+function escapeWsKey(key: string): string {
+  return key.replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
+}
+
+function findUnescapedCloseBracket(text: string, startIdx: number): number {
+  let backslashes = 0;
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === '\\') {
+      backslashes++;
+    } else if (ch === ']' && backslashes % 2 === 0) {
+      return i;
+    } else {
+      backslashes = 0;
+    }
+  }
+  return -1;
+}
+
 /**
  * Gestionnaire des jobs planifiés
  */
@@ -267,14 +286,9 @@ export class SchedulerHandler {
     let cronExpr: string | null = null;
 
     if (actualMessage.startsWith('[WS:')) {
-      const cronMarkerIdx = actualMessage.indexOf('] [CRON:');
-      if (cronMarkerIdx !== -1) {
-        actualMessage = actualMessage.slice(cronMarkerIdx + 2).trimStart();
-      } else {
-        const closeIdx = actualMessage.indexOf(']');
-        if (closeIdx !== -1) {
-          actualMessage = actualMessage.slice(closeIdx + 1).trimStart();
-        }
+      const closeIdx = findUnescapedCloseBracket(actualMessage, 4);
+      if (closeIdx !== -1) {
+        actualMessage = actualMessage.slice(closeIdx + 1).trimStart();
       }
     }
 
@@ -499,7 +513,7 @@ ${textToAnalyze}
         .from('reminders')
         .delete()
         .eq('context_id', doc.context_id)
-        .like('message', `[WS: ${doc.key}]%`)
+        .like('message', `[WS: ${escapeWsKey(doc.key)}]%`)
         .eq('sent', false);
 
       let created = 0;
@@ -524,13 +538,14 @@ ${textToAnalyze}
     client: { from(table: string): { insert(values: unknown): Promise<unknown> } },
   ): Promise<boolean> {
     let targetDate = ev.date_iso;
-    let finalMessage = `[WS: ${doc.key}] ${ev.message}`;
+    const wsPrefix = `[WS: ${escapeWsKey(doc.key)}]`;
+    let finalMessage = `${wsPrefix} ${ev.message}`;
 
     if (ev.cron) {
       try {
         const interval = CronExpressionParser.parse(ev.cron, { tz: 'UTC' });
         targetDate = interval.next().toDate().toISOString();
-        finalMessage = `[WS: ${doc.key}] [CRON: ${ev.cron}] ${ev.message}`;
+        finalMessage = `${wsPrefix} [CRON: ${ev.cron}] ${ev.message}`;
       } catch {
         console.error('[Scheduler] Cron invalide ignoré:', ev.cron);
         return false;

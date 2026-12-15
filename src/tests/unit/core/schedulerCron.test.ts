@@ -152,7 +152,7 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
 
     expect(created).toBe(true);
     const insertedRow = insertMock.mock.calls[0]?.[0] as { message: string; remind_at: string };
-    expect(insertedRow.message).toBe('[WS: team]x] [CRON: 0 9 * * *] Standup');
+    expect(insertedRow.message).toBe('[WS: team\\]x] [CRON: 0 9 * * *] Standup');
 
     const parsed = handler._parseReminderMessage(insertedRow.message);
     expect(parsed).toEqual({ actualMessage: 'Standup', cronExpr: '0 9 * * *' });
@@ -160,6 +160,31 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
     await handler._rescheduleCronReminder('r-bracket', insertedRow.remind_at, parsed.cronExpr!);
     expect(rescheduleReminderMock).toHaveBeenCalledTimes(1);
     expect(rescheduleReminderMock.mock.calls[0]?.[0]).toBe('r-bracket');
+  });
+
+  it('does not parse [CRON: ...] inside message body as cron and handles trailing backslash in key', async () => {
+    const handler = new SchedulerHandler(null) as unknown as SchedulerHandlerInternals;
+
+    expect(
+      handler._parseReminderMessage('[WS: k] Read note ] [CRON: 0 9 * * *] quoted text'),
+    ).toEqual({
+      actualMessage: 'Read note ] [CRON: 0 9 * * *] quoted text',
+      cronExpr: null,
+    });
+
+    const insertMock = createTypedMock<[unknown], Promise<unknown>>().mockResolvedValue({});
+    const client: SupabaseClientLike = { from: () => ({ insert: insertMock }) };
+    await handler._createReminderFromEvent(
+      { context_id: 'c1', key: 'a\\' },
+      { message: 'Check', cron: '0 9 * * *' },
+      client,
+    );
+    const insertedRow = insertMock.mock.calls[0]?.[0] as { message: string };
+    expect(insertedRow.message).toBe('[WS: a\\\\] [CRON: 0 9 * * *] Check');
+    expect(handler._parseReminderMessage(insertedRow.message)).toEqual({
+      actualMessage: 'Check',
+      cronExpr: '0 9 * * *',
+    });
   });
 
   it('strips [WS: ...] prefix for non-cron reminders in _handleReminderCheck', async () => {

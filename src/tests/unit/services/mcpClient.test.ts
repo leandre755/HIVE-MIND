@@ -165,6 +165,16 @@ describe('McpClientService — callTool normalization and errors', () => {
       },
     },
     {
+      label: 'structuredContent precedence over toolResult when both are present',
+      rawResponse: { structuredContent: structuredPayload, toolResult: 'legacy' },
+      expected: {
+        success: true,
+        data: structuredPayload,
+        structuredContent: structuredPayload,
+        raw: structuredPayload,
+      },
+    },
+    {
       label: 'legacy toolResult compatibility field',
       rawResponse: { toolResult: 'legacy' },
       expected: { success: true, data: 'legacy' },
@@ -211,6 +221,13 @@ describe('McpClientService — callTool normalization and errors', () => {
       success: true,
       data: 'ok',
       raw: [null, okBlock],
+    });
+
+    callToolMock.mockResolvedValueOnce({ content: [] });
+    await expect(mcpClient.callTool('srv', 'toolName', {})).resolves.toEqual({
+      success: true,
+      data: '',
+      raw: [],
     });
   });
 
@@ -749,7 +766,34 @@ describe('McpClientService — real-SDK validator rollback on error', () => {
     await realClient.close();
   });
 
-  it('dispatches mcp_tools plugin calls with __ in tool name via definition and fallback', async () => {
+  it('skips taskSupport required tools and disambiguates colliding tool names in getTools', async () => {
+    configureLocalServerConfig();
+    listToolsMock.mockResolvedValueOnce({
+      tools: [
+        { name: 'dup', inputSchema: { type: 'object' } },
+        { name: 'dup', inputSchema: { type: 'object' } },
+        {
+          name: 'task_only',
+          inputSchema: { type: 'object' },
+          execution: { taskSupport: 'required' },
+        } as unknown as { name: string; inputSchema: JsonRecord },
+        {
+          name: 'task_opt',
+          inputSchema: { type: 'object' },
+          execution: { taskSupport: 'optional' },
+        } as unknown as { name: string; inputSchema: JsonRecord },
+      ],
+    });
+
+    const tools = await mcpClient.getTools();
+    expect(tools.map((t) => t.function.name)).toEqual([
+      'mcp__local__dup',
+      'mcp__local__dup__2',
+      'mcp__local__task_opt',
+    ]);
+  });
+
+  it('rejects stale or unadvertised tool names in mcpToolsPlugin.execute without calling callTool', async () => {
     getClientsMap().set('local', { callTool: callToolMock, listTools: listToolsMock });
     rawCallResultMock.mockReturnValue({ content: [makeTextBlock('ran')] });
 
@@ -773,15 +817,92 @@ describe('McpClientService — real-SDK validator rollback on error', () => {
       expect.anything(),
     );
 
+    callToolMock.mockClear();
     mcpToolsPlugin.toolDefinitions = [];
-    const viaFallback = await mcpToolsPlugin.execute({}, {}, 'mcp__local__report__daily');
-    expect(viaFallback.success).toBe(true);
-    expect(callToolMock).toHaveBeenLastCalledWith(
-      { name: 'report__daily', arguments: {} },
-      expect.anything(),
-    );
+    const staleRes = await mcpToolsPlugin.execute({}, {}, 'mcp__local__report__daily');
+    expect(staleRes.success).toBe(false);
+    expect(staleRes.message).toContain('Unknown tool format');
+    expect(callToolMock).not.toHaveBeenCalled();
 
     const invalidFmt = await mcpToolsPlugin.execute({}, {}, 'invalid_tool');
     expect(invalidFmt.success).toBe(false);
+  });
+});
+
+describe('McpClientService — duplicate outputSchema.$id isolation', () => {
+  registerMcpTestHooks();
+
+  it('isolates validators when two tools share the same outputSchema.$id', async () => {
+    configureLocalServerConfig();
+    const realClient = new RealMcpClient({ name: 'test-client', version: '1.0.0' });
+
+    const transport: {
+      start: () => Promise<void>;
+      close: () => Promise<void>;
+      send: (msg: {
+        jsonrpc: string;
+        id?: number;
+        method?: string;
+        params?: JsonRecord;
+      }) => Promise<void>;
+      onmessage?: (msg: unknown) => void;
+    } = {
+      start: async () => {},
+      close: async () => {},
+      send: async (msg) => {
+        if (msg.id === undefined) return;
+        let result: JsonRecord = {};
+        if (msg.method === 'initialize') {
+          result = {
+            protocolVersion: '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'mock-srv', version: '1.0.0' },
+          };
+        } else if (msg.method === 'tools/list') {
+          result = {
+            tools: [
+              {
+                name: 'tool_a',
+                inputSchema: { type: 'object' },
+                outputSchema: {
+                  $id: 'https://example.com/shared',
+                  type: 'object',
+                  properties: { a: { type: 'number' } },
+                  required: ['a'],
+                },
+              },
+              {
+                name: 'tool_b',
+                inputSchema: { type: 'object' },
+                outputSchema: {
+                  $id: 'https://example.com/shared',
+                  type: 'object',
+                  properties: { b: { type: 'string' } },
+                  required: ['b'],
+                },
+              },
+            ],
+          };
+        } else if (msg.method === 'tools/call') {
+          result = { structuredContent: { b: 'ok' } };
+        }
+        queueMicrotask(() => {
+          transport.onmessage?.({ jsonrpc: '2.0', id: msg.id, result });
+        });
+      },
+    };
+
+    stdioTransportCtor.mockImplementationOnce(
+      () => transport as unknown as { close: typeof stdioCloseMock },
+    );
+    mockClientCtor.mockImplementationOnce(() => realClient as unknown as MockClientInstance);
+
+    const tools = await mcpClient.getTools();
+    expect(tools.map((t) => t.function.name)).toEqual(['mcp__local__tool_a', 'mcp__local__tool_b']);
+
+    const resB = await mcpClient.callTool('local', 'tool_b', {});
+    expect(resB.success).toBe(true);
+
+    await realClient.close();
   });
 });

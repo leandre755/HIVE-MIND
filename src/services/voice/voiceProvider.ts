@@ -136,6 +136,7 @@ export class VoiceProvider {
     options: SynthesizeOptions,
   ): Promise<SynthesizeResult | null> {
     const { provider, model } = modelConfig;
+    const canonicalModel = model.trim();
     const adapter = this.adapters.get(provider);
 
     if (!adapter || !adapter.isAvailable()) {
@@ -150,7 +151,10 @@ export class VoiceProvider {
 
     let selectedKeyIndex = 1;
     if (this.quotaManager) {
-      const bestKey = await this.quotaManager.getAvailableKeyForModel(model, quotaProvider);
+      const bestKey = await this.quotaManager.getAvailableKeyForModel(
+        canonicalModel,
+        quotaProvider,
+      );
       if (bestKey === null) {
         return null;
       }
@@ -161,27 +165,27 @@ export class VoiceProvider {
       const synthesizeOptions: SynthesizeOptions = {
         ...modelConfig,
         ...options,
-        model,
+        model: canonicalModel,
       };
 
       const result = await adapter.synthesize(text, synthesizeOptions);
 
       if (this.quotaManager) {
-        await this.quotaManager.recordUsage(quotaProvider, model, 0, selectedKeyIndex);
+        await this.quotaManager.recordUsage(quotaProvider, canonicalModel, 0, selectedKeyIndex);
       }
 
-      console.log(`[VoiceProvider] ✅ TTS réussi via ${provider}/${model}`);
+      console.log(`[VoiceProvider] ✅ TTS réussi via ${provider}/${canonicalModel}`);
 
       return {
         ...result,
         provider,
-        model,
+        model: canonicalModel,
       };
     } catch (error: unknown) {
       console.error(
         '[VoiceProvider] ❌ Erreur %s/%s:',
         provider,
-        model,
+        canonicalModel,
         extractErrorMessage(error),
       );
       return null;

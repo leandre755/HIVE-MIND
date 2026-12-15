@@ -142,4 +142,51 @@ describe('VoiceProvider.healthCheck & quota alignment', () => {
     );
     expect(quotaManager.recordUsage).toHaveBeenCalledWith('gemini_live', 'gemini-live-test', 0, 1);
   });
+
+  it('trims whitespace-padded model for quota lookup, recordUsage, and adapter.synthesize', async () => {
+    jest
+      .spyOn(envResolver, 'getAvailableKeysForProvider')
+      .mockImplementation((p: string) => (p === 'gemini' ? [1] : []));
+    const quotaManager = {
+      getAvailableKeyForModel: createTypedMock<[string, string], Promise<number | null>>(
+        async () => 1,
+      ),
+      recordUsage: createTypedMock<[string, string, number, number], Promise<void>>(async () => {}),
+    };
+    const provider = new VoiceProvider(
+      {
+        tts_models: [
+          { provider: 'gemini_live', model: ' gemini-3.1-flash-live-preview ', priority: 1 },
+        ],
+      },
+      quotaManager,
+    );
+
+    const adapter = (
+      provider as unknown as {
+        adapters: Map<string, { synthesize: jest.Mock }>;
+      }
+    ).adapters.get('gemini_live')!;
+    const synthSpy = jest.spyOn(adapter, 'synthesize').mockResolvedValueOnce({
+      audioBuffer: Buffer.from([1]),
+      format: 'ogg',
+    } as never);
+
+    const res = await provider.textToSpeech('hello');
+    expect(res?.model).toBe('gemini-3.1-flash-live-preview');
+    expect(quotaManager.getAvailableKeyForModel).toHaveBeenCalledWith(
+      'gemini-3.1-flash-live-preview',
+      'gemini',
+    );
+    expect(quotaManager.recordUsage).toHaveBeenCalledWith(
+      'gemini',
+      'gemini-3.1-flash-live-preview',
+      0,
+      1,
+    );
+    expect(synthSpy).toHaveBeenCalledWith(
+      'hello',
+      expect.objectContaining({ model: 'gemini-3.1-flash-live-preview' }),
+    );
+  });
 });

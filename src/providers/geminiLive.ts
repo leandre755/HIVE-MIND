@@ -398,6 +398,13 @@ export class GeminiLiveProvider {
    *
    * @private
    */
+  private async _awaitQueueWakeup(st: LiveTurnState, deadlineMs: number): Promise<void> {
+    if (st.closed) throw new Error('[GeminiLive] Session fermée avant la fin du tour');
+    const setW = (fn: (() => void) | null) => Object.assign(st, { wakeup: fn });
+    const p = new Promise<void>((r) => setW(r));
+    await raceWithDeadline(p, deadlineMs).finally(() => setW(null));
+  }
+
   private async _waitForResponse(context: LiveTurnContext): Promise<GeminiLiveResponse> {
     const audioParts: string[] = [];
     let transcription = '';
@@ -407,13 +414,10 @@ export class GeminiLiveProvider {
 
     while (!done && iterations < MAX_TURN_MESSAGES) {
       if (context.state.error) throw context.state.error;
+      if (Date.now() > context.deadlineMs) throw new LiveTimeoutError();
       const message = context.queue.shift();
       if (!message) {
-        const st = context.state;
-        if (st.closed) throw new Error('[GeminiLive] Session fermée avant la fin du tour');
-        const setW = (fn: (() => void) | null) => Object.assign(st, { wakeup: fn });
-        const p = new Promise<void>((r) => setW(r));
-        await raceWithDeadline(p, context.deadlineMs).finally(() => setW(null));
+        await this._awaitQueueWakeup(context.state, context.deadlineMs);
         continue;
       }
       iterations++;
