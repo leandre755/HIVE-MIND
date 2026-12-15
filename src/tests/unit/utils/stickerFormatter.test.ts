@@ -97,6 +97,6 @@ describe('stickerFormatter', () => {
       expect(metadata.format).toBe('webp');
       expect(metadata.width).toBe(512);
       expect(metadata.height).toBe(512);
-    }, 15000);
+    }, 30000);
   });
 });

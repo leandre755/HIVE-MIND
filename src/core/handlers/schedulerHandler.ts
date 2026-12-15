@@ -11,7 +11,7 @@ import { eventInboxService, type SystemEvent } from '../../services/events/Event
 import { actionMemory } from '../../services/memory/ActionMemory.js';
 import { hiveWakeSystem } from '../../services/ptc/WakeSystem.js';
 import { redis } from '../../services/redisClient.js';
-import cronParser from 'cron-parser';
+import { CronExpressionParser } from 'cron-parser';
 import type { BotEvent, MessageData } from '../types/BotTypes.js';
 
 export interface SchedulerTransport {
@@ -80,6 +80,25 @@ function getErrorMessage(err: unknown): string {
     return err.message;
   }
   return String(err);
+}
+
+function escapeWsKey(key: string): string {
+  return key.replace(/\\/g, '\\\\').replace(/\]/g, '\\]');
+}
+
+function findUnescapedCloseBracket(text: string, startIdx: number): number {
+  let backslashes = 0;
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === '\\') {
+      backslashes++;
+    } else if (ch === ']' && backslashes % 2 === 0) {
+      return i;
+    } else {
+      backslashes = 0;
+    }
+  }
+  return -1;
 }
 
 /**
@@ -267,7 +286,7 @@ export class SchedulerHandler {
     let cronExpr: string | null = null;
 
     if (actualMessage.startsWith('[WS:')) {
-      const closeIdx = actualMessage.indexOf(']');
+      const closeIdx = findUnescapedCloseBracket(actualMessage, 4);
       if (closeIdx !== -1) {
         actualMessage = actualMessage.slice(closeIdx + 1).trimStart();
       }
@@ -311,15 +330,10 @@ export class SchedulerHandler {
 
   private async _rescheduleCronReminder(reminderId: string, remindAt: string, cronExpr: string) {
     try {
-      const parser = cronParser as unknown as {
-        parseExpression(
-          expr: string,
-          opts?: unknown,
-        ): { next(): { toDate(): Date; toISOString(): string } };
-      };
-      const interval = parser.parseExpression(cronExpr, {
-        currentDate: new Date(remindAt),
-      });
+      const baseDate = new Date(remindAt);
+      if (Number.isNaN(baseDate.getTime()))
+        throw new TypeError(`Invalid remindAt timestamp: ${remindAt}`);
+      const interval = CronExpressionParser.parse(cronExpr, { currentDate: baseDate, tz: 'UTC' });
       const nextDate = interval.next().toDate();
       await db.rescheduleReminder(reminderId, nextDate);
       console.log(`[Scheduler] 🔄 Rappel récurrent reprogrammé pour: ${nextDate.toISOString()}`);
@@ -499,7 +513,7 @@ ${textToAnalyze}
         .from('reminders')
         .delete()
         .eq('context_id', doc.context_id)
-        .like('message', `[WS: ${doc.key}]%`)
+        .like('message', `[WS: ${escapeWsKey(doc.key)}]%`)
         .eq('sent', false);
 
       let created = 0;
@@ -524,16 +538,14 @@ ${textToAnalyze}
     client: { from(table: string): { insert(values: unknown): Promise<unknown> } },
   ): Promise<boolean> {
     let targetDate = ev.date_iso;
-    let finalMessage = `[WS: ${doc.key}] ${ev.message}`;
+    const wsPrefix = `[WS: ${escapeWsKey(doc.key)}]`;
+    let finalMessage = `${wsPrefix} ${ev.message}`;
 
     if (ev.cron) {
       try {
-        const parser = cronParser as unknown as {
-          parseExpression(expr: string): { next(): { toISOString(): string } };
-        };
-        const interval = parser.parseExpression(ev.cron);
-        targetDate = interval.next().toISOString();
-        finalMessage = `[CRON: ${ev.cron}] ${ev.message}`;
+        const interval = CronExpressionParser.parse(ev.cron, { tz: 'UTC' });
+        targetDate = interval.next().toDate().toISOString();
+        finalMessage = `${wsPrefix} [CRON: ${ev.cron}] ${ev.message}`;
       } catch {
         console.error('[Scheduler] Cron invalide ignoré:', ev.cron);
         return false;

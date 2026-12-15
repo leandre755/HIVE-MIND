@@ -40,7 +40,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Version-1.0.0-0D1117?style=flat-square&labelColor=0D1117&color=3FB950" alt="Version" />
   <img src="https://img.shields.io/badge/TypeScript-7.0.2-0D1117?style=flat-square&labelColor=0D1117&color=3178C6&logo=typescript&logoColor=white" alt="TypeScript 7.0.2" />
-  <img src="https://img.shields.io/badge/Node.js-22+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.12.0+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22.12.0+" />
   <img src="https://img.shields.io/badge/License-Apache--2.0-0D1117?style=flat-square&labelColor=0D1117&color=F0883E" alt="Apache 2.0" />
 </p>
 
@@ -173,7 +173,7 @@ The two-layer Smart Router coordinates **8 native adapter families** and **22+ d
 > **Note** — HIVE-MIND is an **experimental research harness**, not a product. Interfaces are unstable and may change without notice.
 
 <details>
-<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Clone &amp; Install (Node 22+ required)</b></summary>
+<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Clone &amp; Install (Node 22.12.0+ required)</b></summary>
 
 ```bash
 # Clone the harness
@@ -238,7 +238,6 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
   </picture>
 </p>
 
-
 ---
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:shield-check.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:shield-check.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:shield-check.svg?color=%231f2328" alt="" width="28" height="28" style="vertical-align: middle; margin-right: 8px;" /></picture> Validation
@@ -257,3 +256,5 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:lock.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:lock.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:lock.svg?color=%231f2328" alt="" width="28" height="28" style="vertical-align: middle; margin-right: 8px;" /></picture> Security
 
 See [`SECURITY.md`](SECURITY.md).
+
+> **MCP `.mcprc` Migration Note:** Add `"type": "stdio"` to existing command-only `.mcprc` entries. Stdio MCP servers configured in `.mcprc` no longer inherit `process.env`; they receive only their declared `.mcprc` `env` object plus the MCP SDK default environment variables (`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER` on POSIX), so declare any additional required variables explicitly in `.mcprc`'s `env` object.

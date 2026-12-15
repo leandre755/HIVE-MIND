@@ -40,7 +40,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Version-1.0.0-0D1117?style=flat-square&labelColor=0D1117&color=3FB950" alt="Version" />
   <img src="https://img.shields.io/badge/TypeScript-7.0.2-0D1117?style=flat-square&labelColor=0D1117&color=3178C6&logo=typescript&logoColor=white" alt="TypeScript 7.0.2" />
-  <img src="https://img.shields.io/badge/Node.js-22+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.12.0+-0D1117?style=flat-square&labelColor=0D1117&color=3FB950&logo=node.js&logoColor=white" alt="Node 22.12.0+" />
   <img src="https://img.shields.io/badge/Licence-Apache--2.0-0D1117?style=flat-square&labelColor=0D1117&color=F0883E" alt="Apache 2.0" />
 </p>
 
@@ -173,7 +173,7 @@ Le Smart Router bicouche orchestre **8 familles d'adaptateurs natifs** et **22+ 
 > **Note** — HIVE-MIND est un **harnais de recherche expérimental**, pas un produit. Les interfaces sont instables et peuvent changer sans préavis.
 
 <details>
-<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Cloner &amp; Installer (Node 22+ requis)</b></summary>
+<summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:rocket.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:rocket.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 1 — Cloner &amp; Installer (Node 22.12.0+ requis)</b></summary>
 
 ```bash
 # Cloner le harnais
@@ -238,7 +238,6 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
   </picture>
 </p>
 
-
 ---
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:shield-check.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:shield-check.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:shield-check.svg?color=%231f2328" alt="" width="28" height="28" style="vertical-align: middle; margin-right: 8px;" /></picture> Validation
@@ -257,3 +256,5 @@ npm run build && npm run lint:fast && npm run lint:arch && npm run test:unit && 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:lock.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:lock.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:lock.svg?color=%231f2328" alt="" width="28" height="28" style="vertical-align: middle; margin-right: 8px;" /></picture> Sécurité
 
 Voir [`SECURITY.md`](SECURITY.md).
+
+> **Note de migration MCP (`.mcprc`) :** Ajoutez `"type": "stdio"` aux entrées `.mcprc` qui ne spécifient qu'une commande. Les serveurs MCP stdio configurés dans `.mcprc` n'héritent plus de `process.env` ; ils reçoivent uniquement l'objet `env` déclaré dans `.mcprc` ainsi que les variables par défaut du SDK MCP (`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER` sur POSIX). Déclarez explicitement toute autre variable requise dans l'objet `env` de `.mcprc`.
