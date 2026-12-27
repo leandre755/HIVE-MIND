@@ -12,7 +12,7 @@ import {
   safeUnlinkSync,
   safePath,
 } from '../../utils/safeFs.js';
-import { resolveDataDir, resolveSandboxDir } from '../../config/ConfigPathResolver.js';
+import { isSamePath, resolveDataDir, resolveSandboxDir } from '../../config/ConfigPathResolver.js';
 import { resolveNodeModulesDir } from '../../config/workspacePaths.js';
 import { transportManager } from '../transport/TransportManager.js';
 import { adminService } from '../../services/adminService.js';
@@ -960,12 +960,12 @@ export class PermissionManager {
 
   /** Un dossier non vide déjà présent sous ce nom appartient à l'agent : il n'est pas remplacé. */
   private _linkIntoSandbox(linkPath: string, target: string): void {
-    if (linkPath === target) return;
     try {
+      // Deux écritures du même dossier (casse, lien parent) : le remplacer créerait une boucle
+      if (isSamePath(linkPath, target)) return;
       if (safeReaddirSync(this.sandboxDir).includes(basename(linkPath))) {
         const stats = safeLstatSync(linkPath);
         if (stats.isSymbolicLink()) {
-          if (safeRealPathOrSelf(linkPath) === safeRealPathOrSelf(target)) return;
           safeUnlinkSync(linkPath);
         } else {
           if (!stats.isDirectory() || safeReaddirSync(linkPath).length > 0) return;

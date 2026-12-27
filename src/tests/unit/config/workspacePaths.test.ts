@@ -151,6 +151,17 @@ describe('PermissionManager', () => {
     expect(() => manager.resolveAgentPath(join(root, 'private'))).toThrow(/outside allowed root/);
   });
 
+  it('keeps the storage when STORAGE_DIR is another spelling of storage_hm', () => {
+    safeFs.safeMkdirSync(join(root, 'sandbox'), { recursive: true });
+    safeFs.safeSymlinkSync(join(root, 'sandbox'), join(root, 'sandbox-alias'), 'junction');
+    process.env.STORAGE_DIR = join(root, 'sandbox-alias', 'storage_hm');
+    const manager = new PermissionManager();
+    const note = write(join(manager.sandboxDir, 'storage_hm', 'note.txt'), 'hello');
+
+    expect(safeFs.safeReadFileSync(note)).toBe('hello');
+    expect(safeFs.safeLstatSync(join(root, 'sandbox', 'storage_hm')).isSymbolicLink()).toBe(false);
+  });
+
   it('replaces an empty storage_hm directory by the link', () => {
     safeFs.safeMkdirSync(join(root, 'sandbox', 'storage_hm'), { recursive: true });
     process.env.STORAGE_DIR = join(root, 'storage');
