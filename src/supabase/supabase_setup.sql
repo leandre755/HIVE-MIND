@@ -5,8 +5,11 @@
 -- base existante, et ajoute les colonnes, contraintes uniques et fonctions RPC
 -- manquantes. Les lignes en double sont réduites à une seule avant l'ajout d'une
 -- contrainte unique. Exception : des groupes en double interrompent le script,
--- car leurs données liées doivent être fusionnées manuellement.
+-- car leurs données liées doivent être fusionnées manuellement. Tout est exécuté
+-- dans une seule transaction : en cas d'erreur, la base reste inchangée.
 -- ============================================================================
+
+BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "vector";
@@ -171,12 +174,12 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'global_admins_user_id_key' AND connamespace = 'public'::regnamespace
   ) THEN
-    -- Conserve le rôle le plus élevé, puis l'attribution la plus ancienne.
+    -- Conserve l'attribution la plus récente : un ancien rôle owner ne doit pas être rétabli.
     WITH duplicate_admins AS (
       SELECT ctid,
              ROW_NUMBER() OVER (
                PARTITION BY user_id
-               ORDER BY (role = 'owner') DESC NULLS LAST, created_at ASC NULLS LAST, id ASC
+               ORDER BY created_at DESC NULLS LAST, id DESC
              ) AS rn
       FROM public.global_admins
     )
@@ -730,3 +733,5 @@ BEGIN
   LIMIT match_count;
 END;
 $$;
+
+COMMIT;

@@ -5,7 +5,7 @@
 ### Défauts corrigés
 - `ServiceContainer.ts` : `embeddings` est enregistré en mode `minimal` ; `tools:index` ne pouvait plus démarrer.
 - `supabase.ts` : `resolveUser` renvoie `null` si le lien d’identité n’est pas confirmé ; `getGroupFounder` cherche l’identité sur la plateforme du groupe.
-- `supabase_setup.sql` : des groupes en double interrompent le script au lieu d’être supprimés en cascade ; les doublons de `global_admins` sont réduits avant la contrainte unique.
+- `supabase_setup.sql` : des groupes en double interrompent le script au lieu d’être supprimés en cascade ; les doublons de `global_admins` sont réduits (attribution la plus récente) avant la contrainte unique ; tout le script s’exécute dans une transaction.
 - `stripQuotes` dupliqué extrait dans `src/utils/stripQuotes.ts` ; `fileExists` retiré au profit de `safeExistsSync`.
 
 ### Résultats (Windows 11, Node 26.12)
