@@ -2,6 +2,7 @@ import { describe, beforeEach, afterEach, it, expect, jest } from '@jest/globals
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   safeMkdirSync,
   safeWriteFileSync,
@@ -27,7 +28,6 @@ import {
   resolveSupabaseCredentials,
   isValidCredentialString,
   normalizeFamillesIa,
-  fileExists as containerFileExists,
 } from '../../../core/ServiceContainer.js';
 import { redis } from '../../../services/redisClient.js';
 import { HuggingFaceAdapter } from '../../../providers/adapters/huggingface.js';
@@ -41,7 +41,6 @@ import {
   isSupabaseKeyValid,
   resolveEnvOrVal,
   determineIfGroup,
-  fileExists as supabaseFileExists,
 } from '../../../services/supabase.js';
 
 interface TestEnvironment {
@@ -165,6 +164,18 @@ function mockDbClient(handlers: {
   };
 }
 
+interface LoadedConfig {
+  credentials: { supabase: { url: string; key: string }; familles_ia: Record<string, string> };
+  modelsConfig: { reglages_generaux: { familles_prioritaires: string[] } };
+}
+
+const loadContainerConfig = (mode?: string): LoadedConfig =>
+  (new ServiceContainer() as unknown as { loadConfig: (m?: string) => LoadedConfig }).loadConfig(
+    mode,
+  );
+
+const useDbClient = (client: unknown) => db.reinit(client as SupabaseClient);
+
 describe('Config Consumers Migration - Core Loaders (#134)', () => {
   it('should resolve and load custom models_config.json via QuotaManager', async () => {
     setTestConfig('HIVE_CONFIG_MODELS_CONFIG_JSON', 'custom_models.json', {
@@ -195,11 +206,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
     process.env.SUPABASE_URL = 'http://localhost:54321';
     process.env.SUPABASE_KEY = 'dummy-key';
     process.env.GEMINI_KEY = 'test-gemini-key-val';
-    const config = (
-      new ServiceContainer() as unknown as {
-        loadConfig: () => { credentials: unknown; modelsConfig: unknown };
-      }
-    ).loadConfig();
+    const config = loadContainerConfig();
     expect(config.credentials).toBeDefined();
     expect(config.modelsConfig).toBeDefined();
   });
@@ -218,14 +225,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
       },
       familles: {},
     });
-    const config = (
-      new ServiceContainer() as unknown as {
-        loadConfig: () => {
-          credentials: { supabase: { url: string; key: string } };
-          modelsConfig: { reglages_generaux: { familles_prioritaires: string[] } };
-        };
-      }
-    ).loadConfig();
+    const config = loadContainerConfig();
     expect(config.credentials.supabase.url).toBe('https://custom.supabase.co');
     expect(config.modelsConfig.reglages_generaux.familles_prioritaires).toEqual(['custom']);
   });
@@ -238,9 +238,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
     setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'no_sb_creds.json', {
       familles_ia: { gemini: 'test-gemini-key-val' },
     });
-    expect(() =>
-      (new ServiceContainer() as unknown as { loadConfig: () => unknown }).loadConfig(),
-    ).toThrow(/Configuration Supabase manquante ou incomplète/);
+    expect(() => loadContainerConfig()).toThrow(/Configuration Supabase manquante ou incomplète/);
   });
 
   it('should throw clear error when no AI keys are configured in ServiceContainer', () => {
@@ -285,6 +283,8 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
       expect(container.has('redis')).toBe(true);
       expect(container.has('adminService')).toBe(true);
       expect(container.has('memory')).toBe(false);
+      // Requis par la commande tools:index, qui démarre en mode minimal
+      expect(container.get('embeddings')).toBeDefined();
     });
   });
 
@@ -300,9 +300,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
 
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      const config = (
-        new ServiceContainer() as unknown as { loadConfig: () => { credentials: unknown } }
-      ).loadConfig();
+      const config = loadContainerConfig();
       expect(config.credentials).toBeDefined();
       expect(logSpy).toHaveBeenCalledWith(
         expect.stringContaining(
@@ -353,11 +351,7 @@ describe('Config Consumers Migration - AI Provider Key Resolution (#134)', () =>
       familles_ia: { OpenAI: 'sk-test-openai-key-case', Gemini: 'gemini-key-val' },
     });
 
-    const config = (
-      new ServiceContainer() as unknown as {
-        loadConfig: () => { credentials: { familles_ia: Record<string, string> } };
-      }
-    ).loadConfig();
+    const config = loadContainerConfig();
     expect(config.credentials.familles_ia.openai).toBe('sk-test-openai-key-case');
     expect(config.credentials.familles_ia.OpenAI).toBe('sk-test-openai-key-case');
     expect(config.credentials.familles_ia.gemini).toBe('gemini-key-val');
@@ -789,11 +783,7 @@ describe('Container Env & Model Resilience', () => {
     process.env.SUPABASE_KEY = 'null-file-key';
     process.env.GEMINI_KEY = 'null-file-gemini-key';
 
-    const config = (
-      new ServiceContainer() as unknown as {
-        loadConfig: () => { credentials: { supabase: unknown } };
-      }
-    ).loadConfig();
+    const config = loadContainerConfig();
     expect(config.credentials.supabase).toEqual({
       url: 'https://null-file.supabase.co',
       key: 'null-file-key',
@@ -807,11 +797,7 @@ describe('Container Env & Model Resilience', () => {
     });
     process.env.GEMINI_KEY = 'real-env-gemini-key-from-environment';
 
-    const config = (
-      new ServiceContainer() as unknown as {
-        loadConfig: (mode?: string) => { credentials: { familles_ia?: Record<string, string> } };
-      }
-    ).loadConfig('full');
+    const config = loadContainerConfig('full');
     expect(config.credentials.familles_ia?.gemini).toBe('VOTRE_CLE_GEMINI');
     expect(countConfiguredAiKeys(config.credentials.familles_ia)).toBeGreaterThanOrEqual(1);
   });
@@ -856,17 +842,6 @@ describe('Container Env & Model Resilience', () => {
     process.env.HIVE_CONFIG_MODELS_CONFIG_JSON = join(env.tempDir, 'missing_models.json');
     process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(env.tempDir, 'missing_creds.json');
     expect(() => cAny.loadConfig('minimal')).toThrow();
-  });
-
-  it('should verify fileExists helper branches in ServiceContainer and supabase', () => {
-    const existing = join(env.tempDir, 'existing.txt');
-    safeWriteFileSync(existing, 'hello');
-    [containerFileExists, supabaseFileExists].forEach((fn) => {
-      expect(fn(undefined)).toBe(false);
-      expect(fn('')).toBe(false);
-      expect(fn(join(env.tempDir, 'missing.txt'))).toBe(false);
-      expect(fn(existing)).toBe(true);
-    });
   });
 });
 
@@ -953,7 +928,7 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
     orig = db.client;
   });
   afterEach(() => {
-    db.reinit(orig as unknown as import('@supabase/supabase-js').SupabaseClient);
+    useDbClient(orig);
   });
 
   it('should return null when client is null', async () => {
@@ -963,12 +938,12 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
   });
 
   it('should resolve existing user identity from user_identities table', async () => {
-    db.reinit(
+    useDbClient(
       mockDbClient({
         user_identities: {
           maybeSingle: async () => ({ data: { user_id: 'existing-user-uuid' }, error: null }),
         },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveUser('discord', 'disc-123')).toBe('existing-user-uuid');
   });
@@ -979,7 +954,7 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
   it('should handle concurrent resolution and clean up losing user record', async () => {
     const deleteSpy = makeDelSpy();
     let count = 0;
-    db.reinit(
+    useDbClient(
       mockDbClient({
         user_identities: {
           maybeSingle: async () => ({
@@ -991,7 +966,7 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
           single: async () => ({ data: { id: 'loser-user-uuid' }, error: null }),
           delete: deleteSpy,
         },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveUser('discord', 'concurrent-user')).toBe('winner-concurrent-user-uuid');
     expect(deleteSpy).toHaveBeenCalled();
@@ -999,7 +974,7 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
 
   it('should create fresh user and link identity successfully when no concurrency conflict exists', async () => {
     let count = 0;
-    db.reinit(
+    useDbClient(
       mockDbClient({
         user_identities: {
           maybeSingle: async () => ({
@@ -1008,24 +983,38 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
           }),
         },
         users: { single: async () => ({ data: { id: 'brand-new-user-uuid' }, error: null }) },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveUser('cli', 'fresh-user')).toBe('brand-new-user-uuid');
   });
 
+  it('should return null and keep the user when the identity link cannot be confirmed', async () => {
+    const deleteSpy = makeDelSpy();
+    useDbClient(
+      mockDbClient({
+        users: {
+          single: async () => ({ data: { id: 'unlinked-user' }, error: null }),
+          delete: deleteSpy,
+        },
+      }),
+    );
+    expect(await db.resolveUser('discord', 'unconfirmed')).toBeNull();
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
   it('should return null when user insertion fails', async () => {
-    db.reinit(
+    useDbClient(
       mockDbClient({
         user_identities: { maybeSingle: async () => ({ data: null, error: null }) },
         users: { single: async () => ({ data: null, error: new Error('DB insert failed') }) },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveUser('telegram', 'tg-456')).toBeNull();
   });
 
   it('should clean up created user and return null when identity upsert fails', async () => {
     const deleteSpy = makeDelSpy();
-    db.reinit(
+    useDbClient(
       mockDbClient({
         user_identities: {
           maybeSingle: async () => ({ data: null, error: null }),
@@ -1035,37 +1024,44 @@ describe('Supabase User Identity, Concurrency & Group Resolution', () => {
           single: async () => ({ data: { id: 'new-user-to-delete' }, error: null }),
           delete: deleteSpy,
         },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveUser('cli', 'cli-fail')).toBeNull();
     expect(deleteSpy).toHaveBeenCalled();
   });
 
   it('should resolve existing group from groups table', async () => {
-    db.reinit(
+    useDbClient(
       mockDbClient({
         groups: {
           maybeSingle: async () => ({ data: { id: 'existing-group-uuid' }, error: null }),
         },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
+      }),
     );
     expect(await db.resolveGroup('discord', 'disc-grp')).toBe('existing-group-uuid');
   });
 
-  it('should resolve group founder without PGRST116 for multi-identity users', async () => {
-    db.reinit(
-      mockDbClient({
-        groups: {
-          maybeSingle: async () => ({
-            data: { id: 'group-uuid', founder_id: 'founder-uuid' },
-            error: null,
-          }),
-        },
-        user_identities: {
-          maybeSingle: async () => ({ data: { platform_user_id: 'wa-founder' }, error: null }),
-        },
-      }) as unknown as import('@supabase/supabase-js').SupabaseClient,
-    );
+  it('should resolve the group founder identity on the platform of the group', async () => {
+    const tables: Record<string, Record<string, string>[]> = {
+      groups: [{ id: 'group-uuid', founder_id: 'founder-uuid', platform: 'whatsapp' }],
+      user_identities: [
+        { user_id: 'founder-uuid', platform: 'discord', platform_user_id: 'discord-founder' },
+        { user_id: 'founder-uuid', platform: 'whatsapp', platform_user_id: 'wa-founder' },
+      ],
+    };
+    const query = (rows: Record<string, string>[]) => {
+      const first = async () => ({ data: rows[0] ?? null, error: null });
+      return {
+        eq: (column: string, value: string) =>
+          query(rows.filter((row) => (Reflect.get(row, column) ?? value) === value)),
+        limit: () => ({ maybeSingle: first }),
+        maybeSingle: first,
+        single: first,
+      };
+    };
+    useDbClient({
+      from: (table: string) => ({ select: () => query(Reflect.get(tables, table)) }),
+    });
     expect(await db.getGroupFounder('12036302@g.us')).toBe('wa-founder');
     expect(await db.getGroupFounder('')).toBeNull();
   });

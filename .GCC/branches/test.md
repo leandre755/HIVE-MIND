@@ -1,5 +1,18 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-27 (PR #141 — remédiation de la revue Greptile sur `bb4ed9d`)
+
+### Défauts corrigés
+- `ServiceContainer.ts` : `embeddings` est enregistré en mode `minimal` ; `tools:index` ne pouvait plus démarrer.
+- `supabase.ts` : `resolveUser` renvoie `null` si le lien d’identité n’est pas confirmé ; `getGroupFounder` cherche l’identité sur la plateforme du groupe.
+- `supabase_setup.sql` : des groupes en double interrompent le script au lieu d’être supprimés en cascade ; les doublons de `global_admins` sont réduits avant la contrainte unique.
+- `stripQuotes` dupliqué extrait dans `src/utils/stripQuotes.ts` ; `fileExists` retiré au profit de `safeExistsSync`.
+
+### Résultats (Windows 11, Node 26.12)
+- `tsc --noEmit`, `oxlint`, ESLint, Prettier : exit `0`. Intégration : 34/34.
+- Unitaires : 1202 réussis, 9 échoués, mêmes tests que `master` plus le lien symbolique (`EPERM`). `BotCore.test.ts` a échoué par débordement de `spawn /bin/bash ENOENT` d’une suite voisine ; 11/11 lancé seul, deux fois.
+- SQL non exécuté : aucun PostgreSQL disponible sur ce poste.
+
 ## 📅 Date: 2026-12-27 (PR #141 — intégration de master et correctifs de relecture)
 
 ### Défauts corrigés

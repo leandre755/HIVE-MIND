@@ -1,10 +1,11 @@
 -- ============================================================================
 -- OMNI-CHANNEL SCHEMA (HIVE-MIND Phase 5) - IDEMPOTENT & IN-PLACE UPGRADE SCRIPT
 -- ============================================================================
--- Ce script est strictement idempotent et non destructif.
--- Il peut être exécuté sur une base vierge OU sur une base de données existante
--- sans perte de données, en appliquant automatiquement les ajouts de colonnes,
--- contraintes uniques et fonctions RPC nécessaires.
+-- Ce script est idempotent : il peut être exécuté sur une base vierge OU sur une
+-- base existante, et ajoute les colonnes, contraintes uniques et fonctions RPC
+-- manquantes. Les lignes en double sont réduites à une seule avant l'ajout d'une
+-- contrainte unique. Exception : des groupes en double interrompent le script,
+-- car leurs données liées doivent être fusionnées manuellement.
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -146,17 +147,11 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'groups_platform_group_id_key' AND connamespace = 'public'::regnamespace
   ) THEN
-    WITH duplicate_groups AS (
-      SELECT ctid,
-             ROW_NUMBER() OVER (
-               PARTITION BY platform, platform_group_id
-               ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST, ctid ASC
-             ) AS rn
-      FROM public.groups
-      WHERE platform IS NOT NULL AND platform_group_id IS NOT NULL
-    )
-    DELETE FROM public.groups
-    WHERE ctid IN (SELECT ctid FROM duplicate_groups WHERE rn > 1);
+    -- Supprimer un doublon effacerait en cascade ses admins, réglages, filtres et historiques.
+    IF EXISTS (SELECT 1 FROM public.groups GROUP BY platform, platform_group_id HAVING COUNT(*) > 1) THEN
+      RAISE EXCEPTION 'Groupes en double dans public.groups (platform, platform_group_id)'
+        USING HINT = 'Fusionnez leurs données liées, supprimez les doublons, puis relancez ce script.';
+    END IF;
 
     ALTER TABLE public.groups ADD CONSTRAINT groups_platform_group_id_key UNIQUE (platform, platform_group_id);
   END IF;
@@ -176,6 +171,18 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'global_admins_user_id_key' AND connamespace = 'public'::regnamespace
   ) THEN
+    -- Conserve le rôle le plus élevé, puis l'attribution la plus ancienne.
+    WITH duplicate_admins AS (
+      SELECT ctid,
+             ROW_NUMBER() OVER (
+               PARTITION BY user_id
+               ORDER BY (role = 'owner') DESC NULLS LAST, created_at ASC NULLS LAST, id ASC
+             ) AS rn
+      FROM public.global_admins
+    )
+    DELETE FROM public.global_admins
+    WHERE ctid IN (SELECT ctid FROM duplicate_admins WHERE rn > 1);
+
     ALTER TABLE public.global_admins ADD CONSTRAINT global_admins_user_id_key UNIQUE (user_id);
   END IF;
 END $$;

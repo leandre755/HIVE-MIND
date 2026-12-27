@@ -38,6 +38,7 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-27] **Groupes en double dans `supabase_setup.sql` (PR #141)** : le script s’arrête avec un message explicite. Écarté : suppression des doublons (perte en cascade des admins, réglages, filtres et historiques) et fusion automatique (non testable sans PostgreSQL, et `context_id` est référencé sans clé étrangère).
 - [2026-09-29] **Désindexation des Scripts d'Outillage de Développement & Confinement Local dans `.gitignore` (#134 / PR #141)**
   - **Context**: Sur arbitrage explicite de l'utilisateur (« cancelle ce push les script doivent etre ignorer quand je dis cript je parle de ceux qui ne sont pas du code qui nous aide dans le tache de developpement ») :
     1. Retrait de l'index Git (`git rm --cached`) des scripts d'assistance (`scripts/fix_github_ip.c`, `scripts/run_gh.sh`, `scripts/run_push.sh`), conservés intacts localement pour les opérations réseau.

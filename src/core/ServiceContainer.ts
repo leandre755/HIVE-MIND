@@ -1,4 +1,5 @@
 import { safeReadFileSync, safeExistsSync } from '../utils/safeFs.js';
+import { stripQuotes } from '../utils/stripQuotes.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import { resolveApiKey } from '../config/keyResolver.js';
 import { EmbeddingsService, EmbeddingConfig } from '../services/ai/EmbeddingsService.js';
@@ -69,17 +70,6 @@ export interface ServiceRegistry {
 }
 
 const DEFAULT_CONTAINER_OPTIONS: ContainerInitOptions = Object.freeze({ mode: 'full' });
-
-function stripQuotes(str: string): string {
-  const trimmed = str.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
-}
 
 export function isValidCredentialString(val: unknown): val is string {
   if (typeof val !== 'string') return false;
@@ -281,11 +271,6 @@ export function isRedisConfigured(rawCredentials?: Partial<Credentials>): boolea
   return url.startsWith('redis://') || url.startsWith('rediss://');
 }
 
-export function fileExists(path?: string | null): boolean {
-  if (!path) return false;
-  return safeExistsSync(path);
-}
-
 export function normalizeFamillesIa(
   famillesIa?: Record<string, string>,
 ): Record<string, string> | undefined {
@@ -329,15 +314,13 @@ export class ServiceContainer {
     const { credentials, modelsConfig } = this.loadConfig(options.mode);
 
     await this.registerBaseServices(credentials);
+    this.registerEmbeddingService(credentials, modelsConfig);
     if (options.mode === 'minimal') {
       this.initialized = true;
       return;
     }
 
     await this.registerCoreMemoriesAndConsciousness();
-
-    this.registerEmbeddingService(credentials, modelsConfig);
-
     await this.registerVoiceServices(credentials, modelsConfig);
     await this.registerMemoryServices();
 
@@ -356,10 +339,10 @@ export class ServiceContainer {
     const modelsPath = resolveConfigPath('models_config.json');
 
     try {
-      const rawCredentials = fileExists(credentialsPath)
+      const rawCredentials = safeExistsSync(credentialsPath)
         ? (JSON.parse(safeReadFileSync(credentialsPath, 'utf-8')) ?? {})
         : {};
-      const rawModelsConfig = fileExists(modelsPath)
+      const rawModelsConfig = safeExistsSync(modelsPath)
         ? JSON.parse(safeReadFileSync(modelsPath, 'utf-8'))
         : {};
 

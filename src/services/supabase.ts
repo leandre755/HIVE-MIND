@@ -3,6 +3,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { safeReadFileSync, safeExistsSync } from '../utils/safeFs.js';
+import { stripQuotes } from '../utils/stripQuotes.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import ws from 'ws';
 
@@ -35,18 +36,6 @@ function extractErrorMessage(error: unknown): string {
   return String(error);
 }
 
-function stripQuotes(value: string | undefined): string | undefined {
-  if (!value) return value;
-  const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
-}
-
 export function isSupabaseUrlValid(url?: string): boolean {
   if (!url?.startsWith('http')) return false;
   const upper = url.toUpperCase();
@@ -75,7 +64,7 @@ export function isSupabaseKeyValid(key?: string): boolean {
 }
 
 export function resolveEnvOrVal(val?: string): string | undefined {
-  const unquoted = stripQuotes(val);
+  const unquoted = stripQuotes(val ?? '');
   if (!unquoted) return undefined;
   if (Object.hasOwn(process.env, unquoted)) {
     const envVal = Reflect.get(process.env, unquoted);
@@ -98,10 +87,10 @@ export function selectSupabaseCredentials(supabaseConfig?: SupabaseCredentials):
 }
 
 export function initSupabaseClient(url?: string, key?: string): SupabaseClient | null {
-  const projUrl = resolveEnvOrVal(url) || stripQuotes(process.env.SUPABASE_URL);
+  const projUrl = resolveEnvOrVal(url) || stripQuotes(process.env.SUPABASE_URL ?? '');
   const projKey =
     resolveEnvOrVal(key) ||
-    stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY);
+    stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '');
 
   if (isSupabaseUrlValid(projUrl) && isSupabaseKeyValid(projKey)) {
     // IMPORTANT : Utiliser service_role_key pour contourner Row Level Security
@@ -117,16 +106,11 @@ export function initSupabaseClient(url?: string, key?: string): SupabaseClient |
   return null;
 }
 
-export function fileExists(path?: string | null): boolean {
-  if (!path) return false;
-  return safeExistsSync(path);
-}
-
 // Charger les credentials
 let credentials: Credentials | null;
 try {
   const credentialsPath = resolveConfigPath('credentials.json');
-  credentials = fileExists(credentialsPath)
+  credentials = safeExistsSync(credentialsPath)
     ? (JSON.parse(safeReadFileSync(credentialsPath, 'utf-8')) as Credentials)
     : null;
 } catch (error: unknown) {
@@ -237,14 +221,20 @@ export const db = {
     }
 
     // 4. Vérifier quelle identité est effectivement liée (en cas d'insertion concurrente)
-    const { data: finalIdentity } = await supabase
+    const { data: finalIdentity, error: errFinal } = await supabase
       .from('user_identities')
       .select('user_id')
       .eq('platform', platform)
       .eq('platform_user_id', platformUserId)
       .maybeSingle();
 
-    if (finalIdentity && finalIdentity.user_id !== newUser.id) {
+    if (!finalIdentity) {
+      // Lien non confirmé : le contact n'est pas supprimé, une autre requête peut déjà l'utiliser.
+      console.error('[DB] Identité non confirmée après création:', errFinal);
+      return null;
+    }
+
+    if (finalIdentity.user_id !== newUser.id) {
       await supabase.from('users').delete().eq('id', newUser.id);
       return finalIdentity.user_id;
     }
@@ -531,7 +521,7 @@ export const db = {
 
     const { data, error } = await supabase
       .from('groups')
-      .select('founder_id')
+      .select('founder_id, platform')
       .eq('id', resolved.context_id)
       .single();
 
@@ -546,6 +536,7 @@ export const db = {
       .from('user_identities')
       .select('platform_user_id')
       .eq('user_id', data.founder_id)
+      .eq('platform', data.platform)
       .limit(1)
       .maybeSingle();
 
