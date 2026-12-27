@@ -11,8 +11,8 @@
 ### Résultats (Windows 11, Node 26.12)
 - `tsc --noEmit`, `oxlint`, ESLint, Prettier : exit `0`. Intégration : 34/34.
 - Unitaires : 1202 réussis, 9 échoués, mêmes tests que `master` plus le lien symbolique (`EPERM`). `BotCore.test.ts` a échoué par débordement de `spawn /bin/bash ENOENT` d’une suite voisine ; 11/11 lancé seul, deux fois.
-- SQL exécuté sur PGlite 0.6.4 (PostgreSQL 19.0, pgvector) : base vide, relance, base issue de `master`, base avec les 4 migrations, doublons, groupes en double. 30 contrôles réussis. Non testé sur un projet Supabase réel.
-- Suite : `resetRedis` restaure toutes les méthodes remplacées par le mock ; `resolveEnvReference` (`src/utils/envValue.ts`) unifie deux copies divergentes, dont une utilisait le nom d’une variable vide comme clé ; `readOptionalJson` traite les fichiers absents ou `null`, y compris dans `health-check.ts` ; test de lien symbolique compatible Windows. Unitaires : 1204 réussis, 8 échoués, tous déjà en échec sur `master`.
+- SQL exécuté sur PGlite 0.6.4 (PostgreSQL 19.0, pgvector) : base vide, relance, base issue de `master`, base avec les 4 migrations, doublons, groupes en double. 32 contrôles réussis. Non testé sur un projet Supabase réel.
+- Suite : `resetRedis` restaure toutes les méthodes remplacées par le mock ; `resolveEnvReference` (`src/utils/envValue.ts`) unifie deux copies divergentes, dont une utilisait le nom d’une variable vide comme clé ; `readOptionalJson` traite les fichiers absents ou `null`, y compris dans `health-check.ts` ; test de lien symbolique compatible Windows. `health-check.ts` sort en code 1 si les services ne démarrent pas ; limites de `users.language` et `users.timezone` levées (elles faisaient rejeter les langues longues). Unitaires : 1205 réussis, 8 échoués, tous déjà en échec sur `master`.
 
 ## 📅 Date: 2026-12-27 (PR #141 — intégration de master et correctifs de relecture)
 

@@ -70,6 +70,7 @@ async function checkServicesSection(report: HealthReport): Promise<void> {
   } catch (e: unknown) {
     const err = e instanceof Error ? e : new Error(String(e));
     console.error('❌ Service Init Error:', err.message);
+    process.exitCode = 1;
   }
   console.table(report.services);
 }

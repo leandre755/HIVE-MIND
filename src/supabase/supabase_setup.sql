@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS public.users (
   jid text,
   username text,
   interaction_count bigint DEFAULT 0,
-  language character varying(10),
-  timezone character varying(50),
+  language character varying,
+  timezone character varying,
   created_at timestamp with time zone DEFAULT now(),
   updated_at timestamp with time zone DEFAULT now(),
   hash character varying,
@@ -35,11 +35,13 @@ CREATE TABLE IF NOT EXISTS public.users (
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS jid text;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS username text;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS interaction_count bigint DEFAULT 0;
-ALTER TABLE public.users ADD COLUMN IF NOT EXISTS language character varying(10);
-ALTER TABLE public.users ADD COLUMN IF NOT EXISTS timezone character varying(50);
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS language character varying;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS timezone character varying;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at timestamp with time zone DEFAULT now();
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS hash character varying;
+-- Lève les anciennes limites (10 et 50) : une seule valeur plus longue faisait rejeter tout un lot.
+ALTER TABLE public.users ALTER COLUMN language TYPE character varying, ALTER COLUMN timezone TYPE character varying;
 
 -- Contraintes uniques idempotentes pour users
 DO $$

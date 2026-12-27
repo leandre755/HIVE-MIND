@@ -237,18 +237,10 @@ export function countConfiguredAiKeys(famillesIa?: Record<string, string>): numb
   return count;
 }
 
-function resolveCandidateRedisUrl(rawUrl?: string): string | undefined {
-  if (rawUrl && typeof rawUrl === 'string') {
-    const unquoted = stripQuotes(rawUrl);
-    if (unquoted.startsWith('redis://') || unquoted.startsWith('rediss://')) {
-      return unquoted;
-    }
-    if (Object.hasOwn(process.env, unquoted)) {
-      const envVal = Reflect.get(process.env, unquoted);
-      if (typeof envVal === 'string' && envVal) return stripQuotes(envVal);
-    }
-  }
-  return process.env.REDIS_URL ? stripQuotes(process.env.REDIS_URL) : undefined;
+function resolveCandidateRedisUrl(rawUrl = ''): string | undefined {
+  const resolved = resolveEnvReference(rawUrl);
+  const isUnknownName = resolved === stripQuotes(rawUrl) && !/^rediss?:\/\//.test(resolved);
+  return resolved && !isUnknownName ? resolved : resolveEnvReference(process.env.REDIS_URL);
 }
 
 export function isRedisConfigured(rawCredentials?: Partial<Credentials>): boolean {

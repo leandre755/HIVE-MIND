@@ -92,20 +92,18 @@ export function initSupabaseClient(url?: string, key?: string): SupabaseClient |
   return null;
 }
 
-// Charger les credentials
-let credentials: Credentials = {};
-try {
-  credentials = readOptionalJson<Credentials>(resolveConfigPath('credentials.json'));
-} catch (error: unknown) {
-  console.warn(`⚠️ Erreur lecture credentials: ${extractErrorMessage(error)}`);
+export function loadSupabaseCredentials(): Credentials {
+  try {
+    return readOptionalJson<Credentials>(resolveConfigPath('credentials.json'));
+  } catch (error: unknown) {
+    console.warn(`⚠️ Erreur lecture credentials: ${extractErrorMessage(error)}`);
+    return {};
+  }
 }
 
 // Créer le client Supabase
-const initialCredentials = selectSupabaseCredentials(credentials.supabase);
-let supabase: SupabaseClient | null = initSupabaseClient(
-  initialCredentials.url,
-  initialCredentials.key,
-);
+const initial = selectSupabaseCredentials(loadSupabaseCredentials().supabase);
+let supabase: SupabaseClient | null = initSupabaseClient(initial.url, initial.key);
 
 export function determineIfGroup(legacyId: string, isWhatsApp: boolean): boolean {
   if (isWhatsApp) {

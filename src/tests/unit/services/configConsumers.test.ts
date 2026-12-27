@@ -38,6 +38,7 @@ import adminPlugin from '../../../plugins/base/admin/index.js';
 import {
   db,
   initSupabaseClient,
+  loadSupabaseCredentials,
   selectSupabaseCredentials,
   isSupabaseUrlValid,
   isSupabaseKeyValid,
@@ -701,6 +702,11 @@ describe('Config Consumers Migration - Path Containment Helpers (#134)', () => {
 });
 
 describe('Supabase Client normalization & dynamic reinitialization', () => {
+  it('should ignore an unreadable credentials file', () => {
+    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'corrupt_sb.json', '{ corrupt');
+    expect(loadSupabaseCredentials()).toEqual({});
+  });
+
   it('should strip quotes and instantiate client with initSupabaseClient', () => {
     [
       '"https://test.supabase.co"',
