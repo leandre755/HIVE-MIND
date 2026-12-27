@@ -31,11 +31,12 @@ const makeWASocket = jest.fn(() => ({
 const saveCreds = jest.fn(async () => {
   safeWriteFileSync(join(resolveWhatsAppSessionDir(), 'creds.json'), JSON.stringify(creds));
 });
+const fetchLatestBaileysVersion = jest.fn(async () => ({ version: [2, 3000, 0] }));
 
 jest.unstable_mockModule('@whiskeysockets/baileys', () => ({
   makeWASocket,
   useMultiFileAuthState: async () => ({ state: { creds }, saveCreds }),
-  fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 0] }),
+  fetchLatestBaileysVersion,
   DisconnectReason: {
     loggedOut: 401,
     connectionLost: 408,
@@ -137,6 +138,20 @@ describe('authenticateWhatsApp', () => {
     await expect(authentication).resolves.toBe(false);
     expect(makeWASocket).toHaveBeenCalledTimes(1);
     expect(isWhatsAppConnected()).toBe(true);
+  });
+
+  it.each([
+    ['deletes an empty session', () => {}, false],
+    ['keeps a linked session', scanQrCode, true],
+  ])('%s when the login cannot start', async (_name, prepareCreds, isKept) => {
+    prepareCreds();
+    await saveCreds();
+    fetchLatestBaileysVersion.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(authenticateWhatsApp('qr')).resolves.toBe(false);
+
+    expect(makeWASocket).not.toHaveBeenCalled();
+    expect(safeExistsSync(resolveWhatsAppSessionDir())).toBe(isKept);
   });
 
   it('removes the image when the user interrupts the login', async () => {
