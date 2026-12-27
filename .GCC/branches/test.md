@@ -1,5 +1,34 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-27 (PR #141 — remédiation de la revue Greptile sur `bb4ed9d`)
+
+### Défauts corrigés
+- `ServiceContainer.ts` : `embeddings` est enregistré en mode `minimal` ; `tools:index` ne pouvait plus démarrer.
+- `supabase.ts` : `resolveUser` renvoie `null` si le lien d’identité n’est pas confirmé ; `getGroupFounder` cherche l’identité sur la plateforme du groupe.
+- `supabase_setup.sql` : des groupes en double interrompent le script au lieu d’être supprimés en cascade ; les doublons de `global_admins` sont réduits (attribution la plus récente) avant la contrainte unique ; tout le script s’exécute dans une transaction.
+- `stripQuotes` dupliqué extrait dans `src/utils/stripQuotes.ts` ; `fileExists` retiré au profit de `safeExistsSync`.
+
+### Résultats (Windows 11, Node 26.12)
+- `tsc --noEmit`, `oxlint`, ESLint, Prettier : exit `0`. Intégration : 34/34.
+- Unitaires : 1202 réussis, 9 échoués, mêmes tests que `master` plus le lien symbolique (`EPERM`). `BotCore.test.ts` a échoué par débordement de `spawn /bin/bash ENOENT` d’une suite voisine ; 11/11 lancé seul, deux fois.
+- SQL exécuté sur PGlite 0.6.4 (PostgreSQL 19.0, pgvector) : base vide, relance, base issue de `master`, base avec les 4 migrations, doublons, groupes en double. 32 contrôles réussis. Non testé sur un projet Supabase réel.
+- Suite : `resetRedis` restaure toutes les méthodes remplacées par le mock ; `resolveEnvReference` (`src/utils/envValue.ts`) unifie deux copies divergentes, dont une utilisait le nom d’une variable vide comme clé ; `readOptionalJson` traite les fichiers absents ou `null`, y compris dans `health-check.ts` ; test de lien symbolique compatible Windows. `health-check.ts` sort en code 1 si les services ne démarrent pas ; limites de `users.language` et `users.timezone` levées (elles faisaient rejeter les langues longues). Unitaires : 1205 réussis, 8 échoués, tous déjà en échec sur `master`.
+
+## 📅 Date: 2026-12-27 (PR #141 — intégration de master et correctifs de relecture)
+
+### Défauts corrigés
+- `graphMemory.ts`, `ServiceContainer.ts`, `ingest_docs.js` : un `credentials.json` contenant `null` n’interrompt plus le démarrage.
+- `ServiceContainer.ts`, `supabase.ts` : un `service_role_key` laissé en placeholder ne masque plus une `key` valide.
+- `ingest_docs.js` : création récursive de `db_text` sur une installation neuve.
+- `configConsumers.test.ts` : clés IA du poste retirées de l’environnement de test ; aucune assertion n’imprime plus le client Hugging Face.
+
+### Résultats (Windows 11, Node 26.12)
+- `tsc --noEmit`, `oxlint`, ESLint et Prettier sur les fichiers modifiés : exit `0`.
+- Intégration : 34/34. Unitaires : 1202 réussis, 9 échoués.
+- 9 suites en échec identiques à `master` sous Windows (`/bin/bash`, séparateurs de chemins, `hnswlib-node` non compilé) ; un échec propre à la PR : création de lien symbolique refusée par Windows (`EPERM`).
+- Contrôle négatif : les nouveaux tests `null` et placeholder échouent sur l’ancien code.
+- `supabase_setup.sql` relu contre les 4 migrations supprimées ; non exécuté sur une base réelle.
+
 ## 📅 Date: 2026-12-15 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 13 : remédiation des 12 fils CodeRabbit `PRR_kwDOT0y8pM8AAAABegAeIg`)
 
 ### Contexte & Défauts corrigés (Round 13)
@@ -186,6 +215,42 @@
 ### Risques résiduels / hors périmètre documentés
 - Scope B différé en PR #2 (`journal_generator.ts:97-115` dégrade proprement vers le mode texte en attendant PR #2).
 - Test préexistant `src/tests/unit/plugins/PersistentShell.test.ts` sensible à la charge CPU parallèle (~4,4–5,06 s vs timeout 5 s ; passe systématiquement en `--runInBand`).
+
+## 📅 Date: 2026-09-27 (Issue #134 — Migration des 13 consommateurs de configuration & Remédiation PR #141)
+
+### Périmètre
+Migration exhaustive des sites de consommation de configuration JSON vers `ConfigPathResolver` (`resolveConfigPath`), éradication de `fs.readFileSync` au profit de `safeReadFileSync`, et remédiation complète des retours PR #141 (Greptile 5 P1 + 2 P2, SonarCloud S2933, Macroscope, et audit ANTIBUG) :
+- `src/services/supabase.ts` (`credentials.json`, `SENSITIVE_PROJECT_CONFIGS`)
+- `src/services/redisClient.ts` (`credentials.json`, `switchToMock(redis)`)
+- `src/services/graphMemory.ts` (`credentials.json`, découplage résilient, isolation HIVE_LEGACY_CONFIG_DIR)
+- `src/core/ServiceContainer.ts` (`credentials.json`, `models_config.json`, validation Supabase stricte, validation clés IA sans masquage avec repli HF_TOKEN, mock Redis non bloquant)
+- `src/services/quotaManager.ts` (`models_config.json`, champs readonly SonarCloud S2933)
+- `src/providers/adapters/huggingface.ts` (`credentials.json`, `resolveHfToken`, `isValidHfToken`)
+- `src/services/voice/voiceProvider.ts` (`credentials.json`)
+- `src/plugins/base/admin/index.ts` (`config.json`, confinement d'écriture avec `isTemplateOrReadOnlyConfig`)
+- `src/plugins/tools/daily_pulse/journal_generator.ts` (`credentials.json`)
+- `src/scripts/health-check.ts` (`models_config.json`, `credentials.json`)
+- `src/scripts/ingest_docs.js` (`credentials.json`, `models_config.json`, `resolveDbTextDir` avec priorité `HIVE_DATA_DIR`)
+- `src/scripts/test_models.ts` (`models_config.json`)
+- `src/scripts/update_gemma.ts` (`models_config.json`, confinement d'écriture avec `isTemplateOrReadOnlyConfig`)
+- `src/config/ConfigPathResolver.ts` (`toCanonicalPath`, `safeRealPathSync`, détection symlink dans `isPathInside`)
+- `documentation/explanations/distribution_hive_mind.md` (harmonisation de la sensibilité de `credentials.json`)
+- `src/tests/unit/services/configConsumers.test.ts` (suite unitaire dédiée, 24/24 tests passés)
+
+### Résultats d'exécution (sorties brutes)
+- `npm run build` (`tsc --noEmit`) : **PASSED (0 erreur)**.
+- `npm run lint:fast` (`oxlint --deny-warnings src/`) : **PASSED** — `Found 0 warnings and 0 errors.` (373 fichiers).
+- `npx eslint src/config/ConfigPathResolver.ts src/core/ServiceContainer.ts src/providers/adapters/huggingface.ts src/services/quotaManager.ts src/tests/unit/services/configConsumers.test.ts` : **PASSED (0 warning, 0 error)**.
+- `npx prettier --check` (fichiers modifiés) : **PASSED** — `All matched files use Prettier code style!`.
+- `NODE_OPTIONS='--experimental-vm-modules --no-warnings' npx jest src/tests/unit/services/configConsumers.test.ts` : **PASSED (24/24 tests, 13.221 s)**.
+- `npm run test:unit` : **PASSED (109/109 suites, 1125/1125 tests, 70.106 s)**.
+
+### Homologation sous-agents critiques (ANTIBUG)
+- `Fix Verification Critic` (`6982584b-cde4-44ed-8534-ec8ed6d80596`) : **AUDIT PASSED: Zero bugs, vulnerabilities, or regressions identified across the analyzed scope. Mention officielle : 100% production-grade / impressed**.
+- `Global System Critic` (`e5585f58-f06f-44d9-864f-6e9b521d6abe`) : **AUDIT PASSED: Zero bugs, vulnerabilities, or regressions identified across the analyzed scope. Mention d'homologation : 100% production-grade / impressed**.
+
+### Régression
+Aucune régression détectée sur l'ensemble des 109 suites unitaires du projet.
 
 ## 📅 Date: 2026-09-22 (fin de session — compaction taille PR #120 + validation)
 

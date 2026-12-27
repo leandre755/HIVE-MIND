@@ -1,12 +1,9 @@
 // scripts/health-check.js
 import { ServiceContainer } from '../core/ServiceContainer.js';
 import { providerRouter } from '../providers/index.js';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-
 import { safeReadFileSync } from '../utils/safeFs.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { readOptionalJson } from '../utils/readOptionalJson.js';
+import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 
 type HealthReport = {
   config: Record<string, string>;
@@ -28,17 +25,15 @@ function maskCredentialValue(value: unknown, envValue: string | undefined): stri
 function checkConfigSection(report: HealthReport): void {
   console.log('--- 1. Configuration & Credentials ---');
   try {
-    const modelsConfig = JSON.parse(
-      safeReadFileSync(join(__dirname, '..', 'config', 'models_config.json')),
-    );
-    const credentials = JSON.parse(
-      safeReadFileSync(join(__dirname, '..', 'config', 'credentials.json')),
+    const modelsConfig = JSON.parse(safeReadFileSync(resolveConfigPath('models_config.json')));
+    const credentials = readOptionalJson<{ familles_ia: Record<string, unknown> }>(
+      resolveConfigPath('credentials.json'),
     );
 
     report.config.status = '✅ Loaded';
     report.config.providers_defined = Object.keys(modelsConfig.familles).join(', ');
 
-    const keys: Record<string, unknown> = credentials.familles_ia || {};
+    const keys = credentials.familles_ia || {};
     const maskedKeys = new Map<string, string>();
     for (const [k, v] of Object.entries(keys)) {
       const envValue = v ? process.env[String(v)] : undefined;
@@ -75,6 +70,7 @@ async function checkServicesSection(report: HealthReport): Promise<void> {
   } catch (e: unknown) {
     const err = e instanceof Error ? e : new Error(String(e));
     console.error('❌ Service Init Error:', err.message);
+    process.exitCode = 1;
   }
   console.table(report.services);
 }
