@@ -57,7 +57,7 @@ let embeddings: EmbeddingsService | null = null;
 export function initGraphMemoryEmbeddings(): EmbeddingsService | null {
   let creds: { familles_ia?: Record<string, string> } = {};
   try {
-    creds = JSON.parse(safeReadFileSync(resolveConfigPath('credentials.json'), 'utf-8'));
+    creds = JSON.parse(safeReadFileSync(resolveConfigPath('credentials.json'), 'utf-8')) ?? {};
   } catch (error: unknown) {
     console.warn(
       '[GraphMemory] Impossible de lire credentials.json, repli sur variables d’environnement:',

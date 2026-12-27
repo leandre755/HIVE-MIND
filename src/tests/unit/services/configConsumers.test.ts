@@ -36,6 +36,7 @@ import adminPlugin from '../../../plugins/base/admin/index.js';
 import {
   db,
   initSupabaseClient,
+  selectSupabaseCredentials,
   isSupabaseUrlValid,
   isSupabaseKeyValid,
   resolveEnvOrVal,
@@ -66,13 +67,21 @@ const MONITORED_ENV_KEYS = [
   'HIVE_TRUST_PROJECT_CONFIG',
 ];
 
+// Les clés réelles du poste ne doivent ni fausser les résultats ni apparaître dans un rapport d'échec.
+const AI_KEY_PATTERN =
+  /^(?:HF_TOKEN|(?:HUGGINGFACE|GEMINI|OPENAI|ANTHROPIC|MISTRAL|GROQ|MINIMAX|CODEX|COHERE|DEEPSEEK|OPENROUTER)_(?:API_)?KEY(?:_[1-7])?)$/;
+
 let env: TestEnvironment;
 
 function setupTestEnv(): TestEnvironment {
   const tempDir = join(tmpdir(), `config-consumers-${randomUUID()}`);
   safeMkdirSync(tempDir, { recursive: true });
   const prevEnvs = new Map<string, string | undefined>();
-  for (const key of MONITORED_ENV_KEYS) prevEnvs.set(key, Reflect.get(process.env, key));
+  const aiKeys = Object.keys(process.env).filter((key) => AI_KEY_PATTERN.test(key));
+  for (const key of [...MONITORED_ENV_KEYS, ...aiKeys]) {
+    prevEnvs.set(key, Reflect.get(process.env, key));
+  }
+  for (const key of aiKeys) Reflect.deleteProperty(process.env, key);
   return { tempDir, prevEnvs };
 }
 
@@ -452,6 +461,14 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
       }),
     ).toEqual({ url: 'https://project-url.supabase.co', key: 'role-key-123' });
 
+    ['YOUR_SERVICE_ROLE_KEY', '${SUPABASE_SERVICE_ROLE_KEY}'].forEach((service_role_key) => {
+      const supabase = { url: 'https://valid.co', service_role_key, key: 'usable-key' };
+      const expected = { url: 'https://valid.co', key: 'usable-key' };
+      expect(resolveSupabaseCredentials({ supabase })).toEqual(expected);
+      expect(selectSupabaseCredentials(supabase)).toEqual(expected);
+    });
+    expect(selectSupabaseCredentials(undefined)).toEqual({});
+
     ['', '""', '   ', undefined].forEach((s) => expect(isValidCredentialString(s)).toBe(false));
 
     process.env.TEST_SB_URL = 'https://resolved-env.supabase.co';
@@ -518,6 +535,9 @@ describe('Config Consumers Migration - Adapters, Write Confinement & Resilience 
     return new HuggingFaceAdapter();
   }
 
+  // Booléen et non toBeNull() : en cas d'échec, Jest imprimerait le client, donc sa clé.
+  const hasHfClient = (credsObj: unknown): boolean => testHf(credsObj).client !== null;
+
   it('should initialize HuggingFace client when valid HF_TOKEN is in credentials', () => {
     const adapter = testHf({ familles_ia: { HF_TOKEN: 'mock-hf-test-valid-token-12345' } });
     expect(adapter.client).not.toBeNull();
@@ -530,7 +550,7 @@ describe('Config Consumers Migration - Adapters, Write Confinement & Resilience 
   });
 
   it('should leave HuggingFace client as null when HF_TOKEN is placeholder or missing', () => {
-    expect(testHf({ familles_ia: { HF_TOKEN: 'VOTRE_CLE_HF' } }).client).toBeNull();
+    expect(hasHfClient({ familles_ia: { HF_TOKEN: 'VOTRE_CLE_HF' } })).toBe(false);
   });
 
   it('should prioritize valid huggingface key over placeholder HF_TOKEN', () => {
@@ -611,6 +631,14 @@ describe('Config Consumers Migration - Adapters, Write Confinement & Resilience 
       'mock-gemini-key-fallback',
     );
     verifyGraphMemoryFallback();
+  });
+
+  it('should fallback to env when credentials.json contains a JSON null in GraphMemory', () => {
+    setupGraphTest(
+      setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'null_graph_creds.json', 'null'),
+      'mock-gemini-key-null-file',
+    );
+    expect(initGraphMemoryEmbeddings()).not.toBeNull();
   });
 
   it('should return null without throwing when neither credentials nor env keys are present in GraphMemory', () => {
@@ -752,6 +780,23 @@ describe('Container Env & Model Resilience', () => {
       expect(container.has('supabase')).toBe(true);
       expect(container.get('db')).toBe(container.get('supabase'));
       expect(container.has('config')).toBe(true);
+    });
+  });
+
+  it('should use environment variables when credentials.json contains a JSON null in ServiceContainer', () => {
+    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'null_creds.json', 'null');
+    process.env.SUPABASE_URL = 'https://null-file.supabase.co';
+    process.env.SUPABASE_KEY = 'null-file-key';
+    process.env.GEMINI_KEY = 'null-file-gemini-key';
+
+    const config = (
+      new ServiceContainer() as unknown as {
+        loadConfig: () => { credentials: { supabase: unknown } };
+      }
+    ).loadConfig();
+    expect(config.credentials.supabase).toEqual({
+      url: 'https://null-file.supabase.co',
+      key: 'null-file-key',
     });
   });
 

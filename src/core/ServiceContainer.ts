@@ -145,28 +145,31 @@ function resolveEnvOrDirect(val?: string): string | undefined {
   return unquoted;
 }
 
+function isValidHttpUrl(val: unknown): val is string {
+  return isValidCredentialString(val) && stripQuotes(val).startsWith('http');
+}
+
 export function resolveSupabaseCredentials(rawCredentials?: Partial<Credentials>): {
   url: string;
   key: string;
 } | null {
-  const rawUrl = rawCredentials?.supabase?.project_url || rawCredentials?.supabase?.url;
-  const rawKey = rawCredentials?.supabase?.service_role_key || rawCredentials?.supabase?.key;
+  const supabase = rawCredentials?.supabase;
 
-  let url = resolveEnvOrDirect(rawUrl);
-  let key = resolveEnvOrDirect(rawKey);
+  // Chaque candidat est validé avant d'être retenu : un placeholder ne doit pas
+  // masquer une valeur exploitable placée plus loin dans l'ordre de priorité.
+  const url = [
+    resolveEnvOrDirect(supabase?.project_url),
+    resolveEnvOrDirect(supabase?.url),
+    process.env.SUPABASE_URL,
+  ].find(isValidHttpUrl);
+  const key = [
+    resolveEnvOrDirect(supabase?.service_role_key),
+    resolveEnvOrDirect(supabase?.key),
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_KEY,
+  ].find(isValidCredentialString);
 
-  if (!url || !isValidCredentialString(url) || !url.startsWith('http')) {
-    url = process.env.SUPABASE_URL ? stripQuotes(process.env.SUPABASE_URL) : undefined;
-  }
-  if (!key || !isValidCredentialString(key)) {
-    const fallbackKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
-    key = fallbackKey ? stripQuotes(fallbackKey) : undefined;
-  }
-
-  if (isValidCredentialString(url) && isValidCredentialString(key) && url.startsWith('http')) {
-    return { url: url.trim(), key: key.trim() };
-  }
-  return null;
+  return url && key ? { url: stripQuotes(url), key: stripQuotes(key) } : null;
 }
 
 function resolveKeyForProvider(provider: string, rawVal?: string): string | null {
@@ -354,7 +357,7 @@ export class ServiceContainer {
 
     try {
       const rawCredentials = fileExists(credentialsPath)
-        ? JSON.parse(safeReadFileSync(credentialsPath, 'utf-8'))
+        ? (JSON.parse(safeReadFileSync(credentialsPath, 'utf-8')) ?? {})
         : {};
       const rawModelsConfig = fileExists(modelsPath)
         ? JSON.parse(safeReadFileSync(modelsPath, 'utf-8'))

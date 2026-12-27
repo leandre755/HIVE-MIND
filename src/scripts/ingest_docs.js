@@ -35,7 +35,7 @@ async function init() {
     console.error('❌ Fichier credentials.json introuvable.');
     process.exit(1);
   }
-  const creds = JSON.parse(safeReadFileSync(credPath));
+  const creds = JSON.parse(safeReadFileSync(credPath)) ?? {};
 
   // Charger models config
   const modelsConfigPath = resolveConfigPath('models_config.json');
@@ -113,7 +113,7 @@ async function run() {
 
   // Vérifier dossier
   if (!safeExistsSync(DB_TEXT_DIR)) {
-    safeMkdirSync(DB_TEXT_DIR);
+    safeMkdirSync(DB_TEXT_DIR, { recursive: true });
     console.log(`📁 Dossier créé: ${DB_TEXT_DIR}`);
     console.log('⚠️ Veuillez y déposer vos fichiers .txt et relancer le script.');
     process.exit(0);

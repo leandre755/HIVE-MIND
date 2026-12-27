@@ -62,6 +62,7 @@ export function isSupabaseKeyValid(key?: string): boolean {
   if (!key || key.trim() === '') return false;
   const upper = key.toUpperCase();
   return (
+    !upper.startsWith('${') &&
     !upper.startsWith('VOTRE_') &&
     !upper.startsWith('YOUR_') &&
     !upper.includes('VOTRE_CLE') &&
@@ -81,6 +82,19 @@ export function resolveEnvOrVal(val?: string): string | undefined {
     if (typeof envVal === 'string' && envVal) return stripQuotes(envVal);
   }
   return unquoted;
+}
+
+export function selectSupabaseCredentials(supabaseConfig?: SupabaseCredentials): {
+  url?: string;
+  key?: string;
+} {
+  const { project_url, url, service_role_key, key } = supabaseConfig ?? {};
+  return {
+    url: [project_url, url].find((candidate) => isSupabaseUrlValid(resolveEnvOrVal(candidate))),
+    key: [service_role_key, key].find((candidate) =>
+      isSupabaseKeyValid(resolveEnvOrVal(candidate)),
+    ),
+  };
 }
 
 export function initSupabaseClient(url?: string, key?: string): SupabaseClient | null {
@@ -121,9 +135,10 @@ try {
 }
 
 // Créer le client Supabase
+const initialCredentials = selectSupabaseCredentials(credentials?.supabase);
 let supabase: SupabaseClient | null = initSupabaseClient(
-  credentials?.supabase?.project_url || credentials?.supabase?.url,
-  credentials?.supabase?.service_role_key || credentials?.supabase?.key,
+  initialCredentials.url,
+  initialCredentials.key,
 );
 
 export function determineIfGroup(legacyId: string, isWhatsApp: boolean): boolean {

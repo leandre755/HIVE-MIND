@@ -1,5 +1,20 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-27 (PR #141 — intégration de master et correctifs de relecture)
+
+### Défauts corrigés
+- `graphMemory.ts`, `ServiceContainer.ts`, `ingest_docs.js` : un `credentials.json` contenant `null` n’interrompt plus le démarrage.
+- `ServiceContainer.ts`, `supabase.ts` : un `service_role_key` laissé en placeholder ne masque plus une `key` valide.
+- `ingest_docs.js` : création récursive de `db_text` sur une installation neuve.
+- `configConsumers.test.ts` : clés IA du poste retirées de l’environnement de test ; aucune assertion n’imprime plus le client Hugging Face.
+
+### Résultats (Windows 11, Node 26.12)
+- `tsc --noEmit`, `oxlint`, ESLint et Prettier sur les fichiers modifiés : exit `0`.
+- Intégration : 34/34. Unitaires : 1202 réussis, 9 échoués.
+- 9 suites en échec identiques à `master` sous Windows (`/bin/bash`, séparateurs de chemins, `hnswlib-node` non compilé) ; un échec propre à la PR : création de lien symbolique refusée par Windows (`EPERM`).
+- Contrôle négatif : les nouveaux tests `null` et placeholder échouent sur l’ancien code.
+- `supabase_setup.sql` relu contre les 4 migrations supprimées ; non exécuté sur une base réelle.
+
 ## 📅 Date: 2026-12-15 (PR #192 `chore/deps-npm-production-and-gemini-live` — Round 13 : remédiation des 12 fils CodeRabbit `PRR_kwDOT0y8pM8AAAABegAeIg`)
 
 ### Contexte & Défauts corrigés (Round 13)
