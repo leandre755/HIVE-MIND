@@ -124,7 +124,7 @@ The HIVE-MIND codebase has been audited and decoupled into **26 autonomous, extr
 
 ## 4. Technical Stack & Invariants
 
-- **Runtime & Language**: Node.js >= 22.0.0 (native ESM), TypeScript strict.
+- **Runtime & Language**: Node.js >= 22.12.0 (native ESM), TypeScript strict.
 - **Core Dependencies**: `@whiskeysockets/baileys` (WhatsApp), `@supabase/supabase-js` (PostgreSQL/Vector), `redis` (L1 WorkingMemory), `@google/genai`, `@anthropic-ai/sdk`, `openai`, `groq-sdk`, `zod`, `pino` (Logging).
 - **Filesystem Policy**: All filesystem operations MUST use safe wrappers from `src/utils/safeFs.ts` (`safeReadFileSync`, `safeWriteFileSync`, `safeExistsSync`, `safeMkdirSync`, `safeUnlink`, `safeReaddir`, `safeAppendFile`). Raw `node:fs` calls are banned.
 - **Hardware Constraints**: Host operates on 2 CPU cores and limited RAM (~3GB available for active tasks). Validation commands and sub-agents execute sequentially.

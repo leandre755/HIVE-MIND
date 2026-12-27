@@ -111,6 +111,15 @@ export async function pcmToOgg(
       outputPath,
     ]);
 
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanupTempFiles(outputPath);
+      reject(err);
+    };
+
+    ffmpeg.stdin.on('error', fail);
     ffmpeg.stdin.write(pcmBuffer);
     ffmpeg.stdin.end();
 
@@ -118,13 +127,16 @@ export async function pcmToOgg(
 
     ffmpeg.on('close', (code: number | null) => {
       if (code === 0) {
-        resolve(outputPath);
+        if (!settled) {
+          settled = true;
+          resolve(outputPath);
+        }
       } else {
-        reject(new Error(`ffmpeg exit code: ${code}`));
+        fail(new Error(`ffmpeg exit code: ${code}`));
       }
     });
 
-    ffmpeg.on('error', reject);
+    ffmpeg.on('error', fail);
   });
 }
 
@@ -156,11 +168,15 @@ export async function wavToOgg(wavPath: string): Promise<string> {
       if (code === 0) {
         resolve(outputPath);
       } else {
+        cleanupTempFiles(outputPath);
         reject(new Error(`ffmpeg exit code: ${code}`));
       }
     });
 
-    ffmpeg.on('error', reject);
+    ffmpeg.on('error', (err: Error) => {
+      cleanupTempFiles(outputPath);
+      reject(err);
+    });
   });
 }
 
