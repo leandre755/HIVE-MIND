@@ -2,6 +2,7 @@
 import { ServiceContainer } from '../core/ServiceContainer.js';
 import { providerRouter } from '../providers/index.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
+import { readOptionalJson } from '../utils/readOptionalJson.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 
 type HealthReport = {
@@ -25,12 +26,14 @@ function checkConfigSection(report: HealthReport): void {
   console.log('--- 1. Configuration & Credentials ---');
   try {
     const modelsConfig = JSON.parse(safeReadFileSync(resolveConfigPath('models_config.json')));
-    const credentials = JSON.parse(safeReadFileSync(resolveConfigPath('credentials.json')));
+    const credentials = readOptionalJson<{ familles_ia: Record<string, unknown> }>(
+      resolveConfigPath('credentials.json'),
+    );
 
     report.config.status = '✅ Loaded';
     report.config.providers_defined = Object.keys(modelsConfig.familles).join(', ');
 
-    const keys: Record<string, unknown> = credentials.familles_ia || {};
+    const keys = credentials.familles_ia || {};
     const maskedKeys = new Map<string, string>();
     for (const [k, v] of Object.entries(keys)) {
       const envValue = v ? process.env[String(v)] : undefined;

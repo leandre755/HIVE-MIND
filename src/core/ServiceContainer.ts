@@ -1,5 +1,5 @@
-import { safeReadFileSync, safeExistsSync } from '../utils/safeFs.js';
-import { stripQuotes } from '../utils/stripQuotes.js';
+import { readOptionalJson } from '../utils/readOptionalJson.js';
+import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import { resolveApiKey } from '../config/keyResolver.js';
 import { EmbeddingsService, EmbeddingConfig } from '../services/ai/EmbeddingsService.js';
@@ -124,17 +124,6 @@ export function isValidCredentialString(val: unknown): val is string {
   return true;
 }
 
-function resolveEnvOrDirect(val?: string): string | undefined {
-  if (!val || typeof val !== 'string') return undefined;
-  const unquoted = stripQuotes(val);
-  if (!unquoted) return undefined;
-  if (Object.hasOwn(process.env, unquoted)) {
-    const envVal = Reflect.get(process.env, unquoted);
-    return typeof envVal === 'string' && envVal ? stripQuotes(envVal) : undefined;
-  }
-  return unquoted;
-}
-
 function isValidHttpUrl(val: unknown): val is string {
   return isValidCredentialString(val) && stripQuotes(val).startsWith('http');
 }
@@ -148,13 +137,13 @@ export function resolveSupabaseCredentials(rawCredentials?: Partial<Credentials>
   // Chaque candidat est validé avant d'être retenu : un placeholder ne doit pas
   // masquer une valeur exploitable placée plus loin dans l'ordre de priorité.
   const url = [
-    resolveEnvOrDirect(supabase?.project_url),
-    resolveEnvOrDirect(supabase?.url),
+    resolveEnvReference(supabase?.project_url),
+    resolveEnvReference(supabase?.url),
     process.env.SUPABASE_URL,
   ].find(isValidHttpUrl);
   const key = [
-    resolveEnvOrDirect(supabase?.service_role_key),
-    resolveEnvOrDirect(supabase?.key),
+    resolveEnvReference(supabase?.service_role_key),
+    resolveEnvReference(supabase?.key),
     process.env.SUPABASE_SERVICE_ROLE_KEY,
     process.env.SUPABASE_KEY,
   ].find(isValidCredentialString);
@@ -335,19 +324,13 @@ export class ServiceContainer {
     credentials: Credentials;
     modelsConfig: ModelsConfig;
   } {
-    const credentialsPath = resolveConfigPath('credentials.json');
-    const modelsPath = resolveConfigPath('models_config.json');
-
     try {
-      const rawCredentials = safeExistsSync(credentialsPath)
-        ? (JSON.parse(safeReadFileSync(credentialsPath, 'utf-8')) ?? {})
-        : {};
-      const rawModelsConfig = safeExistsSync(modelsPath)
-        ? JSON.parse(safeReadFileSync(modelsPath, 'utf-8'))
-        : {};
-
-      const parsedCredentials = CredentialsSchema.parse(rawCredentials);
-      const parsedModelsConfig = ModelsConfigSchema.parse(rawModelsConfig);
+      const parsedCredentials = CredentialsSchema.parse(
+        readOptionalJson(resolveConfigPath('credentials.json')),
+      );
+      const parsedModelsConfig = ModelsConfigSchema.parse(
+        readOptionalJson(resolveConfigPath('models_config.json')),
+      );
 
       parsedCredentials.familles_ia = normalizeFamillesIa(parsedCredentials.familles_ia);
 

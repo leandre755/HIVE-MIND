@@ -209,9 +209,9 @@ export function safeLstatSync(filePath: string): fs.Stats {
   return fn!(resolve(filePath)) as fs.Stats;
 }
 
-export function safeSymlinkSync(target: string, path: string): void {
+export function safeSymlinkSync(target: string, path: string, type?: 'junction'): void {
   const fn = fsGet('symlinkSync');
-  fn!(resolve(target), resolve(path));
+  fn!(resolve(target), resolve(path), type);
 }
 
 export function safeRmSync(path: string, options?: fs.RmOptions): void {

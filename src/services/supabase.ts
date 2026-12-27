@@ -2,8 +2,8 @@
 // Client Supabase pour la persistance cloud - Omni-Channel Ready
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { safeReadFileSync, safeExistsSync } from '../utils/safeFs.js';
-import { stripQuotes } from '../utils/stripQuotes.js';
+import { readOptionalJson } from '../utils/readOptionalJson.js';
+import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import ws from 'ws';
 
@@ -63,63 +63,45 @@ export function isSupabaseKeyValid(key?: string): boolean {
   );
 }
 
-export function resolveEnvOrVal(val?: string): string | undefined {
-  const unquoted = stripQuotes(val ?? '');
-  if (!unquoted) return undefined;
-  if (Object.hasOwn(process.env, unquoted)) {
-    const envVal = Reflect.get(process.env, unquoted);
-    if (typeof envVal === 'string' && envVal) return stripQuotes(envVal);
-  }
-  return unquoted;
-}
-
 export function selectSupabaseCredentials(supabaseConfig?: SupabaseCredentials): {
   url?: string;
   key?: string;
 } {
   const { project_url, url, service_role_key, key } = supabaseConfig ?? {};
   return {
-    url: [project_url, url].find((candidate) => isSupabaseUrlValid(resolveEnvOrVal(candidate))),
+    url: [project_url, url].find((candidate) => isSupabaseUrlValid(resolveEnvReference(candidate))),
     key: [service_role_key, key].find((candidate) =>
-      isSupabaseKeyValid(resolveEnvOrVal(candidate)),
+      isSupabaseKeyValid(resolveEnvReference(candidate)),
     ),
   };
 }
 
 export function initSupabaseClient(url?: string, key?: string): SupabaseClient | null {
-  const projUrl = resolveEnvOrVal(url) || stripQuotes(process.env.SUPABASE_URL ?? '');
+  const projUrl = resolveEnvReference(url) || stripQuotes(process.env.SUPABASE_URL ?? '');
   const projKey =
-    resolveEnvOrVal(key) ||
+    resolveEnvReference(key) ||
     stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '');
 
   if (isSupabaseUrlValid(projUrl) && isSupabaseKeyValid(projKey)) {
     // IMPORTANT : Utiliser service_role_key pour contourner Row Level Security
     return createClient(projUrl!, projKey!, {
-      auth: {
-        persistSession: false,
-      },
-      realtime: {
-        transport: ws as unknown as typeof globalThis.WebSocket,
-      },
+      auth: { persistSession: false },
+      realtime: { transport: ws as unknown as typeof globalThis.WebSocket },
     });
   }
   return null;
 }
 
 // Charger les credentials
-let credentials: Credentials | null;
+let credentials: Credentials = {};
 try {
-  const credentialsPath = resolveConfigPath('credentials.json');
-  credentials = safeExistsSync(credentialsPath)
-    ? (JSON.parse(safeReadFileSync(credentialsPath, 'utf-8')) as Credentials)
-    : null;
+  credentials = readOptionalJson<Credentials>(resolveConfigPath('credentials.json'));
 } catch (error: unknown) {
   console.warn(`⚠️ Erreur lecture credentials: ${extractErrorMessage(error)}`);
-  credentials = null;
 }
 
 // Créer le client Supabase
-const initialCredentials = selectSupabaseCredentials(credentials?.supabase);
+const initialCredentials = selectSupabaseCredentials(credentials.supabase);
 let supabase: SupabaseClient | null = initSupabaseClient(
   initialCredentials.url,
   initialCredentials.key,

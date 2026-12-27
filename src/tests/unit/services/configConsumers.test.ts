@@ -29,7 +29,9 @@ import {
   isValidCredentialString,
   normalizeFamillesIa,
 } from '../../../core/ServiceContainer.js';
-import { redis } from '../../../services/redisClient.js';
+import { InMemoryRedisMock, redis } from '../../../services/redisClient.js';
+import { resolveEnvReference } from '../../../utils/envValue.js';
+import { readOptionalJson } from '../../../utils/readOptionalJson.js';
 import { HuggingFaceAdapter } from '../../../providers/adapters/huggingface.js';
 import { initGraphMemoryEmbeddings } from '../../../services/graphMemory.js';
 import adminPlugin from '../../../plugins/base/admin/index.js';
@@ -39,7 +41,6 @@ import {
   selectSupabaseCredentials,
   isSupabaseUrlValid,
   isSupabaseKeyValid,
-  resolveEnvOrVal,
   determineIfGroup,
 } from '../../../services/supabase.js';
 
@@ -103,8 +104,19 @@ function setTestConfig(key: string, filename: string, data: unknown): string {
   return target;
 }
 
+const clearEnv = (...keys: string[]) =>
+  keys.forEach((key) => Reflect.deleteProperty(process.env, key));
+
+// switchToMock remplace ces propriétés sur le client partagé : leur état d'origine est restauré entre les tests.
+const redisOriginals = ['isOpen', 'isReady']
+  .concat(Object.getOwnPropertyNames(InMemoryRedisMock.prototype))
+  .filter((key) => key !== 'constructor')
+  .map((key) => [key, Object.getOwnPropertyDescriptor(redis, key)] as const);
 const resetRedis = () =>
-  ['isOpen', 'isReady', 'multi'].forEach((k) => Reflect.deleteProperty(redis, k));
+  redisOriginals.forEach(([key, original]) => {
+    if (original) Object.defineProperty(redis, key, original);
+    else Reflect.deleteProperty(redis, key);
+  });
 
 beforeEach(() => {
   resetRedis();
@@ -174,6 +186,11 @@ const loadContainerConfig = (mode?: string): LoadedConfig =>
     mode,
   );
 
+const registerBaseServices = (container: ServiceContainer, creds: unknown): Promise<void> =>
+  (
+    container as unknown as { registerBaseServices: (c: unknown) => Promise<void> }
+  ).registerBaseServices(creds);
+
 const useDbClient = (client: unknown) => db.reinit(client as SupabaseClient);
 
 describe('Config Consumers Migration - Core Loaders (#134)', () => {
@@ -231,9 +248,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
   });
 
   it('should throw clear error when Supabase configuration is missing or invalid in ServiceContainer', () => {
-    ['SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
     process.env.GEMINI_KEY = 'test-gemini-key-val';
     setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'no_sb_creds.json', {
       familles_ia: { gemini: 'test-gemini-key-val' },
@@ -244,9 +259,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
   it('should throw clear error when no AI keys are configured in ServiceContainer', () => {
     process.env.SUPABASE_URL = 'https://valid.supabase.co';
     process.env.SUPABASE_KEY = 'valid-key';
-    ['GEMINI_KEY', 'OPENAI_KEY', 'HF_TOKEN', 'HUGGINGFACE_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('GEMINI_KEY', 'OPENAI_KEY', 'HF_TOKEN', 'HUGGINGFACE_KEY');
     setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'no_ai_creds.json', {
       supabase: { url: 'https://valid.supabase.co', key: 'valid-key' },
       familles_ia: { gemini: 'VOTRE_CLE_GEMINI' },
@@ -262,7 +275,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
   });
 
   it('should initialize successfully in minimal mode without AI keys configured in ServiceContainer', async () => {
-    [
+    clearEnv(
       'GEMINI_KEY',
       'OPENAI_KEY',
       'ANTHROPIC_KEY',
@@ -270,7 +283,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
       'MISTRAL_KEY',
       'HF_TOKEN',
       'HUGGINGFACE_KEY',
-    ].forEach((k) => Reflect.deleteProperty(process.env, k));
+    );
     setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'minimal_no_ai_creds.json', {
       supabase: { url: 'https://custom.supabase.co', key: 'custom-key' },
       familles_ia: { gemini: 'VOTRE_CLE_GEMINI' },
@@ -322,14 +335,12 @@ describe('Config Consumers Migration - AI Provider Key Resolution (#134)', () =>
   });
 
   it('should count HF_TOKEN in familles_ia even when no environment variable is present', () => {
-    ['HF_TOKEN', 'HUGGINGFACE_KEY', 'GEMINI_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('HF_TOKEN', 'HUGGINGFACE_KEY', 'GEMINI_KEY');
     expect(countConfiguredAiKeys({ HF_TOKEN: 'hf_standalone_token_9999' })).toBe(1);
   });
 
   it('should count AI keys case-insensitively and handle custom providers', () => {
-    ['OPENAI_KEY', 'GEMINI_KEY'].forEach((k) => Reflect.deleteProperty(process.env, k));
+    clearEnv('OPENAI_KEY', 'GEMINI_KEY');
     expect(
       countConfiguredAiKeys({
         OpenAI: 'sk-case-insensitive-test',
@@ -401,10 +412,7 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
   it('should keep redis unmocked when Redis IS configured in ServiceContainer', async () => {
     await withMockedAdmin(async () => {
       const container = new ServiceContainer();
-      await (
-        container as unknown as { registerBaseServices: (creds?: unknown) => Promise<void> }
-      ).registerBaseServices({ redis: { url: 'redis://localhost:6379' } });
-      expect(redis).toBeDefined();
+      await registerBaseServices(container, { redis: { url: 'redis://localhost:6379' } });
       expect(Object.prototype.hasOwnProperty.call(redis, 'isOpen')).toBe(false);
       expect(Object.prototype.hasOwnProperty.call(redis, 'isReady')).toBe(false);
       expect(redis.isOpen).toBe(false);
@@ -414,25 +422,23 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
 
   it('should activate switchToMock on redis when Redis is not configured in ServiceContainer', async () => {
     Reflect.deleteProperty(process.env, 'REDIS_URL');
+    const { get, multi } = redis;
     await withMockedAdmin(async () => {
       try {
         const container = new ServiceContainer();
-        await (
-          container as unknown as { registerBaseServices: (creds?: unknown) => Promise<void> }
-        ).registerBaseServices({});
+        await registerBaseServices(container, {});
         expect(Object.prototype.hasOwnProperty.call(redis, 'isOpen')).toBe(true);
         expect(redis.isReady).toBe(true);
         expect(redis.isOpen).toBe(true);
       } finally {
         resetRedis();
       }
+      expect(redis.get === get && redis.multi === multi).toBe(true);
     });
   });
 
   it('should correctly evaluate resolveSupabaseCredentials and isRedisConfigured', () => {
-    ['SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'REDIS_URL'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'REDIS_URL');
 
     expect(resolveSupabaseCredentials(undefined)).toBeNull();
     [
@@ -470,7 +476,7 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
     expect(
       resolveSupabaseCredentials({ supabase: { url: 'TEST_SB_URL', key: 'TEST_SB_KEY' } }),
     ).toEqual({ url: 'https://resolved-env.supabase.co', key: 'test_key' });
-    ['TEST_SB_URL', 'TEST_SB_KEY'].forEach((k) => Reflect.deleteProperty(process.env, k));
+    clearEnv('TEST_SB_URL', 'TEST_SB_KEY');
 
     process.env.EMPTY_SB_VAL = '';
     expect(
@@ -498,7 +504,7 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
       url: 'https://env-sb.supabase.co',
       key: 'test_key',
     });
-    ['SUPABASE_URL', 'SUPABASE_KEY'].forEach((k) => Reflect.deleteProperty(process.env, k));
+    clearEnv('SUPABASE_URL', 'SUPABASE_KEY');
 
     expect(isRedisConfigured(undefined)).toBe(false);
     ['redis://YOUR_HOST:6379', 'redis://VOTRE_HOTE:6379', '', '   ', 'DUMMY'].forEach((url) =>
@@ -637,7 +643,7 @@ describe('Config Consumers Migration - Adapters, Write Confinement & Resilience 
 
   it('should return null without throwing when neither credentials nor env keys are present in GraphMemory', () => {
     setupGraphTest();
-    ['GEMINI_KEY', 'OPENAI_KEY'].forEach((k) => Reflect.deleteProperty(process.env, k));
+    clearEnv('GEMINI_KEY', 'OPENAI_KEY');
     expect(initGraphMemoryEmbeddings()).toBeNull();
   });
 });
@@ -664,9 +670,14 @@ describe('Config Consumers Migration - Path Containment Helpers (#134)', () => {
   });
 
   it('should accurately detect symlinks pointing to template or read-only configs', () => {
-    const defaultsDir = resolveDefaultsConfigDir();
-    const symlinkPath = join(env.tempDir, 'symlink_to_template.json');
-    safeSymlinkSync(join(defaultsDir, 'models_config.json'), symlinkPath);
+    const defaultsDir = join(env.tempDir, 'defaults');
+    safeMkdirSync(defaultsDir);
+    process.env.HIVE_DEFAULTS_CONFIG_DIR = defaultsDir;
+    safeWriteFileSync(join(defaultsDir, 'models_config.json'), '{}');
+    // Une jonction de dossier fonctionne aussi sous Windows sans privilège administrateur.
+    const linkedDir = join(env.tempDir, 'linked_defaults');
+    safeSymlinkSync(defaultsDir, linkedDir, 'junction');
+    const symlinkPath = join(linkedDir, 'models_config.json');
     expect(isPathInside(defaultsDir, symlinkPath)).toBe(true);
     expect(isTemplateOrReadOnlyConfig(symlinkPath)).toBe(true);
   });
@@ -702,9 +713,7 @@ describe('Supabase Client normalization & dynamic reinitialization', () => {
     process.env.TEST_CUSTOM_SB_URL = '"https://env-quoted.supabase.co"';
     process.env.TEST_CUSTOM_SB_KEY = "'env-key-quoted'";
     expect(initSupabaseClient('TEST_CUSTOM_SB_URL', 'TEST_CUSTOM_SB_KEY')).not.toBeNull();
-    ['TEST_CUSTOM_SB_URL', 'TEST_CUSTOM_SB_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('TEST_CUSTOM_SB_URL', 'TEST_CUSTOM_SB_KEY');
   });
 
   it('should fallback to process.env.SUPABASE_URL and process.env.SUPABASE_SERVICE_ROLE_KEY', () => {
@@ -714,9 +723,7 @@ describe('Supabase Client normalization & dynamic reinitialization', () => {
   });
 
   it('should return null when URL is placeholder, invalid or missing in initSupabaseClient', () => {
-    ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_KEY');
     ['"https://VOTRE_PROJET.supabase.co"', 'not-a-valid-http-url', undefined].forEach((u) =>
       expect(initSupabaseClient(u, 'key')).toBeNull(),
     );
@@ -726,9 +733,7 @@ describe('Supabase Client normalization & dynamic reinitialization', () => {
     const client = db.reinit('"https://reinit.supabase.co"', '"reinit-key"');
     expect(client).not.toBeNull();
     expect(db.client).toBe(client);
-    ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_KEY'].forEach((k) =>
-      Reflect.deleteProperty(process.env, k),
-    );
+    clearEnv('SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_KEY');
     expect(db.reinit(undefined, undefined)).toBeNull();
     expect(db.client).toBeNull();
   });
@@ -750,9 +755,7 @@ describe('Supabase Client normalization & dynamic reinitialization', () => {
     try {
       await withMockedAdmin(async () => {
         const container = new ServiceContainer();
-        await (
-          container as unknown as { registerBaseServices: (c?: unknown) => Promise<void> }
-        ).registerBaseServices({});
+        await registerBaseServices(container, {});
         expect(reinitSpy).not.toHaveBeenCalled();
       });
     } finally {
@@ -775,6 +778,13 @@ describe('Container Env & Model Resilience', () => {
       expect(container.get('db')).toBe(container.get('supabase'));
       expect(container.has('config')).toBe(true);
     });
+  });
+
+  it('should read optional JSON files, treating missing and null files as empty', () => {
+    expect(readOptionalJson(join(env.tempDir, 'missing.json'))).toEqual({});
+    expect(readOptionalJson(setTestConfig('UNUSED', 'null.json', 'null'))).toEqual({});
+    expect(readOptionalJson(setTestConfig('UNUSED', 'data.json', { a: 1 }))).toEqual({ a: 1 });
+    Reflect.deleteProperty(process.env, 'UNUSED');
   });
 
   it('should use environment variables when credentials.json contains a JSON null in ServiceContainer', () => {
@@ -882,14 +892,14 @@ describe('Supabase Validation & Group Resolution', () => {
   });
 
   it('should resolve environment variables and handle unquoted or missing values', () => {
-    [undefined, ''].forEach((v) => expect(resolveEnvOrVal(v)).toBeUndefined());
+    [undefined, ''].forEach((v) => expect(resolveEnvReference(v)).toBeUndefined());
     process.env.TEST_EXISTING_ENV = '"https://quoted-env.supabase.co"';
     process.env.TEST_EMPTY_ENV = '';
-    expect(resolveEnvOrVal('TEST_EXISTING_ENV')).toBe('https://quoted-env.supabase.co');
-    expect(resolveEnvOrVal('TEST_EMPTY_ENV')).toBe('TEST_EMPTY_ENV');
-    expect(resolveEnvOrVal('NON_EXISTENT_VAR')).toBe('NON_EXISTENT_VAR');
-    expect(resolveEnvOrVal('"literal-string"')).toBe('literal-string');
-    ['TEST_EXISTING_ENV', 'TEST_EMPTY_ENV'].forEach((k) => Reflect.deleteProperty(process.env, k));
+    expect(resolveEnvReference('TEST_EXISTING_ENV')).toBe('https://quoted-env.supabase.co');
+    expect(resolveEnvReference('TEST_EMPTY_ENV')).toBeUndefined();
+    expect(resolveEnvReference('NON_EXISTENT_VAR')).toBe('NON_EXISTENT_VAR');
+    expect(resolveEnvReference('"literal-string"')).toBe('literal-string');
+    clearEnv('TEST_EXISTING_ENV', 'TEST_EMPTY_ENV');
   });
 
   it('should correctly classify groups and users with determineIfGroup', () => {
