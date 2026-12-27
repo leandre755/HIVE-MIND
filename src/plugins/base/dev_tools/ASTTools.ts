@@ -79,7 +79,7 @@ function extractErrorMessage(error: unknown): string {
 async function resolveFilePaths(searchPaths: string[]): Promise<string[]> {
   const filePaths: string[] = [];
   for (const searchPath of searchPaths) {
-    const absolutePath = permissionManager.resolveAgentPath(searchPath);
+    const absolutePath = resolveAbsolute(searchPath);
 
     if (safeExistsSync(absolutePath) && safeStatSync(absolutePath).isDirectory()) {
       await expandDirectory(absolutePath, filePaths);

@@ -73,7 +73,7 @@ hive-mind tui
 
 - **Chemins absolus** : Node n'interprète pas `~` dans un fichier `.env` ou un manifeste Docker. Écrire `STORAGE_DIR=/var/lib/hive-mind/storage`, pas `STORAGE_DIR=~/storage`.
 - **`STORAGE_DIR` externe** : `PermissionManager` crée dans le bac à sable un lien `storage_hm` vers ce dossier. Si `storage_hm` contient déjà des fichiers, il n'est pas remplacé : déplacer d'abord son contenu.
-- **Garde-fou du nettoyage** : `CleanupService` refuse de démarrer si `HIVE_TEMP_DIR` recouvre le bac à sable, le stockage ou les données.
+- **Garde-fou du nettoyage** : `CleanupService` refuse de démarrer si `HIVE_TEMP_DIR` recouvre le bac à sable, le stockage, les données ou la configuration.
 
 #### Migration d'une installation lancée depuis les sources
 

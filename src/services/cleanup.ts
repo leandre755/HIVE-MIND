@@ -11,11 +11,19 @@ import {
   resolveDataDir,
   resolveSandboxDir,
   resolveTempDir,
+  resolveUserConfigDir,
 } from '../config/ConfigPathResolver.js';
 
-/** Vrai si nettoyer `tempDir` effacerait le travail de l'agent ou ses données. */
+/** Vrai si nettoyer `tempDir` effacerait le travail de l'agent, ses données ou la configuration. */
 function overlapsAgentFiles(tempDir: string): boolean {
-  return [resolveSandboxDir(), resolveDataDir(), resolveDataDir('storage')].some(
+  const protectedDirs = [
+    resolveSandboxDir(),
+    resolveDataDir(),
+    resolveDataDir('storage'),
+    resolveUserConfigDir(),
+    process.env.HIVE_CONFIG_DIR?.trim() || resolveUserConfigDir(),
+  ];
+  return protectedDirs.some(
     (dir) => isSamePath(tempDir, dir) || isPathInside(tempDir, dir) || isPathInside(dir, tempDir),
   );
 }

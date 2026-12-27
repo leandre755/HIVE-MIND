@@ -83,6 +83,17 @@ describe('file tools with an external STORAGE_DIR (#135)', () => {
     expect(JSON.stringify(result)).toContain('File does not exist');
   });
 
+  it('does not search symbols through a link that leaves the sandbox', async () => {
+    const result = await astTools.execute(
+      { symbol_name: 'secretKey', search_paths: ['link'] },
+      context,
+      'find_symbol_references',
+    );
+
+    expect(result).toMatchObject({ success: false });
+    expect(result?.message).toContain('outside authorized sandbox');
+  });
+
   it.each([
     ['an outside path', secret],
     ['a link that leaves the sandbox', 'link/secret.ts'],
