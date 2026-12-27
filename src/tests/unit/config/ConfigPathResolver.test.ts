@@ -74,19 +74,25 @@ describe('ConfigPathResolver Security & Spaces (#133)', () => {
       expect(() => resolveSandboxDir('../../etc/passwd')).toThrow(/outside allowed root/);
     });
 
-    it('should ignore whitespace-only HIVE_TEMP_DIR and choose HIVE_SANDBOX_DIR', () => {
+    it('should keep the temp directory separate from the sandbox', () => {
       process.env.HIVE_TEMP_DIR = '   ';
+      process.env.HIVE_HOME_DIR = '/custom/home';
       process.env.HIVE_SANDBOX_DIR = '/custom/sandbox';
       expect(resolveSandboxDir()).toBe(resolve('/custom/sandbox'));
+      expect(resolveTempDir()).toBe(join(resolve('/custom/home'), 'tmp'));
+
+      Reflect.deleteProperty(process.env, 'HIVE_SANDBOX_DIR');
+      process.env.SANDBOX_DIR = '/legacy/sandbox';
+      expect(resolveSandboxDir()).toBe(resolve('/legacy/sandbox'));
     });
 
     it('should resolve data and temp/sandbox directories with env overrides', () => {
-      'HIVE_HOME_DIR HIVE_DATA_DIR STORAGE_DIR HIVE_TEMP_DIR HIVE_SANDBOX_DIR'
+      'HIVE_HOME_DIR HIVE_DATA_DIR STORAGE_DIR HIVE_TEMP_DIR HIVE_SANDBOX_DIR SANDBOX_DIR'
         .split(' ')
         .forEach((v) => Reflect.deleteProperty(process.env, v));
       expect(resolveDataDir()).toBe(join(homedir(), '.hivemind', 'data'));
       expect(resolveDataDir('mediaDB')).toBe(join(homedir(), '.hivemind', 'data', 'mediaDB'));
-      expect(resolveTempDir()).toBe(join(homedir(), '.sandbox1'));
+      expect(resolveTempDir()).toBe(join(homedir(), '.hivemind', 'tmp'));
       expect(resolveSandboxDir('downloads')).toBe(join(homedir(), '.sandbox1', 'downloads'));
       expect(resolveDataDir('storage')).toBe(join(homedir(), '.sandbox1', 'storage_hm'));
       expect(resolveDataDir('storage_hm')).toBe(join(homedir(), '.sandbox1', 'storage_hm'));
@@ -97,7 +103,7 @@ describe('ConfigPathResolver Security & Spaces (#133)', () => {
       expect(resolveDataDir('sub')).toBe(join(resolve('/mnt/hive-data'), 'sub'));
       const customSandbox = join(homedir(), '.custom-sandbox');
       process.env.HIVE_TEMP_DIR = customSandbox;
-      expect(resolveTempDir('test')).toBe(join(customSandbox, 'test'));
+      expect(resolveTempDir('test')).toBe(join(customSandbox, 'hivemind', 'test'));
       Reflect.deleteProperty(process.env, 'HIVE_TEMP_DIR');
       const customOverride = join(homedir(), '.sandbox-override');
       process.env.HIVE_SANDBOX_DIR = customOverride;

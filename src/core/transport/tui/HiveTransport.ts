@@ -7,6 +7,7 @@
 
 import { EventEmitter } from 'events';
 import { randomUUID } from 'node:crypto';
+import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
 import type { MessageData } from '../../types/BotTypes.js';
 import type {
   GroupEventCallback,
@@ -312,10 +313,10 @@ class HiveTransportImpl extends EventEmitter<HiveTransportEvents> {
   }
 
   /**
-   * Workspace actif pour la TUI (bypass sandbox)
+   * Workspace actif pour la TUI : le bac à sable de l'agent
    */
   getWorkspace(): string {
-    return process.cwd();
+    return resolveSandboxDir();
   }
 
   /**

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { join } from 'node:path';
 import { WebSocket as WsClient, type RawData } from 'ws';
 import { safeReadFileSync } from '../../utils/safeFs.js';
+import { resolveTuiConnectionPath } from '../../config/workspacePaths.js';
 import { TuiServerTransport } from '../../core/transport/TuiServerTransport.js';
 import { hiveTransport } from '../../core/transport/tui/HiveTransport.js';
 
@@ -80,7 +80,7 @@ async function createAuthenticatedClient(configPath: string): Promise<ClientHand
 
 describe('HiveTransport ↔ TuiServerTransport Stream Challenge — Core Events', () => {
   let server: TuiServerTransport;
-  const configPath = join(process.cwd(), 'tui-connection.json');
+  const configPath = resolveTuiConnectionPath();
 
   beforeEach(() => {
     server = new TuiServerTransport();
@@ -150,7 +150,7 @@ describe('HiveTransport ↔ TuiServerTransport Stream Challenge — Core Events'
 
 describe('HiveTransport ↔ TuiServerTransport Stream Challenge — Rich Payloads & Multi-Client', () => {
   let server: TuiServerTransport;
-  const configPath = join(process.cwd(), 'tui-connection.json');
+  const configPath = resolveTuiConnectionPath();
 
   beforeEach(() => {
     server = new TuiServerTransport();

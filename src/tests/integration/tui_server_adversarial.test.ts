@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { join } from 'node:path';
 import WebSocketModule from 'ws';
 import { safeExistsSync, safeReadFileSync, safeUnlinkSync } from '../../utils/safeFs.js';
+import { resolveTuiConnectionPath } from '../../config/workspacePaths.js';
 import { TuiServerTransport } from '../../core/transport/TuiServerTransport.js';
 import { hiveTransport } from '../../core/transport/tui/HiveTransport.js';
 import type { MessageData } from '../../core/types/BotTypes.js';
@@ -14,7 +14,7 @@ interface ServerConfig {
   token: string;
 }
 
-const configPath = join(process.cwd(), 'tui-connection.json');
+const configPath = resolveTuiConnectionPath();
 
 const cleanupConfig = () => {
   if (safeExistsSync(configPath)) {

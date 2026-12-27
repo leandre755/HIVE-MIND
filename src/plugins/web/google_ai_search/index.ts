@@ -3,12 +3,16 @@
 // Porte le skill Python "google-ai-researcher" en tant que tool natif HIVE-MIND.
 // Renvoie des réponses synthétisées + sourcées par l'IA de Google.
 
-import { safeExistsSync, safeReadFileSync, safeWriteFileSync } from '../../../utils/safeFs.js';
+import {
+  safeExistsSync,
+  safeMkdirSync,
+  safeReadFileSync,
+  safeWriteFileSync,
+} from '../../../utils/safeFs.js';
 import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { resolveDataDir } from '../../../config/ConfigPathResolver.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const CONTEXT_FILE = join(__dirname, 'conversation_context.json');
+const CONTEXT_FILE = join(resolveDataDir('google_ai_search'), 'conversation_context.json');
 
 // Clé SerpApi résolue depuis .env (SERPAPI_KEY)
 const SERPAPI_KEY = process.env.SERPAPI_KEY || '';
@@ -80,6 +84,7 @@ function loadConversationToken(): string | null {
  */
 function saveConversationToken(token: string): void {
   try {
+    safeMkdirSync(dirname(CONTEXT_FILE), { recursive: true });
     safeWriteFileSync(CONTEXT_FILE, JSON.stringify({ subsequent_request_token: token }));
   } catch (error: unknown) {
     console.warn(`[GoogleAI] ⚠️ Erreur sauvegarde contexte: ${extractErrorMessage(error)}`);

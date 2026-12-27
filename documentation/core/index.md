@@ -16,7 +16,7 @@ Le domaine **Core** rassemble les neuf sous-systèmes fondamentaux (de **SS-01**
 | **SS-06 : ExplicitPlanner** | Moteur de planification hiérarchique en DAG, interpolation de variables et replanning. | `src/services/agentic/Planner.ts` |
 | **SS-07 : SubAgentEngine** | Délégation en essaim (*Swarm*), forking de contexte et boucles ReAct isolées. | `src/services/agentic/SubAgentEngine.ts`, `SpawnSubAgentTool.ts` |
 | **SS-08 : PTC Engine & WakeSystem** | Machine virtuelle JavaScript sandboxée (`node:vm`), économie FinOps de jetons et réveil asynchrone. | `src/services/ptc/` |
-| **SS-09 : PermissionManager** | Sanctuarisation double disque (`Sandbox1/`, `storage_hm/`) et approbation HITL à 3 voies. | `src/core/security/PermissionManager.ts` |
+| **SS-09 : PermissionManager** | Sanctuarisation double disque (`~/.sandbox1/`, `storage_hm/`) et approbation HITL à 3 voies. | `src/core/security/PermissionManager.ts` |
 
 ---
 

@@ -219,7 +219,7 @@ Gestionnaire de traitement des notes vocales et flux audio entrants.
 | Code / Exception | Condition de Déclenchement | Comportement Système |
 | :--- | :--- | :--- |
 | `Error: [TransportManager] Aucun transport disponible pour '...'` | Tentative d'appel d'une méthode proxy alors qu'aucun transport correspondant ni fallback actif n'est enregistré. | Rejet immédiat de la promesse avec message explicite. |
-| `Error: [TransportManager] Refusing file outside allowed output roots: ...` | `sendFile()` invoqué avec un chemin absolu ne résolvant pas dans `storage_hm/`, `temp/`, `hm_storage/` ou `Sandbox1/`. | Interception de sécurité, blocage du transfert réseau et émission d'une erreur. |
+| `Error: Path outside allowed root: ...` | `sendFile()` invoqué avec un chemin absolu ne résolvant pas dans le bac à sable, `storage_hm/` ou `~/.hivemind/tmp/`. | Interception de sécurité, blocage du transfert réseau et émission d'une erreur. |
 | `Error: [DiscordTransport] DISCORD_TOKEN is missing...` | `discordTransport.connect()` appelé sans jeton Discord configuré. | Échec de l'initialisation du canal Discord. |
 | `Error: [TelegramTransport] TELEGRAM_API_ID and TELEGRAM_API_HASH are required.` | `telegramTransport.connect()` appelé sans identifiants MTProto valides. | Échec de l'initialisation du canal Telegram. |
 | `Error: [TransportManager] getGroupMetadata non supporté par le transport ...` | Requête de métadonnées sur un transport ne supportant ni la méthode ni le socket Baileys direct. | Échec de la résolution des permissions de groupe. |

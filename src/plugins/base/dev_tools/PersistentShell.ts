@@ -1,7 +1,7 @@
 // plugins/dev_tools/PersistentShell.ts
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { EventEmitter } from 'events';
-import * as path from 'path';
+import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
 import { safeExistsSync, safeMkdirSync } from '../../../utils/safeFs.js';
 
 /**
@@ -12,9 +12,7 @@ export class PersistentShell extends EventEmitter {
   private static readonly SENTINEL_PATTERN = /__HIVE_MIND_SHELL_DONE__(\d+)\|([^\n\r]+)/;
   private shell: ChildProcessWithoutNullStreams | null = null;
   private outputBuffer: string = '';
-  private currentCwd: string = process.env.SANDBOX_DIR
-    ? path.resolve(process.env.SANDBOX_DIR)
-    : path.resolve(process.cwd(), 'Sandbox1');
+  private currentCwd: string = resolveSandboxDir();
   private sentinel: string = '__HIVE_MIND_SHELL_DONE__';
   private isExecuting: boolean = false;
   private isDisposed: boolean = false;

@@ -5,26 +5,54 @@ import {
   resolveWithinRoot,
   type Stats,
 } from '../utils/safeFs.js';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import {
+  isPathInside,
+  isSamePath,
+  resolveDataDir,
+  resolveSandboxDir,
+  resolveTempDir,
+  resolveUserConfigDir,
+} from '../config/ConfigPathResolver.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/** `HIVE_CONFIG_DIR` et `HIVE_CONFIG_<FICHIER>`, qui peut désigner un fichier d'identifiants. */
+const listConfigOverrides = (): string[] =>
+  Object.entries(process.env).flatMap(([name, value]) =>
+    name.startsWith('HIVE_CONFIG_') && value?.trim() ? [value.trim()] : [],
+  );
+
+/** Vrai si nettoyer `tempDir` effacerait le travail de l'agent, ses données ou la configuration. */
+function overlapsAgentFiles(tempDir: string): boolean {
+  const protectedDirs = [
+    resolveSandboxDir(),
+    resolveDataDir(),
+    resolveDataDir('storage'),
+    resolveUserConfigDir(),
+    ...listConfigOverrides(),
+  ];
+  return protectedDirs.some(
+    (dir) => isSamePath(tempDir, dir) || isPathInside(tempDir, dir) || isPathInside(dir, tempDir),
+  );
+}
 
 export class CleanupService {
   tempDir: string;
   thresholdMs: number;
 
   constructor() {
-    this.tempDir = path.join(__dirname, '..', 'temp');
+    this.tempDir = resolveTempDir();
     this.thresholdMs = 60 * 60 * 1000; // 1 Hour
   }
 
   async run() {
     console.log('[Cleanup] 🧹 Démarrage du nettoyage temp...');
-    const dirs = Array.from(new Set([this.tempDir, path.resolve(process.cwd(), 'temp')]));
+    if (overlapsAgentFiles(this.tempDir)) {
+      console.error(
+        `[Cleanup] Nettoyage refusé : ${this.tempDir} recouvre le bac à sable ou les données de l'agent. Définissez HIVE_TEMP_DIR sur un autre dossier.`,
+      );
+      return;
+    }
     try {
-      const now = Date.now();
-      for (const dir of dirs) this._cleanRecursive(dir, now, dir);
+      this._cleanRecursive(this.tempDir, Date.now());
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.error('[Cleanup] Erreur:', errorMessage);

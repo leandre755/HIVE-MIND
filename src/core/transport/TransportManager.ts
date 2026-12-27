@@ -14,7 +14,7 @@ import {
 } from './interface.js';
 import type { ServiceContainer } from '../ServiceContainer.js';
 import type { MessageData, BotEvent, UniversalResponse } from '../types/BotTypes.js';
-import { resolveWithinRoot } from '../../utils/safeFs.js';
+import { resolveAgentFile } from '../../config/workspacePaths.js';
 
 /**
  * Capacités facultatives qu'un transport peut exposer en plus de `ITransport`.
@@ -324,26 +324,7 @@ export class TransportManager {
     caption: string = '',
     sourceChannel?: string,
   ) {
-    const cwd = process.cwd();
-    const allowedRoots = [
-      resolveWithinRoot(cwd, 'storage_hm'),
-      resolveWithinRoot(cwd, 'temp'),
-      resolveWithinRoot(cwd, 'hm_storage'),
-      resolveWithinRoot(cwd, 'Sandbox1'),
-    ];
-    const canonicalPath = allowedRoots.reduce<string | null>((resolved, root) => {
-      if (resolved) return resolved;
-      try {
-        return resolveWithinRoot(root, filePath);
-      } catch {
-        return null;
-      }
-    }, null);
-
-    if (!canonicalPath) {
-      throw new Error(`[TransportManager] Refusing file outside allowed output roots: ${filePath}`);
-    }
-
+    const canonicalPath = resolveAgentFile(filePath);
     const transport = this._requireTransport(sourceChannel);
     const sendFile = transport.sendFile.bind(transport);
     return sendFile(channelId, canonicalPath, fileName, caption);

@@ -2,8 +2,7 @@
 // Minimax TTS Adapter - Voix HIVE-MIND (Primary)
 // Documentation: https://platform.minimax.io/docs/
 
-import path, { dirname } from 'path';
-import { fileURLToPath } from 'url';
+import path from 'path';
 import ffmpeg from 'fluent-ffmpeg';
 import { ensureFfmpegBinary } from '../../utils/ffmpegBinary.js';
 import {
@@ -14,11 +13,10 @@ import {
   safeWriteFile,
 } from '../../utils/safeFs.js';
 import { requireModel, requireOption } from '../requireModel.js';
+import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 import type { TTSAdapterConfig, TTSOptions, TTSResult } from './ttsTypes.js';
 
 ensureFfmpegBinary();
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Réglages du conteneur audio demandé à l'API, imposés par l'étape ffmpeg. */
 const AUDIO_SAMPLE_RATE = 32000;
@@ -43,7 +41,7 @@ export class MinimaxTTSAdapter {
   constructor(apiKey: string | undefined, config: TTSAdapterConfig = {}) {
     this.apiKey = apiKey;
     this.config = config;
-    this.cacheDir = path.join(__dirname, '..', '..', 'temp', 'voice_cache');
+    this.cacheDir = resolveTempDir('voice_cache');
 
     if (!safeExistsSync(this.cacheDir)) {
       safeMkdirSync(this.cacheDir, { recursive: true });

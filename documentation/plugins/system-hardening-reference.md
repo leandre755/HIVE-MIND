@@ -214,7 +214,7 @@ import { persistentShell } from '../src/plugins/base/dev_tools/PersistentShell.j
 
 // 1. Écriture sécurisée protégée contre le path-traversal
 const root = process.cwd();
-const targetPath = resolveWithinRoot(root, 'Sandbox1/output.log');
+const targetPath = resolveWithinRoot(root, 'output.log');
 safeWriteFileSync(targetPath, 'Initialisation...', 'utf8');
 
 // 2. Acquisition d'un verrou distribué
@@ -230,7 +230,7 @@ if (lockId) {
 }
 
 // 3. Exécution avec persistance du CWD
-const res1 = await persistentShell.execute('cd Sandbox1 && touch test.txt');
+const res1 = await persistentShell.execute('touch test.txt');
 console.log('Nouveau CWD :', persistentShell.getCwd());
 const res2 = await persistentShell.execute('ls -la');
 console.log('Sortie commande :\n', res2.stdout);

@@ -17,7 +17,7 @@ La sécurité du composant repose sur trois barrières successives :
 
 ### 1. Sanctuarisation du Système de Fichiers (Double Disque)
 Toute tentative d'écriture de fichier est systématiquement confinée dans deux répertoires autorisés :
-- `Sandbox1/` : Espace de travail volatile de l'agent.
+- `~/.sandbox1/` : Espace de travail de l'agent, jamais nettoyé automatiquement.
 - `storage_hm/` : Répertoire de stockage persistant (données, rapports, téléchargements).
 La résolution des chemins s'effectue via `safeRealPathSync` et `resolvePathWithSymlinks`, neutralisant immédiatement les attaques par liens symboliques ou traversée de répertoires.
 
@@ -37,7 +37,7 @@ Lorsqu'une action sensible est détectée, `PermissionManager` génère une requ
                    │
                    ▼
        [Vérification Double Disque]
-     Chemin dans Sandbox1 / storage_hm ?
+     Chemin dans .sandbox1 / storage_hm ?
             /               \
           NON               OUI
           /                   \

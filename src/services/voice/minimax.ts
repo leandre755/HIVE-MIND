@@ -3,14 +3,12 @@
 // Documentation: https://platform.minimax.io/docs/
 
 import path from 'path';
-import { fileURLToPath } from 'url';
 import ffmpeg from 'fluent-ffmpeg';
 import { ensureFfmpegBinary } from '../../utils/ffmpegBinary.js';
 import { safeExistsSync, safeMkdirSync, safeWriteFile, safeUnlink } from '../../utils/safeFs.js';
+import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 
 ensureFfmpegBinary();
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function extractErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -50,7 +48,7 @@ export class MinimaxVoiceService {
     this.baseUrl = 'https://api.minimax.io/v1/t2a_v2';
     this.config = config;
 
-    this.cacheDir = path.join(__dirname, '..', '..', 'temp', 'voice_cache');
+    this.cacheDir = resolveTempDir('voice_cache');
     if (!safeExistsSync(this.cacheDir)) {
       safeMkdirSync(this.cacheDir, { recursive: true });
     }

@@ -7,6 +7,7 @@ import { join } from 'path';
 import { safeMkdir, safeWriteFile, safeUnlink } from '../../utils/safeFs.js';
 import { convertOggToPcm } from './audioConverter.js';
 import { envResolver } from '../envResolver.js';
+import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 
 /* ------------------------------------------------------------------ */
 /*  Interfaces — Gemini Live API data structures                       */
@@ -405,7 +406,7 @@ export class GeminiLiveProvider {
 
     if (isOgg) {
       console.log('[GeminiLive] 🔄 Conversion OGG→PCM...');
-      const tempDir = join(process.cwd(), 'temp', 'stt');
+      const tempDir = resolveTempDir('stt');
       await safeMkdir(tempDir, { recursive: true });
       const tempOgg = join(tempDir, `live_input_${Date.now()}.ogg`);
       await safeWriteFile(tempOgg, audioBuffer);
@@ -634,7 +635,7 @@ export class GeminiLiveProvider {
     const totalBuffer = Buffer.concat(this.audioQueue);
     this.audioQueue = [];
 
-    const tempDir = join(process.cwd(), 'temp', 'stt');
+    const tempDir = resolveTempDir('stt');
     await safeMkdir(tempDir, { recursive: true });
     const tempPath = join(tempDir, `gemini_live_${Date.now()}.pcm`);
     await safeWriteFile(tempPath, totalBuffer);

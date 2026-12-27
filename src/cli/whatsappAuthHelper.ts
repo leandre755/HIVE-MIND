@@ -1,4 +1,3 @@
-import { resolve as resolvePath } from 'node:path';
 import {
   makeWASocket,
   useMultiFileAuthState,
@@ -14,11 +13,10 @@ import createPinoLogger from 'pino';
 import qrcode from 'qrcode-terminal';
 import promptsPkg from 'prompts';
 import { disconnectWhatsApp } from './authSessionManager.js';
+import { resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import { safeMkdirSync } from '../utils/safeFs.js';
 
 const prompts = promptsPkg;
-
-const WA_SESSION_DIR = resolvePath(process.cwd(), 'session');
 
 export type WhatsAppAuthMode = 'qr' | 'pairing';
 
@@ -231,8 +229,9 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
   let state: AuthenticationState | undefined;
 
   try {
-    safeMkdirSync(WA_SESSION_DIR, { recursive: true });
-    const authResult = await useMultiFileAuthState(WA_SESSION_DIR);
+    const sessionDir = resolveWhatsAppSessionDir();
+    safeMkdirSync(sessionDir, { recursive: true });
+    const authResult = await useMultiFileAuthState(sessionDir);
     state = authResult.state;
     const { saveCreds } = authResult;
 

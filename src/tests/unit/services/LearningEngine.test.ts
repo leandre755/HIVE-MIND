@@ -156,7 +156,7 @@ Instruction detail here.`);
       expect(skills[0].name).toBe('theme-factory');
       expect(skills[0].description).toBe('A skill to style artifacts with beautiful themes');
       expect(skills[0].path).toContain('skills/theme-factory/SKILL.md');
-      expect(skills[0].yamlBlock).toContain('path: "skills/theme-factory/SKILL.md"');
+      expect(skills[0].yamlBlock).toMatch(/path: ".*\/skills\/theme-factory\/SKILL\.md"/);
     });
 
     it('should return null if no expert skills match the user message sementically', async () => {

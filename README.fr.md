@@ -191,8 +191,9 @@ npm install
 
 ```bash
 # Copier le modèle et remplir au moins une clé LLM + Supabase + Redis
-cp .env.example .env
-nano .env
+mkdir -p ~/.hivemind
+cp .env.example ~/.hivemind/.env
+nano ~/.hivemind/.env
 ```
 
 </details>

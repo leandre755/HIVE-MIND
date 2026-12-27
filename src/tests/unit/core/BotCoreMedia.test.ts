@@ -1,5 +1,6 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import path from 'path';
+import { resolveTempDir } from '../../../config/ConfigPathResolver.js';
 
 process.env.SUPABASE_URL = 'http://localhost:54321';
 process.env.SUPABASE_KEY = 'dummy';
@@ -32,7 +33,7 @@ jest.unstable_mockModule('../../../core/transport/baileys.js', () => ({
 }));
 
 jest.unstable_mockModule('../../../services/audio/audioConverter.js', () => ({
-  convertPcmToOgg: jest.fn(async () => path.join(process.cwd(), 'hm_storage', 'test_audio.ogg')),
+  convertPcmToOgg: jest.fn(async () => path.join(resolveTempDir(), 'test_audio.ogg')),
   convertOggToPcm: jest.fn(async () => Buffer.from('')),
 }));
 
@@ -48,14 +49,9 @@ const {
 } = await import('../../../utils/safeFs.js');
 
 describe('BotCore Media & Audio Lifecycle', () => {
-  const pcmFile = path.join(process.cwd(), 'hm_storage', 'test_audio.pcm');
-  const oggFile = path.join(process.cwd(), 'hm_storage', 'test_audio.ogg');
-  const dirFilePath = path.join(
-    process.cwd(),
-    'hm_storage',
-    'tmp_download',
-    'dir_error_target.txt',
-  );
+  const pcmFile = path.join(resolveTempDir(), 'test_audio.pcm');
+  const oggFile = path.join(resolveTempDir(), 'test_audio.ogg');
+  const dirFilePath = path.join(resolveTempDir('downloads'), 'dir_error_target.txt');
 
   afterEach(() => {
     jest.restoreAllMocks();

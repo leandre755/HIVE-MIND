@@ -67,7 +67,7 @@ Le moteur d'apprentissage et de synthèse cognitive opère selon trois boucles d
 - **Phase de Rêve Nocturne / Hors-Ligne** : Déclenchée pendant les périodes de basse activité pour consolider les apprentissages sans pénaliser les temps de réponse interactifs.
 - **Analyse des Échecs Récents** : Récupère les 10 dernières leçons et erreurs enregistrées dans `AgentMemory`.
 - **Formulation Impérative** : Invoque la recette de service `DREAM_SERVICE` pour générer 3 à 5 directives d'action concises rédigées au mode infinitif ou impératif (ex. "Toujours vérifier le contenu d'un répertoire avec list_directory avant d'appeler read_file").
-- **Persistance Atomique** : Écrit le fichier mis à jour dans `persona/lessons_learned.md`.
+- **Persistance Atomique** : Écrit le fichier mis à jour dans `~/.hivemind/data/persona/lessons_learned.md`.
 - **Synchronisation des Embeddings d'Outils (`syncToolEmbeddings`)** : Met à jour les vecteurs sémantiques des définitions d'outils dans la table Supabase `bot_tools` pour la sélection dynamique d'outils par RAG.
 
 ### 2.3. Tissage de Graphe de Connaissances (`KnowledgeWeaver` & `GraphMemory`)

@@ -1,7 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeUnlinkSync, safeWriteFileSync } from '../../utils/safeFs.js';
+import { safeUnlinkSync, safeWritePrivateFileSync, safeMkdirSync } from '../../utils/safeFs.js';
 import {
   hiveTransport,
   type ConfirmationRequestPayload,
@@ -14,6 +14,7 @@ import {
   type VisualResponsePayload,
   type VoicePayload,
 } from './tui/HiveTransport.js';
+import { resolveTuiConnectionPath } from '../../config/workspacePaths.js';
 import type { MessageData } from '../types/BotTypes.js';
 
 /** Commandes acceptées depuis un client TUI authentifié. */
@@ -61,7 +62,7 @@ export class TuiServerTransport {
   private wss: WebSocketServer | null = null;
   private port = 5001;
   private token = '';
-  private configPath = join(process.cwd(), 'tui-connection.json');
+  private configPath = resolveTuiConnectionPath();
   private authenticatedClients = new Set<WebSocket>();
   private allClients = new Set<WebSocket>();
 
@@ -155,7 +156,8 @@ export class TuiServerTransport {
         port: this.port,
         token: this.token,
       };
-      safeWriteFileSync(this.configPath, JSON.stringify(configData, null, 2), 'utf-8');
+      safeMkdirSync(dirname(this.configPath), { recursive: true });
+      safeWritePrivateFileSync(this.configPath, JSON.stringify(configData, null, 2));
       console.log(`[TuiServerTransport] 📄 Configuration écrite dans ${this.configPath}`);
 
       this.wss.on('connection', (ws) => {

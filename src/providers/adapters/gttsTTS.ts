@@ -2,8 +2,7 @@
 // Google TTS (Free Tier) Adapter
 // Uses google-tts-api - Last resort fallback
 
-import path, { dirname } from 'path';
-import { fileURLToPath } from 'url';
+import path from 'path';
 import ffmpeg from 'fluent-ffmpeg';
 import { ensureFfmpegBinary } from '../../utils/ffmpegBinary.js';
 import {
@@ -13,11 +12,10 @@ import {
   safeUnlink,
   safeWriteFile,
 } from '../../utils/safeFs.js';
+import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 import type { TTSAdapterConfig, TTSOptions, TTSResult } from './ttsTypes.js';
 
 ensureFfmpegBinary();
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Locale de dernier recours. google-tts-api n'expose ni modèle ni voix —
@@ -52,7 +50,7 @@ export class GttsTTSAdapter {
 
   constructor(config: TTSAdapterConfig = {}) {
     this.config = config;
-    this.cacheDir = path.join(__dirname, '..', '..', 'temp', 'voice_cache');
+    this.cacheDir = resolveTempDir('voice_cache');
 
     if (!safeExistsSync(this.cacheDir)) {
       safeMkdirSync(this.cacheDir, { recursive: true });

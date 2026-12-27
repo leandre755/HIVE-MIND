@@ -58,15 +58,40 @@ hive-mind tui
 
 - **Racine utilisateur (`hiveHome`)** : `~/.hivemind/` (détermine l'emplacement par défaut de la configuration utilisateur `~/.hivemind/config/`, modifiable via `HIVE_HOME_DIR`).
 - **Surcharge de configuration (`HIVE_CONFIG_DIR`)** : `HIVE_CONFIG_DIR` ne déplace pas le répertoire utilisateur (`userConfigDir`), mais injecte un répertoire candidat prioritaire au palier 1 pour chaque fichier qui y est présent. En cas de `HIVE_CONFIG_DIR` partiellement peuplé, les autres fichiers continuent d'être résolus via la cascade standard (projet, utilisateur, defaults).
-- **Données et stockage persistant (`storage` / `storage_hm`)** :
-  - **Comportement actif au runtime** : Sans variable `STORAGE_DIR`, les composants actifs écrivent dans `./storage_hm` au sein du répertoire de travail (`<cwd>/storage_hm`), que `PermissionManager` lie symboliquement à `<cwd>/Sandbox1/storage_hm`.
-  - **Précautions de montage et surcharge en production** :
-    - Fournir impérativement un **chemin absolu** (ex. `STORAGE_DIR=/var/lib/hive-mind/storage_hm` ou via expansion shell `$HOME/.sandbox1/storage_hm`). L'utilisation d'un tilde littéral `~` dans les fichiers `.env` ou manifestes Docker n'est pas interprétée par le runtime Node et créerait un répertoire littéral `<cwd>/~/`.
-    - **Portée de `STORAGE_DIR` et médias téléchargés** : Définir `STORAGE_DIR` délocalise les captures d'écran du navigateur (`BrowserService`), sauf si `AGENT_BROWSER_SCREENSHOT_DIR` définit un autre emplacement. `send_sticker` lit les fichiers existants dans `STORAGE_DIR/stickers`, mais ne génère pas de stickers ; `create_sticker` envoie un buffer sans écrire de fichier. `STORAGE_DIR` **ne délocalise pas les médias téléchargés** : le Core écrit les documents, vidéos et audios reçus via les canaux de messagerie directement dans `<cwd>/hm_storage/tmp_download/` sans consulter cette variable. Ce répertoire reste local à l'espace de travail.
-    - **Persistance des fichiers d'agents et migration de lien symbolique** : Définir uniquement `STORAGE_DIR` ne déplace pas le lien symbolique `<cwd>/storage_hm`, qui pointe par défaut sur `<cwd>/Sandbox1/storage_hm`. Pour externaliser l'intégralité des fichiers créés par les agents, l'opérateur doit configurer conjointement `SANDBOX_DIR=/chemin/vers/sandbox` et `STORAGE_DIR=/chemin/vers/sandbox/storage_hm` (ou monter le volume sur `<cwd>/Sandbox1/storage_hm`).
-    - **Procédure pour installation existante (symlink résiduel)** : Si un lien symbolique `<cwd>/storage_hm` préexiste (pointant vers l'ancien `Sandbox1/storage_hm`), `PermissionManager` ne le recrée pas automatiquement, alors qu'il met à jour sa liste de répertoires autorisés avec le nouveau `SANDBOX_DIR`. Les écritures d'agents traversant l'ancien lien résoudront vers l'ancien chemin non autorisé et seront rejetées (`access violation`). Lors d'une migration, l'opérateur doit impérativement migrer les données et supprimer l'ancien lien (`rm <cwd>/storage_hm`) avant de redémarrer le démon, afin que `PermissionManager` puisse recréer un lien propre vers la nouvelle cible.
+- **Aucune écriture dans le dossier courant** : HIVE-MIND se lance depuis n'importe quel dossier. Les emplacements sont résolus par `src/config/ConfigPathResolver.ts` et `src/config/workspacePaths.ts`.
 
-### Modifications code restantes pour la distribution (#135)
+| Contenu | Emplacement par défaut | Variable |
+| :--- | :--- | :--- |
+| Bac à sable de l'agent, jamais nettoyé | `~/.sandbox1/` | `HIVE_SANDBOX_DIR`, puis `SANDBOX_DIR` |
+| Stockage persistant (`storage_hm`) | `~/.sandbox1/storage_hm/` | `STORAGE_DIR` |
+| Fichiers temporaires, supprimés après une heure | `~/.hivemind/tmp/` | `HIVE_TEMP_DIR` |
+| Données (session WhatsApp, `mediaDB`, `logs`, `persona`, verrou PID) | `~/.hivemind/data/` | `HIVE_DATA_DIR` |
+| Skills de l'utilisateur, ajoutées à celles du paquet | `~/.hivemind/data/skills/` | `HIVE_DATA_DIR` |
+| Clés et jetons | `~/.hivemind/.env` | `HIVE_HOME_DIR` |
+| Serveurs MCP | `~/.hivemind/config/.mcprc` | `HIVE_CONFIG_DIR` |
+| Connexion de la TUI | `~/.hivemind/config/tui-connection.json` | `HIVE_CONNECTION_PATH` |
+
+- **Chemins absolus** : Node n'interprète pas `~` dans un fichier `.env` ou un manifeste Docker. Écrire `STORAGE_DIR=/var/lib/hive-mind/storage`, pas `STORAGE_DIR=~/storage`.
+- **`STORAGE_DIR` externe** : `PermissionManager` crée dans le bac à sable un lien `storage_hm` vers ce dossier. Si `storage_hm` contient déjà des fichiers, il n'est pas remplacé : déplacer d'abord son contenu.
+- **Garde-fou du nettoyage** : `CleanupService` refuse de démarrer si le dossier temporaire recouvre le bac à sable, le stockage, les données ou la configuration. Avec `HIVE_TEMP_DIR`, seul son sous-dossier `hivemind` est utilisé et nettoyé : un dossier partagé comme `/tmp` ne risque rien.
+
+- **Chargement des clés** : `~/.hivemind/.env`, puis `.env` du dossier courant. Une variable déjà définie n'est pas remplacée. `HIVE_HOME_DIR` se définit dans l'environnement du système, pas dans ces fichiers.
+
+#### Migration d'une installation lancée depuis les sources
+
+Rien n'est déplacé automatiquement. Arrêter le bot, puis déplacer :
+
+| Avant, à la racine du dépôt | Après |
+| :--- | :--- |
+| `.env` | `~/.hivemind/.env` |
+| `session/` | `~/.hivemind/data/session/` (sinon, reconnecter WhatsApp) |
+| `mediaDB/` | `~/.hivemind/data/mediaDB/` |
+| `.mcprc` | `~/.hivemind/config/.mcprc` |
+| contenu de `Sandbox1/` | `~/.sandbox1/` |
+
+HIVE-MIND-TUI cherche encore `tui-connection.json` à côté du dépôt : définir `HIVE_CONNECTION_PATH` sur le même chemin des deux côtés.
+
+### Modifications code restantes pour la distribution (#96)
 
 - Ajouter un script de build émettant `dist/` (Node SEA / packaging).
 - Configurer le champ `files` dans `package.json` pour publier `dist/`, les templates embarqués et les manifestes.

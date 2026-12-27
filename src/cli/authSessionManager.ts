@@ -1,14 +1,12 @@
-import { resolve, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { resolveEnvFilePath, resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import {
   safeExistsSync,
+  safeMkdirSync,
   safeReadFileSync,
-  safeWriteFileSync,
+  safeWritePrivateFileSync,
   safeRemoveDirectorySync,
 } from '../utils/safeFs.js';
-
-const ROOT_DIR = process.cwd();
-const ENV_PATH = resolve(ROOT_DIR, '.env');
-const WA_SESSION_DIR = resolve(ROOT_DIR, 'session');
 
 export interface AccountConnectionStatus {
   whatsapp: boolean;
@@ -52,10 +50,10 @@ function parseEnvLine(line: string, targetKey: string): string | null {
 /**
  * Parcourt le fichier .env pour trouver la valeur d'une clé.
  */
-function readKeyFromEnvFile(key: string): string {
-  if (!safeExistsSync(ENV_PATH)) return '';
+function readKeyFromEnvFile(key: string, envPath = resolveEnvFilePath()): string {
+  if (!safeExistsSync(envPath)) return '';
   try {
-    const content = safeReadFileSync(ENV_PATH, 'utf-8');
+    const content = safeReadFileSync(envPath, 'utf-8');
     const lines = content.split('\n');
     for (const line of lines) {
       const val = parseEnvLine(line, key);
@@ -117,14 +115,9 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
   const key = sanitizeEnvString(rawKey);
   const value = rawValue !== null ? sanitizeEnvString(rawValue) : null;
 
-  let lines: string[] = [];
-  if (safeExistsSync(ENV_PATH)) {
-    try {
-      lines = safeReadFileSync(ENV_PATH, 'utf-8').split('\n');
-    } catch {
-      lines = [];
-    }
-  }
+  const envPath = resolveEnvFilePath();
+  // Un fichier illisible doit lever une erreur : le réécrire effacerait les autres clés
+  const lines = safeExistsSync(envPath) ? safeReadFileSync(envPath, 'utf-8').split('\n') : [];
 
   const { newLines, found } = processEnvLines(lines, key, value);
 
@@ -132,10 +125,17 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
     newLines.push(`${key}=${value}`);
   }
 
-  safeWriteFileSync(ENV_PATH, newLines.join('\n'));
+  safeMkdirSync(dirname(envPath), { recursive: true });
+  safeWritePrivateFileSync(envPath, newLines.join('\n'));
 
   if (value === null || value.length === 0) {
     Reflect.deleteProperty(process.env, key);
+    const localEnvPath = resolve('.env');
+    if (readKeyFromEnvFile(key, localEnvPath)) {
+      console.warn(
+        `[AuthSessionManager] ${key} reste défini dans ${localEnvPath} et sera rechargé au prochain démarrage. Retirez-le aussi de ce fichier.`,
+      );
+    }
   } else {
     Reflect.set(process.env, key, value);
   }
@@ -201,7 +201,7 @@ export async function verifyDiscordToken(token: string): Promise<VerificationRes
  * Exige STRICTEMENT registered === true et me.id pour éliminer les faux positifs lors de la génération du code de couplage.
  */
 export function isWhatsAppConnected(): boolean {
-  const credsPath = join(WA_SESSION_DIR, 'creds.json');
+  const credsPath = join(resolveWhatsAppSessionDir(), 'creds.json');
   if (!safeExistsSync(credsPath)) return false;
   try {
     const content = safeReadFileSync(credsPath, 'utf-8');
@@ -237,9 +237,10 @@ export function areAllAccountsConnected(): boolean {
 }
 
 export function disconnectWhatsApp(): void {
-  if (safeExistsSync(WA_SESSION_DIR)) {
+  const sessionDir = resolveWhatsAppSessionDir();
+  if (safeExistsSync(sessionDir)) {
     try {
-      safeRemoveDirectorySync(WA_SESSION_DIR);
+      safeRemoveDirectorySync(sessionDir);
     } catch (e: unknown) {
       console.error(
         '[AuthSessionManager] Erreur lors de la suppression du dossier session WhatsApp:',

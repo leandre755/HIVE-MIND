@@ -211,7 +211,7 @@ describe('TieredContextLoader (MindOS & Constraints Integration)', () => {
 
       expect(context.systemPrompt).toContain('<survie-skills>');
       expect(context.systemPrompt).toContain('name: pdf');
-      expect(context.systemPrompt).toContain('path: "skills/survival/pdf/SKILL.md"');
+      expect(context.systemPrompt).toMatch(/path: ".*\/skills\/survival\/pdf\/SKILL\.md"/);
       expect(context.systemPrompt).not.toContain('Instruction detail here.'); // progressive disclosure
     });
 

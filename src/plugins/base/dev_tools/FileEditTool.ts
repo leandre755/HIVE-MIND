@@ -3,7 +3,6 @@ import {
   safeStatSync,
   safeReadFileSync,
   safeWriteFileSync,
-  resolveWithinRoot,
 } from '../../../utils/safeFs.js';
 import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { fileState } from './FileState.js';
@@ -219,11 +218,7 @@ async function processSingleFileAnchorEdit(
   sourceChannel: string,
   context: ToolContext,
 ): Promise<{ file: string; success: boolean; editsApplied: number; message: string }> {
-  const absolutePath = resolveWithinRoot(
-    permissionManager.sandboxDir,
-    fileEntry.path,
-    permissionManager.sandboxDir,
-  );
+  const absolutePath = permissionManager.resolveAgentPath(fileEntry.path);
 
   const permResult = await checkPermission(absolutePath, chatId, sourceChannel, context);
   if (!permResult.granted) {
@@ -431,11 +426,7 @@ async function executeLegacyMode(
     };
   }
 
-  const absolutePath = resolveWithinRoot(
-    permissionManager.sandboxDir,
-    file_path,
-    permissionManager.sandboxDir,
-  );
+  const absolutePath = permissionManager.resolveAgentPath(file_path);
 
   const permResult = await checkPermission(absolutePath, chatId, sourceChannel, context);
   if (!permResult.granted) {

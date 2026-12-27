@@ -5,24 +5,29 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 type FsSyncMethod = (...args: unknown[]) => unknown;
 type FsAsyncMethod = (...args: unknown[]) => Promise<unknown>;
 
-const fsGet = (method: string): FsSyncMethod | undefined => {
-  if (method === 'readFileSync') return fs.readFileSync as FsSyncMethod;
-  if (method === 'existsSync') return fs.existsSync as FsSyncMethod;
-  if (method === 'mkdirSync') return fs.mkdirSync as FsSyncMethod;
-  if (method === 'writeFileSync') return fs.writeFileSync as FsSyncMethod;
-  if (method === 'unlinkSync') return fs.unlinkSync as FsSyncMethod;
-  if (method === 'statSync') return fs.statSync as FsSyncMethod;
-  if (method === 'readdirSync') return fs.readdirSync as FsSyncMethod;
-  if (method === 'realpathSync') return fs.realpathSync as FsSyncMethod;
-  if (method === 'createReadStream') return fs.createReadStream as FsSyncMethod;
-  if (method === 'createWriteStream') return fs.createWriteStream as FsSyncMethod;
-  if (method === 'mkdtempSync') return fs.mkdtempSync as FsSyncMethod;
-  if (method === 'rmdirSync') return fs.rmdirSync as FsSyncMethod;
-  if (method === 'renameSync') return fs.renameSync as FsSyncMethod;
-  if (method === 'lstatSync') return fs.lstatSync as FsSyncMethod;
-  if (method === 'symlinkSync') return fs.symlinkSync as FsSyncMethod;
-  return undefined;
-};
+const syncMethods = new Map<string, unknown>(
+  Object.entries({
+    readFileSync: fs.readFileSync,
+    existsSync: fs.existsSync,
+    mkdirSync: fs.mkdirSync,
+    writeFileSync: fs.writeFileSync,
+    unlinkSync: fs.unlinkSync,
+    statSync: fs.statSync,
+    readdirSync: fs.readdirSync,
+    realpathSync: fs.realpathSync,
+    createReadStream: fs.createReadStream,
+    createWriteStream: fs.createWriteStream,
+    mkdtempSync: fs.mkdtempSync,
+    rmdirSync: fs.rmdirSync,
+    renameSync: fs.renameSync,
+    lstatSync: fs.lstatSync,
+    symlinkSync: fs.symlinkSync,
+    chmodSync: fs.chmodSync,
+  }),
+);
+
+const fsGet = (method: string): FsSyncMethod | undefined =>
+  syncMethods.get(method) as FsSyncMethod | undefined;
 
 const fsPromisesGet = (method: string): FsAsyncMethod | undefined => {
   if (method === 'readFile') return fsPromises.readFile as FsAsyncMethod;
@@ -116,6 +121,12 @@ export function safeWriteFileSync(
 ): void {
   const fn = fsGet('writeFileSync');
   fn!(resolve(filePath), data, options);
+}
+
+/** Fichier lisible par son seul propriétaire : `mode` ne s'applique qu'à la création du fichier. */
+export function safeWritePrivateFileSync(filePath: string, data: string): void {
+  if (safeExistsSync(filePath)) fsGet('chmodSync')!(resolve(filePath), 0o600);
+  safeWriteFileSync(filePath, data, { encoding: 'utf-8', mode: 0o600 });
 }
 
 export async function safeWriteFile(

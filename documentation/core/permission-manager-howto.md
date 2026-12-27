@@ -5,7 +5,7 @@ Ce guide pratique décrit comment sécuriser les opérations sur les fichiers, i
 ## Prérequis
 - Node.js >= 22 (ESM natif) et TypeScript configuré.
 - Dépendances du projet installées (`npm install`).
-- Répertoires `Sandbox1/` et `storage_hm/` configurés.
+- Bac à sable (`~/.sandbox1/` par défaut) et stockage (`storage_hm/`) accessibles en écriture.
 
 ## Étapes de Réalisation
 
@@ -29,7 +29,7 @@ function writeSafeFile(targetPath: string, content: string): void {
     throw new Error(`[Security] Écriture interdite en dehors du bac à sable : ${check.reason}`);
   }
 
-  // Écriture sécurisée dans Sandbox1/ ou storage_hm/
+  // Écriture sécurisée dans le bac à sable ou storage_hm/
   console.log(`[SafeFs] Écriture autorisée dans ${targetPath}`);
 }
 ```
@@ -124,6 +124,6 @@ Time:        1.250 s
 
 | Symptôme / Message d'Erreur | Cause Probable | Solution Immédiate |
 | :--- | :--- | :--- |
-| `[Security] Écriture interdite en dehors du bac à sable` | Le chemin spécifié se situe en dehors de `Sandbox1/` ou `storage_hm/`. | Utiliser un chemin relatif préfixé par `Sandbox1/` ou `storage_hm/`. |
+| `[Security] Écriture interdite en dehors du bac à sable` | Le chemin spécifié se situe en dehors du bac à sable ou de `storage_hm/`. | Utiliser un chemin relatif au bac à sable, par exemple `storage_hm/rapport.md`. |
 | La demande `askPermission()` expire systématiquement au bout de 10 minutes | Aucun administrateur n'a répondu via `.approve <id>` ou le canal d'administration `SECURITY_HUB_ID` est mal configuré. | Répondre dans le délai imparti ou vérifier la configuration du groupe d'administration. |
 | `[Security] Commande formellement interdite : Banned command: sudo` | Tentative d'utilisation d'une commande d'élévation de privilèges (`su`, `sudo`). | Retirer `sudo` ; les processus doivent s'exécuter avec les privilèges utilisateur normaux de l'hôte. |

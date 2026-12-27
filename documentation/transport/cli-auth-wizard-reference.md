@@ -166,4 +166,4 @@ console.log('Statut des comptes :', status);
 
 - **Concurrence & Verrouillage :** L'authentification interactive est conçue pour une exécution séquentielle mono-thread au démarrage de l'application.
 - **Délai Maximal WhatsApp :** Le processus d'association WhatsApp est limité à 120 secondes par sécurité.
-- **Sanctuarisation des Identifiants :** Les jetons et sessions sont stockés localement sur le disque dans `.env` et `session/` et sont exclus du suivi Git par `.gitignore`.
+- **Sanctuarisation des Identifiants :** Les jetons et sessions sont stockés localement dans `~/.hivemind/.env` et `~/.hivemind/data/session/` et sont exclus du suivi Git par `.gitignore`.

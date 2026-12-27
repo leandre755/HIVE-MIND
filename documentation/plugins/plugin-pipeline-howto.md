@@ -104,7 +104,7 @@ export async function safelyInvokeTool(
 
 ### 3. Connecter un Serveur d'Outils Distant via MCP
 
-Pour exposer des outils distants sans écrire de plugin local, ajoutez la définition du serveur dans votre fichier `.mcprc` :
+Pour exposer des outils distants sans écrire de plugin local, ajoutez la définition du serveur dans `~/.hivemind/config/.mcprc` :
 
 ```json
 {

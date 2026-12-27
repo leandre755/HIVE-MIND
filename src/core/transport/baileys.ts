@@ -117,6 +117,7 @@ import { AudioHandler } from './handlers/audioHandler.js';
 import { AntiDeleteHandler } from './handlers/antiDeleteHandler.js';
 import { IdentityMap } from '../../services/state/IdentityMap.js';
 import { safeMkdirSync, safeReadFileSync } from '../../utils/safeFs.js';
+import { resolveWhatsAppSessionDir } from '../../config/workspacePaths.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const isDebug = process.env.DEBUG === 'true';
@@ -264,7 +265,7 @@ class BaileysTransport extends EventEmitter {
    * Ne retourne pas le socket : `ITransport.connect()` est typé `Promise<void>` et aucun
    * appelant ne consommait la valeur (`this.sock` reste accessible sur l'instance).
    */
-  async connect(sessionPath: string = 'session'): Promise<void> {
+  async connect(sessionPath: string = resolveWhatsAppSessionDir()): Promise<void> {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

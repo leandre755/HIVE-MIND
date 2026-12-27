@@ -503,6 +503,6 @@ describe('HiveTransport Challenge Suite — Part 4: Cleanup & Edge Cases', () =>
     expect(isAdmin).toBe(true);
 
     const workspace = hiveTransport.getWorkspace();
-    expect(workspace).toBe(process.cwd());
+    expect(workspace).toBe(process.env.HIVE_SANDBOX_DIR);
   });
 });

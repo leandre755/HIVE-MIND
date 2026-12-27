@@ -4,8 +4,9 @@
 // listing every sticker (scales to 100+ stickers in ~400 chars).
 // Two modes: search (intent → top 3) and send (sticker_name → direct send).
 
-import { join, resolve, extname } from 'path';
+import { join, extname } from 'path';
 import { safeReaddir, safeReadFileBuffer, resolveWithinRoot } from '../../../utils/safeFs.js';
+import { resolveDataDir } from '../../../config/ConfigPathResolver.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -36,10 +37,7 @@ interface SendStickerResult {
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
-const STICKERS_DIR = resolve(
-  process.env.STORAGE_DIR || join(process.cwd(), 'storage_hm'),
-  'stickers',
-);
+const STICKERS_DIR = join(resolveDataDir('storage'), 'stickers');
 const SUPPORTED_EXTENSIONS = new Set(['.webp', '.png', '.gif']);
 const TOP_MATCHES_COUNT = 3;
 

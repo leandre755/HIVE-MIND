@@ -1,3 +1,4 @@
+import '../config/loadEnvironment.js';
 import { join } from 'node:path';
 import { safeMkdirSync, safeReadFileSync, safeWriteFileSync } from '../utils/safeFs.js';
 import {

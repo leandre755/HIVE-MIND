@@ -10,8 +10,12 @@ import {
   safeRemoveDirectorySync,
   safeWriteFileSync,
 } from '../../utils/safeFs.js';
+import { resolveTuiConnectionPath } from '../../config/workspacePaths.js';
 import { TuiServerTransport } from '../../core/transport/TuiServerTransport.js';
 import { hiveTransport } from '../../core/transport/tui/HiveTransport.js';
+
+// HIVE-MIND-TUI ne connaît pas encore l'emplacement par défaut : son processus hérite de ce chemin
+process.env.HIVE_CONNECTION_PATH = resolveTuiConnectionPath();
 
 interface IpcStatusPayload {
   type: 'STATUS_CHANGE';
@@ -252,7 +256,7 @@ describe('Cross-Process E2E (Part 1): Discovery, Auth & Event Streaming', () => 
   let tuiController: StandaloneTuiProcessController;
   let originalEnv: NodeJS.ProcessEnv;
   let tempDir: string;
-  const defaultConnectionPath = join(process.cwd(), 'tui-connection.json');
+  const defaultConnectionPath = resolveTuiConnectionPath();
 
   beforeEach(() => {
     originalEnv = { ...process.env };
@@ -415,7 +419,7 @@ describe('Cross-Process E2E (Part 2): Message Dispatch, HITL & Lifecycle', () =>
   let tuiController: StandaloneTuiProcessController;
   let originalEnv: NodeJS.ProcessEnv;
   let tempDir: string;
-  const defaultConnectionPath = join(process.cwd(), 'tui-connection.json');
+  const defaultConnectionPath = resolveTuiConnectionPath();
 
   beforeEach(() => {
     originalEnv = { ...process.env };

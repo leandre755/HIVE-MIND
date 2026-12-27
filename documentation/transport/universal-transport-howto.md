@@ -244,5 +244,5 @@ Ran all test suites matching /antiDeleteHandler|audioHandler/i.
 | Symptôme / Message d'Erreur | Cause Probable | Solution Immédiate |
 | :--- | :--- | :--- |
 | `[TransportInterface] Warning: Transport is missing method: sendVoiceNote` | Une ou plusieurs méthodes du contrat `ITransport` ne sont pas implémentées sur l'objet ou sa chaîne de prototypes. | Implémenter toutes les 15 méthodes requises par `ITransport` dans votre classe. |
-| `Error: [TransportManager] Refusing file outside allowed output roots: ...` | La méthode `sendFile()` a été appelée avec un chemin en dehors des répertoires approuvés (`storage_hm/`, `temp/`, `Sandbox1/`). | Déplacer le fichier à expédier dans le répertoire temporaire `temp/` ou utiliser `resolveWithinRoot()`. |
+| `Error: Path outside allowed root: ...` | La méthode `sendFile()` a été appelée avec un chemin en dehors des répertoires approuvés (bac à sable, `storage_hm/`, `~/.hivemind/tmp/`). | Déplacer le fichier à expédier dans le dossier donné par `resolveTempDir()`. |
 | `Error: [TransportManager] Aucun transport disponible pour 'slack'` | Le transport n'a pas été enregistré via `transportManager.register('slack', ...)` avant d'être appelé. | S'assurer que `register()` est exécuté avant l'appel à `initialize()` ou aux méthodes d'envoi. |

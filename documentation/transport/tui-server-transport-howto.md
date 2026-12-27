@@ -16,15 +16,17 @@ Ce guide pratique détaille la séquence exacte pour établir une connexion WebS
 
 ### 1. Lire les Paramètres de Connexion (`tui-connection.json`)
 
-Le démon génère automatiquement le fichier `tui-connection.json` dans son répertoire de travail. Chargez et parsez ce fichier pour récupérer le port d'écoute et le jeton d'authentification :
+Le démon génère automatiquement le fichier `tui-connection.json` dans `~/.hivemind/config/`. `HIVE_CONNECTION_PATH` impose un autre chemin, à définir aussi pour le client. Chargez et parsez ce fichier pour récupérer le port d'écoute et le jeton d'authentification :
 
 ```typescript
 // clientTui.ts
 import { readFileSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import WebSocket from 'ws';
 
-const configPath = resolve(process.cwd(), 'tui-connection.json');
+const configPath =
+  process.env.HIVE_CONNECTION_PATH ?? resolve(homedir(), '.hivemind/config/tui-connection.json');
 
 if (!existsSync(configPath)) {
   throw new Error('Le fichier tui-connection.json est introuvable. Le démon HIVE-MIND est-il démarré ?');

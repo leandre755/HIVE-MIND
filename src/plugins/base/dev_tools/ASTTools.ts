@@ -79,11 +79,7 @@ function extractErrorMessage(error: unknown): string {
 async function resolveFilePaths(searchPaths: string[]): Promise<string[]> {
   const filePaths: string[] = [];
   for (const searchPath of searchPaths) {
-    const absolutePath = resolveWithinRoot(
-      permissionManager.sandboxDir,
-      searchPath,
-      permissionManager.sandboxDir,
-    );
+    const absolutePath = resolveAbsolute(searchPath);
 
     if (safeExistsSync(absolutePath) && safeStatSync(absolutePath).isDirectory()) {
       await expandDirectory(absolutePath, filePaths);
@@ -96,7 +92,8 @@ async function resolveFilePaths(searchPaths: string[]): Promise<string[]> {
 
 async function expandDirectory(dirPath: string, filePaths: string[]): Promise<void> {
   try {
-    const findArgs = [dirPath, '-maxdepth', '3', '-type', 'f', '('];
+    // -H : `storage_hm` est un lien quand le stockage est externe
+    const findArgs = ['-H', dirPath, '-maxdepth', '3', '-type', 'f', '('];
     const extensions = Object.keys(LANGUAGE_MAP);
     extensions.forEach((ext, index) => {
       if (index > 0) findArgs.push('-o');
@@ -145,7 +142,7 @@ function resolveExt(filePath: string): string {
 }
 
 function resolveAbsolute(file_path: string): string {
-  const absolute = resolveWithinRoot(process.cwd(), file_path, permissionManager.sandboxDir);
+  const absolute = permissionManager.resolveAgentPath(file_path);
 
   if (!permissionManager.isInSandbox(absolute)) {
     throw new Error(`Access denied: path "${file_path}" is outside authorized sandbox.`);

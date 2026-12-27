@@ -13,9 +13,9 @@ import {
   safeExistsSync,
   resolveWithinRoot,
 } from '../../utils/safeFs.js';
-import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { HierarchicalNSW } from 'hnswlib-node';
+import { resolveDataDir } from '../../config/ConfigPathResolver.js';
 
 // ─── Config ────────────────────────────────────────────────────────────
 
@@ -169,7 +169,7 @@ export class MultimodalEmbeddingService {
   constructor(config: MultimodalEmbeddingConfig) {
     this.geminiKey = config.geminiKey;
     this.dimensions = config.dimensions || DEFAULT_DIMENSIONS;
-    this.dbPath = config.dbPath || join(process.cwd(), 'mediaDB');
+    this.dbPath = config.dbPath || resolveDataDir('mediaDB');
     this.jsonPath = resolveWithinRoot(this.dbPath, 'media_embeddings.json');
     this.hnswPath = resolveWithinRoot(this.dbPath, 'media_vectors.dat');
   }

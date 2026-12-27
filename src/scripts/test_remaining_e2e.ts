@@ -2,6 +2,7 @@
 process.env.ACTIVE_TRANSPORTS = 'cli';
 process.env.APP_ENV = 'local';
 
+import '../config/loadEnvironment.js';
 import { botCore } from '../core/index.js';
 import { eventBus, BotEvents } from '../core/events.js';
 
