@@ -21,13 +21,13 @@ Instanciez et démarrez `MultimodalEmbeddingService` avec le répertoire de pers
 
 ```typescript
 import { MultimodalEmbeddingService } from '../src/services/ai/MultimodalEmbeddingService.js';
-import { resolveMediaDbDir } from '../src/config/workspacePaths.js';
+import { resolveDataDir } from '../src/config/ConfigPathResolver.js';
 
 // 1. Définir la configuration
 const embeddingService = new MultimodalEmbeddingService({
   geminiKey: process.env.GEMINI_API_KEY || '',
   dimensions: 3072,
-  dbPath: resolveMediaDbDir(),
+  dbPath: resolveDataDir('mediaDB'),
 });
 
 // 2. Initialiser le chargement des fichiers existants ou créer l'index HNSW

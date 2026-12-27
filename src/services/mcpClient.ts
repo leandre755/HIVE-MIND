@@ -6,7 +6,7 @@ import {
   ListToolsResultSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { safeReadFileSync as readFileSync, safeExistsSync as existsSync } from '../utils/safeFs.js';
-import { resolveMcpConfigPath } from '../config/workspacePaths.js';
+import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 
 export interface McpServerConfig {
   type: 'stdio' | 'sse';
@@ -179,7 +179,7 @@ class McpClientService {
   constructor() {}
 
   private loadConfig(): Record<string, unknown> {
-    const configPath = resolveMcpConfigPath();
+    const configPath = resolveConfigPath('.mcprc');
     if (existsSync(configPath)) {
       try {
         const parsed: unknown = JSON.parse(readFileSync(configPath, 'utf-8'));

@@ -8,8 +8,8 @@
     "hive-mind": "./src/bin/hive-mind.ts"
   },
   "scripts": {
-    "start": "NODE_NO_WARNINGS=1 tsx --env-file=.env src/bin/hive-mind.ts start",
-    "dev": "NODE_NO_WARNINGS=1 tsx --env-file=.env --watch src/bin/hive-mind.ts start",
+    "start": "NODE_NO_WARNINGS=1 tsx src/bin/hive-mind.ts start",
+    "dev": "NODE_NO_WARNINGS=1 tsx --watch src/bin/hive-mind.ts start",
     "build": "tsc --noEmit",
     "lint": "eslint . --ext .js,.ts",
     "lint:fix": "eslint . --ext .js,.ts --fix",

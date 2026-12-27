@@ -75,7 +75,6 @@ describe('running from an unrelated directory (#135)', () => {
           SUPABASE_URL: 'http://localhost:54321',
           SUPABASE_KEY: 'dummy',
           HIVE_HOME_DIR: home,
-          HIVE_ENV_FILE: join(home, '.env'),
           HIVE_SANDBOX_DIR: join(root, 'sandbox'),
           HIVE_TEST_SOURCE: `${pathToFileURL(SOURCE_DIR).href}/`,
           HIVE_TEST_SOURCE_FILE: join(SOURCE_DIR, 'utils', 'pidLock.ts'),
@@ -98,4 +97,36 @@ describe('running from an unrelated directory (#135)', () => {
       expect({ path, exists: safeExistsSync(path) }).toEqual({ path, exists: true }),
     );
   }, 90_000);
+
+  it('loads ~/.hivemind/.env first, then the local .env', () => {
+    const project = join(root, 'project');
+    safeMkdirSync(project);
+    safeMkdirSync(home, { recursive: true });
+    safeWriteFileSync(join(home, '.env'), 'SHARED=home\nSYSTEM=home\n');
+    safeWriteFileSync(join(project, '.env'), 'SHARED=local\nLOCAL=local\n');
+    const script = join(root, 'env.mjs');
+    safeWriteFileSync(
+      script,
+      `await import(new URL('config/loadEnvironment.ts', process.env.HIVE_TEST_SOURCE));
+const { SHARED, LOCAL, SYSTEM } = process.env;
+console.log(JSON.stringify({ SHARED, LOCAL, SYSTEM }));`,
+    );
+    const { stdout, stderr } = spawnSync(process.execPath, ['--import', TSX_LOADER, script], {
+      cwd: project,
+      encoding: 'utf-8',
+      timeout: 30_000,
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        SYSTEM: 'system',
+        HIVE_HOME_DIR: home,
+        HIVE_TEST_SOURCE: `${pathToFileURL(SOURCE_DIR).href}/`,
+      },
+    });
+
+    expect({ stdout: stdout.trim(), stderr }).toEqual({
+      stdout: JSON.stringify({ SHARED: 'home', LOCAL: 'local', SYSTEM: 'system' }),
+      stderr: '',
+    });
+  }, 40_000);
 });

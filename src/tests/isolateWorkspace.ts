@@ -15,5 +15,4 @@ Object.keys(process.env)
   .forEach((name) => Reflect.deleteProperty(process.env, name));
 
 process.env.HIVE_HOME_DIR = join(workspace, 'home');
-process.env.HIVE_ENV_FILE = join(workspace, 'home', '.env');
 process.env.HIVE_SANDBOX_DIR = join(workspace, 'sandbox');

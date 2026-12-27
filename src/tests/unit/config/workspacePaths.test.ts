@@ -5,8 +5,6 @@ import { join, resolve } from 'node:path';
 import * as safeFs from '../../../utils/safeFs.js';
 
 const existingPaths = new Set<string>();
-const removeDirectory = jest.fn<(path: string) => void>(safeFs.safeRemoveDirectorySync);
-const readFile = jest.fn<typeof safeFs.safeReadFileSync>(safeFs.safeReadFileSync);
 const symlink = jest.fn<typeof safeFs.safeSymlinkSync>(safeFs.safeSymlinkSync);
 const fakeExists = jest.fn<(path: string) => boolean>((path) => existingPaths.has(path));
 
@@ -16,17 +14,15 @@ jest.unstable_mockModule('os', () => osMock);
 jest.unstable_mockModule('node:os', () => osMock);
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
   ...safeFs,
-  safeRemoveDirectorySync: (path: string) => removeDirectory(path),
-  safeReadFileSync: readFile,
   safeSymlinkSync: symlink,
   safeExistsSync: (path: string) => fakeExists(path) || safeFs.safeExistsSync(path),
 }));
 
 const paths = await import('../../../config/workspacePaths.js');
-const { acquireLock } = await import('../../../utils/pidLock.js');
 const { disconnectDiscord, disconnectWhatsApp, isDiscordConnected } =
   await import('../../../cli/authSessionManager.js');
-const { resolveDataDir, resolveSandboxDir } = await import('../../../config/ConfigPathResolver.js');
+const { resolveConfigPath, resolveSandboxDir } =
+  await import('../../../config/ConfigPathResolver.js');
 const { PermissionManager } = await import('../../../core/security/PermissionManager.js');
 const { transportManager } = await import('../../../core/transport/TransportManager.js');
 const { CleanupService } = await import('../../../services/cleanup.js');
@@ -41,7 +37,6 @@ const PATH_VARIABLES = [
   'SANDBOX_DIR',
   'STORAGE_DIR',
   'HIVE_CONNECTION_PATH',
-  'HIVE_ENV_FILE',
 ];
 
 const originalEnv = { ...process.env };
@@ -69,56 +64,22 @@ afterEach(() => {
   safeFs.safeRemoveDirectorySync(root);
 });
 
-describe('state left in the source tree', () => {
-  const sourcePath = (...parts: string[]) => join(paths.PACKAGE_ROOT, ...parts);
+it('ignores state left at the package root', () => {
+  ['session/creds.json', '.env', '.mcprc', '.git'].forEach((name) =>
+    existingPaths.add(join(paths.PACKAGE_ROOT, name)),
+  );
 
-  it('keeps an existing WhatsApp session, media index and .env', () => {
-    Reflect.deleteProperty(process.env, 'HIVE_HOME_DIR');
-    existingPaths.add(sourcePath('session', 'creds.json'));
-    existingPaths.add(sourcePath('mediaDB', 'media_embeddings.json'));
-    existingPaths.add(sourcePath('.env'));
-
-    expect(paths.resolveWhatsAppSessionDir()).toBe(sourcePath('session'));
-    expect(paths.resolveMediaDbDir()).toBe(sourcePath('mediaDB'));
-    expect(paths.resolveEnvFilePath()).toBe(sourcePath('.env'));
-  });
-
-  it('ignores it when the user chose a home directory', () => {
-    existingPaths.add(sourcePath('session', 'creds.json'));
-
-    expect(paths.resolveWhatsAppSessionDir()).toBe(join(root, 'home', 'data', 'session'));
-  });
-
-  it('keeps using the .env that npm start loads, unless HIVE_ENV_FILE is set', () => {
-    existingPaths.add(sourcePath('.env'));
-    expect(paths.resolveEnvFilePath()).toBe(sourcePath('.env'));
-
-    process.env.HIVE_ENV_FILE = join(root, 'custom.env');
-    expect(paths.resolveEnvFilePath()).toBe(join(root, 'custom.env'));
-  });
-
-  it('warns about an old Sandbox1 only while it is unused', () => {
-    existingPaths.add(sourcePath('Sandbox1'));
-    expect(paths.findUnmigratedSandbox()).toBeUndefined();
-
-    Reflect.deleteProperty(process.env, 'HIVE_SANDBOX_DIR');
-    expect(paths.findUnmigratedSandbox()).toBe(sourcePath('Sandbox1'));
-  });
+  expect(paths.resolveWhatsAppSessionDir()).toBe(join(root, 'home', 'data', 'session'));
+  expect(paths.resolveEnvFilePath()).toBe(join(root, 'home', '.env'));
+  expect(resolveConfigPath('.mcprc')).toBe(join(root, 'home', 'config', '.mcprc'));
+  expect(paths.resolveTuiConnectionPath()).toBe(
+    join(root, 'home', 'config', 'tui-connection.json'),
+  );
 });
 
-it('honours an explicit TUI connection file, then falls back to the checkout', () => {
+it('honours an explicit TUI connection file', () => {
   process.env.HIVE_CONNECTION_PATH = join(root, 'tui.json');
   expect(paths.resolveTuiConnectionPath()).toBe(join(root, 'tui.json'));
-
-  Reflect.deleteProperty(process.env, 'HIVE_CONNECTION_PATH');
-  existingPaths.add(join(paths.PACKAGE_ROOT, '.git'));
-  expect(paths.resolveTuiConnectionPath()).toBe(join(paths.PACKAGE_ROOT, 'tui-connection.json'));
-});
-
-it('reads .mcprc from the user configuration before the package root', () => {
-  expect(paths.resolveMcpConfigPath()).toBe(join(paths.PACKAGE_ROOT, '.mcprc'));
-  const userConfig = write(join(root, 'home', 'config', '.mcprc'), '{}');
-  expect(paths.resolveMcpConfigPath()).toBe(userConfig);
 });
 
 describe('resolveAgentFile', () => {
@@ -209,16 +170,6 @@ describe('PermissionManager', () => {
     expect(manager.validateFileWrite(join(root, 'storage', 'x.txt')).result).toBe(true);
   });
 
-  it('tells where to move the content of an old Sandbox1', () => {
-    Reflect.deleteProperty(process.env, 'HIVE_SANDBOX_DIR');
-    existingPaths.add(join(paths.PACKAGE_ROOT, 'Sandbox1'));
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    const manager = new PermissionManager();
-
-    expect(manager.sandboxDir).toBe(join(root, '.sandbox1'));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(manager.sandboxDir));
-  });
-
   it('never replaces a storage_hm directory that holds files', () => {
     const note = write(join(root, 'sandbox', 'storage_hm', 'note.txt'), 'keep');
     process.env.STORAGE_DIR = join(root, 'storage');
@@ -292,56 +243,45 @@ it('refuses to clean the sandbox reached through a link', async () => {
   expect(safeFs.safeExistsSync(work)).toBe(true);
 });
 
-it('disconnecting WhatsApp also removes the old copy of the session', () => {
-  Reflect.deleteProperty(process.env, 'HIVE_HOME_DIR');
-  const removed: string[] = [];
-  const sourceSession = join(paths.PACKAGE_ROOT, 'session');
-  existingPaths.add(join(resolveDataDir('session'), 'creds.json')).add(resolveDataDir('session'));
-  existingPaths.add(join(sourceSession, 'creds.json')).add(sourceSession);
-  removeDirectory.mockImplementation((dir) => {
-    removed.push(dir);
-    existingPaths.delete(dir);
-    existingPaths.delete(join(dir, 'creds.json'));
-  });
-  const portableSession = resolveDataDir('session');
-  disconnectWhatsApp();
-  removeDirectory.mockImplementation(safeFs.safeRemoveDirectorySync);
-
-  expect(removed).toEqual([portableSession, sourceSession]);
-});
-
 it('works without a user skills directory', async () => {
   expect((await readSkillFiles()).length).toBeGreaterThan(0);
   expect(await readSkillFiles('missing-category')).toEqual([]);
 });
 
 it('reports Discord as disconnected when no .env exists', () => {
-  process.env.HIVE_ENV_FILE = join(root, 'missing.env');
   Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
   expect(isDiscordConnected()).toBe(false);
 });
 
-it('connects then disconnects Discord in the chosen .env, keeping other variables', () => {
-  Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
-  process.env.HIVE_ENV_FILE = write(join(root, 'custom.env'), 'OTHER=kept\nDISCORD_TOKEN=dummy\n');
-  expect(isDiscordConnected()).toBe(true);
+describe('Discord token', () => {
+  const originalCwd = process.cwd();
+  afterEach(() => process.chdir(originalCwd));
 
-  disconnectDiscord();
-  expect(isDiscordConnected()).toBe(false);
-  expect(safeFs.safeReadFileSync(join(root, 'custom.env'))).toContain('OTHER=kept');
-});
+  it('is saved in ~/.hivemind/.env and removed on disconnection', () => {
+    const envFile = write(join(root, 'home', '.env'), 'OTHER=kept\nDISCORD_TOKEN=dummy\n');
+    Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
+    expect(isDiscordConnected()).toBe(true);
 
-it('refuses to start while an older version runs from the checkout', () => {
-  existingPaths.add(join(paths.PACKAGE_ROOT, '.hive-mind.pid'));
-  readFile.mockReturnValueOnce(String(process.pid));
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-  jest.spyOn(process, 'exit').mockImplementation(() => {
-    throw new Error('exit');
+    disconnectDiscord();
+    expect(isDiscordConnected()).toBe(false);
+    expect(safeFs.safeReadFileSync(envFile)).toContain('OTHER=kept');
   });
 
-  expect(() => acquireLock()).toThrow('exit');
-  expect(error).toHaveBeenCalledWith(expect.stringContaining('.hive-mind.pid'));
-  expect(safeFs.safeExistsSync(join(resolveDataDir(), 'hive-mind.pid'))).toBe(false);
+  it('warns when the local .env would bring it back', () => {
+    const localEnv = write(join(root, 'project', '.env'), 'DISCORD_TOKEN=dummy\n');
+    process.chdir(join(root, 'project'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    disconnectDiscord();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('DISCORD_TOKEN reste défini'));
+    expect(safeFs.safeReadFileSync(localEnv)).toContain('DISCORD_TOKEN=dummy');
+  });
+
+  it('disconnecting WhatsApp removes the session', () => {
+    const creds = write(join(root, 'home', 'data', 'session', 'creds.json'));
+    disconnectWhatsApp();
+    expect(safeFs.safeExistsSync(creds)).toBe(false);
+  });
 });
 
 it('merges bundled skills with user skills, which win on the same name', async () => {

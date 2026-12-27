@@ -15,7 +15,7 @@ import {
 } from '../../utils/safeFs.js';
 import { randomUUID } from 'crypto';
 import { HierarchicalNSW } from 'hnswlib-node';
-import { resolveMediaDbDir } from '../../config/workspacePaths.js';
+import { resolveDataDir } from '../../config/ConfigPathResolver.js';
 
 // ─── Config ────────────────────────────────────────────────────────────
 
@@ -169,7 +169,7 @@ export class MultimodalEmbeddingService {
   constructor(config: MultimodalEmbeddingConfig) {
     this.geminiKey = config.geminiKey;
     this.dimensions = config.dimensions || DEFAULT_DIMENSIONS;
-    this.dbPath = config.dbPath || resolveMediaDbDir();
+    this.dbPath = config.dbPath || resolveDataDir('mediaDB');
     this.jsonPath = resolveWithinRoot(this.dbPath, 'media_embeddings.json');
     this.hnswPath = resolveWithinRoot(this.dbPath, 'media_vectors.dat');
   }

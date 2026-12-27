@@ -13,7 +13,6 @@ import {
   safePath,
 } from '../../utils/safeFs.js';
 import { resolveDataDir, resolveSandboxDir } from '../../config/ConfigPathResolver.js';
-import { findUnmigratedSandbox } from '../../config/workspacePaths.js';
 import { transportManager } from '../transport/TransportManager.js';
 import { adminService } from '../../services/adminService.js';
 
@@ -947,13 +946,6 @@ export class PermissionManager {
     safeMkdirSync(this.sandboxDir, { recursive: true });
     safeMkdirSync(this.storageDir, { recursive: true });
     this._linkStorageIntoSandbox();
-
-    const unmigratedSandbox = findUnmigratedSandbox();
-    if (unmigratedSandbox) {
-      console.warn(
-        `[Security] Ancien bac à sable non utilisé : ${unmigratedSandbox}. Déplacez son contenu vers ${this.sandboxDir}, ou définissez SANDBOX_DIR pour le conserver.`,
-      );
-    }
 
     this.allowedDirectories.add(this.sandboxDir);
     this.allowedDirectories.add(this.storageDir);

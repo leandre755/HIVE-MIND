@@ -962,7 +962,7 @@ Status: **VERIFIED WORKING**
 ## 📅 Date: 2026-12-27 (Chemins portables #135)
 
 - **Poste** : Windows 11, Node 26.12.
-- `npx jest src/tests/unit src/tests/integration` : 6 tests et 3 suites en échec, tous déjà en échec sur `master` sous Windows (`/bin/bash` absent, `hnswlib-node` non compilé, `cd` avec `\\`). `devToolsShutdownAuth` tombe par intermittence pour la même raison (`spawn /bin/bash ENOENT`), sur `master` aussi. Le reste passe (1285 tests).
+- `npx jest src/tests/unit src/tests/integration` : 6 tests et 3 suites en échec, tous déjà en échec sur `master` sous Windows (`/bin/bash` absent, `hnswlib-node` non compilé, `cd` avec `\\`). `devToolsShutdownAuth` tombe par intermittence pour la même raison (`spawn /bin/bash ENOENT`), sur `master` aussi. Le reste passe.
 - `portableWorkspace.test.ts` lance les composants qui écrivent depuis un dossier étranger et vérifie que ce dossier reste vide. Contre-épreuve sur `master` : échec attendu.
 - Bug trouvé : sur `master`, sous Windows, `PermissionManager` plante au démarrage depuis un autre dossier (`EPERM` à la création du lien `storage_hm`). Corrigé.
 - Non testé : démarrage réel du bot, connexion WhatsApp, échange avec HIVE-MIND-TUI.

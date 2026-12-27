@@ -67,21 +67,29 @@ hive-mind tui
 | Fichiers temporaires, supprimés après une heure | `~/.hivemind/tmp/` | `HIVE_TEMP_DIR` |
 | Données (session WhatsApp, `mediaDB`, `logs`, `persona`, verrou PID) | `~/.hivemind/data/` | `HIVE_DATA_DIR` |
 | Skills de l'utilisateur, ajoutées à celles du paquet | `~/.hivemind/data/skills/` | `HIVE_DATA_DIR` |
-| Jetons enregistrés par le menu | `.env` du dépôt s'il existe, sinon `~/.hivemind/.env` | `HIVE_ENV_FILE` |
+| Clés et jetons | `~/.hivemind/.env` | `HIVE_HOME_DIR` |
 | Serveurs MCP | `~/.hivemind/config/.mcprc` | `HIVE_CONFIG_DIR` |
-| Connexion de la TUI | racine du dépôt depuis les sources, sinon `~/.hivemind/tui-connection.json` | `HIVE_CONNECTION_PATH` |
+| Connexion de la TUI | `~/.hivemind/config/tui-connection.json` | `HIVE_CONNECTION_PATH` |
 
 - **Chemins absolus** : Node n'interprète pas `~` dans un fichier `.env` ou un manifeste Docker. Écrire `STORAGE_DIR=/var/lib/hive-mind/storage`, pas `STORAGE_DIR=~/storage`.
 - **`STORAGE_DIR` externe** : `PermissionManager` crée dans le bac à sable un lien `storage_hm` vers ce dossier. Si `storage_hm` contient déjà des fichiers, il n'est pas remplacé : déplacer d'abord son contenu.
 - **Garde-fou du nettoyage** : `CleanupService` refuse de démarrer si `HIVE_TEMP_DIR` recouvre le bac à sable, le stockage, les données ou la configuration.
 
+- **Chargement des clés** : `~/.hivemind/.env`, puis `.env` du dossier courant. Une variable déjà définie n'est pas remplacée. `HIVE_HOME_DIR` se définit dans l'environnement du système, pas dans ces fichiers.
+
 #### Migration d'une installation lancée depuis les sources
 
-- `session/` et `mediaDB/` à la racine du dépôt restent utilisés tant que leur nouvel emplacement est vide et que ni `HIVE_HOME_DIR` ni `HIVE_DATA_DIR` ne sont définis.
-- `.env` à la racine du dépôt reste prioritaire, car `npm start` le charge. `~/.hivemind/.env` n'est pas encore chargé au démarrage.
-- `.mcprc` à la racine du dépôt reste lu tant que `~/.hivemind/config/.mcprc` n'existe pas.
-- `Sandbox1/` n'est plus utilisé. Un avertissement indique où déplacer son contenu ; `SANDBOX_DIR` permet de le garder en place.
-- `.mcprc` lance des commandes : un fichier du dossier courant n'est donc plus lu. `./config/.mcprc` ne l'est qu'avec `HIVE_TRUST_PROJECT_CONFIG=1`.
+Rien n'est déplacé automatiquement. Arrêter le bot, puis déplacer :
+
+| Avant, à la racine du dépôt | Après |
+| :--- | :--- |
+| `.env` | `~/.hivemind/.env` |
+| `session/` | `~/.hivemind/data/session/` (sinon, reconnecter WhatsApp) |
+| `mediaDB/` | `~/.hivemind/data/mediaDB/` |
+| `.mcprc` | `~/.hivemind/config/.mcprc` |
+| contenu de `Sandbox1/` | `~/.sandbox1/` |
+
+HIVE-MIND-TUI cherche encore `tui-connection.json` à côté du dépôt : définir `HIVE_CONNECTION_PATH` sur le même chemin des deux côtés.
 
 ### Modifications code restantes pour la distribution (#96)
 

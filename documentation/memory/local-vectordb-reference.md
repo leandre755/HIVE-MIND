@@ -22,7 +22,7 @@ export type MediaModality = 'image' | 'video' | 'audio' | 'document' | 'text';
 export interface MultimodalEmbeddingConfig {
   geminiKey: string;
   dimensions?: number; // Défaut: 3072
-  dbPath?: string; // Défaut: resolveMediaDbDir()
+  dbPath?: string; // Défaut: resolveDataDir('mediaDB')
 }
 
 export interface MediaInput {

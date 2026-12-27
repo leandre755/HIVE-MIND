@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { resolveEnvFilePath, resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import {
   safeExistsSync,
@@ -50,8 +50,7 @@ function parseEnvLine(line: string, targetKey: string): string | null {
 /**
  * Parcourt le fichier .env pour trouver la valeur d'une clé.
  */
-function readKeyFromEnvFile(key: string): string {
-  const envPath = resolveEnvFilePath();
+function readKeyFromEnvFile(key: string, envPath = resolveEnvFilePath()): string {
   if (!safeExistsSync(envPath)) return '';
   try {
     const content = safeReadFileSync(envPath, 'utf-8');
@@ -137,6 +136,12 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
 
   if (value === null || value.length === 0) {
     Reflect.deleteProperty(process.env, key);
+    const localEnvPath = resolve('.env');
+    if (readKeyFromEnvFile(key, localEnvPath)) {
+      console.warn(
+        `[AuthSessionManager] ${key} reste défini dans ${localEnvPath} et sera rechargé au prochain démarrage. Retirez-le aussi de ce fichier.`,
+      );
+    }
   } else {
     Reflect.set(process.env, key, value);
   }
@@ -238,14 +243,7 @@ export function areAllAccountsConnected(): boolean {
 }
 
 export function disconnectWhatsApp(): void {
-  const portableDir = resolveWhatsAppSessionDir();
-  removeWhatsAppSession(portableDir);
-  // Une ancienne copie à la racine du dépôt redeviendrait active et annulerait la déconnexion
-  const remainingDir = resolveWhatsAppSessionDir();
-  if (remainingDir !== portableDir) removeWhatsAppSession(remainingDir);
-}
-
-function removeWhatsAppSession(sessionDir: string): void {
+  const sessionDir = resolveWhatsAppSessionDir();
   if (safeExistsSync(sessionDir)) {
     try {
       safeRemoveDirectorySync(sessionDir);

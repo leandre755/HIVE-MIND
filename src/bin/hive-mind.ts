@@ -8,6 +8,7 @@ process.on('warning', (warning: Error) => {
   console.warn(warning);
 });
 
+import '../config/loadEnvironment.js';
 import { Command } from 'commander';
 import { acquireLock, releaseLock } from '../utils/pidLock.js';
 import { botCore } from '../core/index.js';

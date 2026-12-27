@@ -10,7 +10,7 @@
 - **Linter/Compiler Status**: `tsc`, `oxlint` et `eslint` sans erreur. Sous Windows, échecs de tests déjà présents sur `master` : voir `.GCC/branches/test.md`.
 
 ## 🚧 Unfinished Work & Technical Failures
-- `~/.hivemind/.env` est écrit par le menu mais pas encore chargé au démarrage : prévu avec le paquet npm (#96).
+- HIVE-MIND-TUI ne cherche pas encore `~/.hivemind/config/tui-connection.json` : définir `HIVE_CONNECTION_PATH` en attendant.
 - Le lien `storage_hm` suivi par Git à la racine ne sert plus. Sa suppression attend l'accord du mainteneur.
 
 ## 👉 Handover Directives for the Next Agent
