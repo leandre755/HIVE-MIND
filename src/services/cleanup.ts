@@ -14,6 +14,12 @@ import {
   resolveUserConfigDir,
 } from '../config/ConfigPathResolver.js';
 
+/** `HIVE_CONFIG_DIR` et `HIVE_CONFIG_<FICHIER>`, qui peut désigner un fichier d'identifiants. */
+const listConfigOverrides = (): string[] =>
+  Object.entries(process.env).flatMap(([name, value]) =>
+    name.startsWith('HIVE_CONFIG_') && value?.trim() ? [value.trim()] : [],
+  );
+
 /** Vrai si nettoyer `tempDir` effacerait le travail de l'agent, ses données ou la configuration. */
 function overlapsAgentFiles(tempDir: string): boolean {
   const protectedDirs = [
@@ -21,7 +27,7 @@ function overlapsAgentFiles(tempDir: string): boolean {
     resolveDataDir(),
     resolveDataDir('storage'),
     resolveUserConfigDir(),
-    process.env.HIVE_CONFIG_DIR?.trim() || resolveUserConfigDir(),
+    ...listConfigOverrides(),
   ];
   return protectedDirs.some(
     (dir) => isSamePath(tempDir, dir) || isPathInside(tempDir, dir) || isPathInside(dir, tempDir),

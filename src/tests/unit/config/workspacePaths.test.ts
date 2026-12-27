@@ -31,6 +31,7 @@ const { readSkillFiles } = await import('../../../services/learning/skillFiles.j
 
 const PATH_VARIABLES = [
   'HIVE_HOME_DIR',
+  'HIVE_CONFIG_CREDENTIALS_JSON',
   'HIVE_CONFIG_DIR',
   'HIVE_DATA_DIR',
   'HIVE_TEMP_DIR',
@@ -236,9 +237,11 @@ describe('CleanupService', () => {
     ['contains the data directory', 'home'],
     ['equals the user configuration', 'home/config'],
     ['equals HIVE_CONFIG_DIR', 'custom-config'],
+    ['contains a file set by HIVE_CONFIG_<FILE>', 'keys'],
   ])('refuses to run when the temp directory %s', async (_label, tempDir) => {
     process.env.HIVE_TEMP_DIR = resolve(root, tempDir);
     process.env.HIVE_CONFIG_DIR = join(root, 'custom-config');
+    process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(root, 'keys', 'credentials.json');
     const work = write(join(process.env.HIVE_TEMP_DIR, 'work.txt'));
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     await age(new CleanupService()).run();
