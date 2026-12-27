@@ -7,6 +7,7 @@ import {
   safeWritePrivateFileSync,
   safeRemoveDirectorySync,
 } from '../utils/safeFs.js';
+import { isPairedWithPhone } from '../utils/whatsappCreds.js';
 
 export interface AccountConnectionStatus {
   whatsapp: boolean;
@@ -197,16 +198,19 @@ export async function verifyDiscordToken(token: string): Promise<VerificationRes
 }
 
 /**
- * Vérifie si WhatsApp est réellement connecté (session existante et enregistrée auprès de WhatsApp).
- * Exige STRICTEMENT registered === true et me.id pour éliminer les faux positifs lors de la génération du code de couplage.
+ * Vérifie si WhatsApp est réellement connecté : session existante et validée par le téléphone.
  */
 export function isWhatsAppConnected(): boolean {
   const credsPath = join(resolveWhatsAppSessionDir(), 'creds.json');
   if (!safeExistsSync(credsPath)) return false;
   try {
     const content = safeReadFileSync(credsPath, 'utf-8');
-    const parsed = JSON.parse(content) as { registered?: boolean; me?: { id?: string } };
-    return Boolean(parsed.registered === true && parsed.me?.id);
+    const parsed = JSON.parse(content) as {
+      registered?: boolean;
+      account?: unknown;
+      me?: { id?: string };
+    };
+    return Boolean(isPairedWithPhone(parsed) && parsed.me?.id);
   } catch {
     return false;
   }
