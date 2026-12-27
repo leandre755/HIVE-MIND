@@ -13,6 +13,7 @@ import {
   safePath,
 } from '../../utils/safeFs.js';
 import { resolveDataDir, resolveSandboxDir } from '../../config/ConfigPathResolver.js';
+import { resolveNodeModulesDir } from '../../config/workspacePaths.js';
 import { transportManager } from '../transport/TransportManager.js';
 import { adminService } from '../../services/adminService.js';
 
@@ -945,32 +946,36 @@ export class PermissionManager {
 
     safeMkdirSync(this.sandboxDir, { recursive: true });
     safeMkdirSync(this.storageDir, { recursive: true });
-    this._linkStorageIntoSandbox();
+    // L'agent écrit dans `storage_hm/...` : ce chemin doit mener au stockage même s'il est externe
+    this._linkIntoSandbox(resolve(this.sandboxDir, 'storage_hm'), this.storageDir);
+    // Hors du paquet, `require` et `import` ne trouvent ses dépendances que par ce lien
+    const nodeModulesDir = resolveNodeModulesDir();
+    if (nodeModulesDir) {
+      this._linkIntoSandbox(resolve(this.sandboxDir, 'node_modules'), nodeModulesDir);
+    }
 
     this.allowedDirectories.add(this.sandboxDir);
     this.allowedDirectories.add(this.storageDir);
   }
 
-  /** L'agent écrit dans `storage_hm/...` : ce chemin doit mener au stockage même s'il est externe. */
-  private _linkStorageIntoSandbox(): void {
-    const linkPath = resolve(this.sandboxDir, 'storage_hm');
-    if (linkPath === this.storageDir) return;
+  /** Un dossier non vide déjà présent sous ce nom appartient à l'agent : il n'est pas remplacé. */
+  private _linkIntoSandbox(linkPath: string, target: string): void {
+    if (linkPath === target) return;
     try {
-      const linkName = basename(linkPath);
-      if (safeReaddirSync(this.sandboxDir).includes(linkName)) {
+      if (safeReaddirSync(this.sandboxDir).includes(basename(linkPath))) {
         const stats = safeLstatSync(linkPath);
         if (stats.isSymbolicLink()) {
-          if (safeRealPathOrSelf(linkPath) === safeRealPathOrSelf(this.storageDir)) return;
+          if (safeRealPathOrSelf(linkPath) === safeRealPathOrSelf(target)) return;
           safeUnlinkSync(linkPath);
         } else {
           if (!stats.isDirectory() || safeReaddirSync(linkPath).length > 0) return;
           safeRmdirSync(linkPath);
         }
       }
-      safeSymlinkSync(this.storageDir, linkPath, 'junction');
+      safeSymlinkSync(target, linkPath, 'junction');
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error);
-      console.warn(`[Security] Lien ${linkPath} vers le stockage impossible : ${reason}`);
+      console.warn(`[Security] Lien ${linkPath} vers ${target} impossible : ${reason}`);
     }
   }
 

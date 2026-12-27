@@ -1,9 +1,7 @@
 // plugins/dev_tools/PersistentShell.ts
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { EventEmitter } from 'events';
-import * as path from 'path';
 import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
-import { resolveNodeModulesDirs } from '../../../config/workspacePaths.js';
 import { safeExistsSync, safeMkdirSync } from '../../../utils/safeFs.js';
 
 /**
@@ -31,16 +29,9 @@ export class PersistentShell extends EventEmitter {
     this._initShell();
   }
 
-  /** Hors de l'arbre du projet, `require()` ne trouve plus ses dépendances sans NODE_PATH. */
-  private static _buildNodePath(): string {
-    return [process.env.NODE_PATH, ...resolveNodeModulesDirs()]
-      .filter(Boolean)
-      .join(path.delimiter);
-  }
-
   private _initShell() {
     this.shell = spawn('/bin/bash', ['-i'], {
-      env: { ...process.env, PS1: '', NODE_PATH: PersistentShell._buildNodePath() },
+      env: { ...process.env, PS1: '' },
       cwd: this.currentCwd,
       shell: false,
     });

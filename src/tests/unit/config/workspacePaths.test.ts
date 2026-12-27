@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import * as os from 'node:os';
 import { join, resolve } from 'node:path';
@@ -168,6 +169,24 @@ describe('PermissionManager', () => {
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('EPERM'));
     expect(manager.validateFileWrite(join(root, 'storage', 'x.txt')).result).toBe(true);
+  });
+
+  it.each([
+    ['script.cjs', "require('pdfkit'); console.log('ok')"],
+    ['script.mjs', "import 'pdfkit'; console.log('ok')"],
+  ])('lets %s use the dependencies of HIVE-MIND', (name, code) => {
+    const script = write(join(new PermissionManager().sandboxDir, name), code);
+    const { stdout, stderr } = spawnSync(process.execPath, [script], {
+      encoding: 'utf-8',
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+    });
+
+    expect({ stdout: stdout.trim(), stderr }).toEqual({ stdout: 'ok', stderr: '' });
+  });
+
+  it('does not let the agent write into these dependencies', () => {
+    const manager = new PermissionManager();
+    expect(manager.validateFileWrite('node_modules/x.js', manager.sandboxDir).result).toBe(false);
   });
 
   it('never replaces a storage_hm directory that holds files', () => {

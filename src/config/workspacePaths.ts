@@ -34,10 +34,10 @@ export const resolveSkillRoots = (): string[] => [
   resolveDataDir('skills'),
 ];
 
-/** `node_modules` du paquet, y compris quand npm place les dépendances à côté de lui. */
-export const resolveNodeModulesDirs = (): string[] =>
-  [join(PACKAGE_ROOT, 'node_modules'), dirname(PACKAGE_ROOT)].filter(
-    (dir) => dir.endsWith('node_modules') && safeExistsSync(dir),
+/** npm place les dépendances dans le paquet (installation globale) ou à côté de lui. */
+export const resolveNodeModulesDir = (): string | undefined =>
+  [join(PACKAGE_ROOT, 'node_modules'), dirname(PACKAGE_ROOT)].find((dir) =>
+    safeExistsSync(join(dir, 'commander', 'package.json')),
   );
 
 function resolveCandidate(root: string, filePath: string): string | undefined {
