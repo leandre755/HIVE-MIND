@@ -98,6 +98,29 @@ describe('running from an unrelated directory (#135)', () => {
     );
   }, 90_000);
 
+  it('repairs the session set by HIVE_DATA_DIR in ~/.hivemind/.env', () => {
+    const repairHome = join(root, 'repair-home');
+    const session = join(root, 'custom-data', 'session');
+    [repairHome, session].forEach((dir) => safeMkdirSync(dir, { recursive: true }));
+    safeWriteFileSync(join(repairHome, '.env'), `HIVE_DATA_DIR='${join(root, 'custom-data')}'\n`);
+    ['creds.json', 'pre-key-1.json'].forEach((file) =>
+      safeWriteFileSync(join(session, file), '{}'),
+    );
+    const script = join(SOURCE_DIR, 'scripts', 'repair-session.ts');
+    const { status } = spawnSync(process.execPath, ['--import', TSX_LOADER, script], {
+      cwd,
+      timeout: 30_000,
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        HIVE_HOME_DIR: repairHome,
+      },
+    });
+
+    expect(status).toBe(0);
+    expect(safeReaddirSync(session)).toEqual(['creds.json']);
+  }, 40_000);
+
   it('loads ~/.hivemind/.env first, then the local .env', () => {
     const project = join(root, 'project');
     safeMkdirSync(project);

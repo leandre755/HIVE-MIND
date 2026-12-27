@@ -4,7 +4,7 @@ import {
   safeExistsSync,
   safeMkdirSync,
   safeReadFileSync,
-  safeWriteFileSync,
+  safeWritePrivateFileSync,
   safeRemoveDirectorySync,
 } from '../utils/safeFs.js';
 
@@ -116,14 +116,8 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
   const value = rawValue !== null ? sanitizeEnvString(rawValue) : null;
 
   const envPath = resolveEnvFilePath();
-  let lines: string[] = [];
-  if (safeExistsSync(envPath)) {
-    try {
-      lines = safeReadFileSync(envPath, 'utf-8').split('\n');
-    } catch {
-      lines = [];
-    }
-  }
+  // Un fichier illisible doit lever une erreur : le réécrire effacerait les autres clés
+  const lines = safeExistsSync(envPath) ? safeReadFileSync(envPath, 'utf-8').split('\n') : [];
 
   const { newLines, found } = processEnvLines(lines, key, value);
 
@@ -132,7 +126,7 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
   }
 
   safeMkdirSync(dirname(envPath), { recursive: true });
-  safeWriteFileSync(envPath, newLines.join('\n'), { mode: 0o600 });
+  safeWritePrivateFileSync(envPath, newLines.join('\n'));
 
   if (value === null || value.length === 0) {
     Reflect.deleteProperty(process.env, key);

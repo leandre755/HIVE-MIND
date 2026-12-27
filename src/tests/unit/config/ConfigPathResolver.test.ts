@@ -103,7 +103,7 @@ describe('ConfigPathResolver Security & Spaces (#133)', () => {
       expect(resolveDataDir('sub')).toBe(join(resolve('/mnt/hive-data'), 'sub'));
       const customSandbox = join(homedir(), '.custom-sandbox');
       process.env.HIVE_TEMP_DIR = customSandbox;
-      expect(resolveTempDir('test')).toBe(join(customSandbox, 'test'));
+      expect(resolveTempDir('test')).toBe(join(customSandbox, 'hivemind', 'test'));
       Reflect.deleteProperty(process.env, 'HIVE_TEMP_DIR');
       const customOverride = join(homedir(), '.sandbox-override');
       process.env.HIVE_SANDBOX_DIR = customOverride;

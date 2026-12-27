@@ -20,9 +20,9 @@ jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
 }));
 
 const paths = await import('../../../config/workspacePaths.js');
-const { disconnectDiscord, disconnectWhatsApp, isDiscordConnected } =
+const { disconnectDiscord, disconnectWhatsApp, isDiscordConnected, updateEnvVariable } =
   await import('../../../cli/authSessionManager.js');
-const { resolveConfigPath, resolveSandboxDir } =
+const { resolveConfigPath, resolveSandboxDir, resolveTempDir } =
   await import('../../../config/ConfigPathResolver.js');
 const { PermissionManager } = await import('../../../core/security/PermissionManager.js');
 const { transportManager } = await import('../../../core/transport/TransportManager.js');
@@ -230,19 +230,27 @@ describe('CleanupService', () => {
     expect(safeFs.safeExistsSync(work)).toBe(true);
   });
 
+  it('only cleans its own directory when HIVE_TEMP_DIR is shared', async () => {
+    process.env.HIVE_TEMP_DIR = join(root, 'shared');
+    const foreign = write(join(root, 'shared', 'other-app', 'old.txt'));
+    const temporary = write(join(resolveTempDir('stt'), 'old.ogg'));
+    await age(new CleanupService()).run();
+
+    expect(safeFs.safeExistsSync(foreign)).toBe(true);
+    expect(safeFs.safeExistsSync(temporary)).toBe(false);
+  });
+
   it.each([
-    ['equals the sandbox', 'sandbox'],
-    ['contains the sandbox', '.'],
-    ['is inside the sandbox', 'sandbox/tmp'],
-    ['contains the data directory', 'home'],
-    ['equals the user configuration', 'home/config'],
-    ['equals HIVE_CONFIG_DIR', 'custom-config'],
+    ['is inside the sandbox', 'sandbox'],
+    ['is inside the data directory', 'home/data'],
+    ['is inside the user configuration', 'home/config'],
+    ['is inside HIVE_CONFIG_DIR', 'custom-config'],
     ['contains a file set by HIVE_CONFIG_<FILE>', 'keys'],
   ])('refuses to run when the temp directory %s', async (_label, tempDir) => {
     process.env.HIVE_TEMP_DIR = resolve(root, tempDir);
     process.env.HIVE_CONFIG_DIR = join(root, 'custom-config');
-    process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(root, 'keys', 'credentials.json');
-    const work = write(join(process.env.HIVE_TEMP_DIR, 'work.txt'));
+    process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(root, 'keys', 'hivemind', 'credentials.json');
+    const work = write(join(resolveTempDir(), 'work.txt'));
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     await age(new CleanupService()).run();
 
@@ -253,10 +261,10 @@ describe('CleanupService', () => {
 
 it('refuses to clean the sandbox reached through a link', async () => {
   process.env.STORAGE_DIR = join(root, 'storage');
-  process.env.HIVE_SANDBOX_DIR = join(root, 'real', 'work');
-  const work = write(join(root, 'real', 'work', 'work.txt'));
+  process.env.HIVE_SANDBOX_DIR = join(root, 'real', 'hivemind');
+  const work = write(join(root, 'real', 'hivemind', 'work.txt'));
   safeFs.safeSymlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');
-  process.env.HIVE_TEMP_DIR = join(root, 'alias', 'work');
+  process.env.HIVE_TEMP_DIR = join(root, 'alias');
   jest.spyOn(console, 'error').mockImplementation(() => {});
   const service = new CleanupService();
   service.thresholdMs = -1000;
@@ -287,6 +295,21 @@ describe('Discord token', () => {
     disconnectDiscord();
     expect(isDiscordConnected()).toBe(false);
     expect(safeFs.safeReadFileSync(envFile)).toContain('OTHER=kept');
+  });
+
+  it('makes an existing .env readable by its owner only', () => {
+    const envFile = write(join(root, 'home', '.env'), 'OTHER=kept\n');
+    safeFs.safeWritePrivateFileSync(envFile, 'OTHER=kept\n');
+
+    // Windows ne gère pas ces droits et renvoie toujours 0666
+    const ownerOnly = process.platform === 'win32' ? 0o666 : 0o600;
+    expect(safeFs.safeStatSync(envFile).mode & 0o777).toBe(ownerOnly);
+  });
+
+  it('never rewrites a .env that cannot be read', () => {
+    const unreadable = join(root, 'home', '.env');
+    safeFs.safeMkdirSync(unreadable, { recursive: true });
+    expect(() => updateEnvVariable('DISCORD_TOKEN', 'dummy')).toThrow(/EISDIR|EPERM/);
   });
 
   it('warns when the local .env would bring it back', () => {

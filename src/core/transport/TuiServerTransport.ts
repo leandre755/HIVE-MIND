@@ -1,7 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeUnlinkSync, safeWriteFileSync, safeMkdirSync } from '../../utils/safeFs.js';
+import { safeUnlinkSync, safeWritePrivateFileSync, safeMkdirSync } from '../../utils/safeFs.js';
 import {
   hiveTransport,
   type ConfirmationRequestPayload,
@@ -157,10 +157,7 @@ export class TuiServerTransport {
         token: this.token,
       };
       safeMkdirSync(dirname(this.configPath), { recursive: true });
-      safeWriteFileSync(this.configPath, JSON.stringify(configData, null, 2), {
-        encoding: 'utf-8',
-        mode: 0o600,
-      });
+      safeWritePrivateFileSync(this.configPath, JSON.stringify(configData, null, 2));
       console.log(`[TuiServerTransport] 📄 Configuration écrite dans ${this.configPath}`);
 
       this.wss.on('connection', (ws) => {

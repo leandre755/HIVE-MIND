@@ -6,6 +6,7 @@
 // les identifiants principaux (creds.json).
 // À utiliser en cas de "MessageCounterError".
 
+import '../config/loadEnvironment.js';
 import {
   resolveWithinRoot,
   safeExistsSync,

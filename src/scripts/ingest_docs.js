@@ -1,3 +1,4 @@
+import '../config/loadEnvironment.js';
 import { createClient } from '@supabase/supabase-js';
 import { EmbeddingsService } from '../services/ai/EmbeddingsService.js';
 import { GLOBAL_CONTEXT_ID } from '../services/memory/constants.js';

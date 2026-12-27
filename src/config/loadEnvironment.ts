@@ -3,9 +3,13 @@
  * Une variable déjà définie n'est jamais remplacée, donc le premier fichier l'emporte.
  */
 import { resolve } from 'node:path';
-import { safeExistsSync } from '../utils/safeFs.js';
+import { parseEnv } from 'node:util';
+import { safeExistsSync, safeReadFileSync } from '../utils/safeFs.js';
 import { resolveEnvFilePath } from './workspacePaths.js';
 
 [resolveEnvFilePath(), resolve('.env')]
   .filter((envFile) => safeExistsSync(envFile))
-  .forEach((envFile) => process.loadEnvFile(envFile));
+  .flatMap((envFile) => Object.entries(parseEnv(safeReadFileSync(envFile))))
+  .forEach(([name, value]) => {
+    if (!Object.hasOwn(process.env, name)) Reflect.set(process.env, name, value);
+  });

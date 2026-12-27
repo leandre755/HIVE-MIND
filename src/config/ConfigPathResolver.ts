@@ -164,7 +164,9 @@ export function resolveDataDir(sub?: string): string {
 
 /** Fichiers jetables : `CleanupService` y supprime tout ce qui a plus d'une heure. */
 export const resolveTempDir = (sub?: string): string => {
-  const base = getEnvDir(process.env.HIVE_TEMP_DIR) ?? join(resolveHiveHome(), 'tmp');
+  const customRoot = getEnvDir(process.env.HIVE_TEMP_DIR);
+  // HIVE_TEMP_DIR peut être partagé (`/tmp`) : seul un sous-dossier propre à HIVE-MIND est nettoyé
+  const base = customRoot ? join(customRoot, 'hivemind') : join(resolveHiveHome(), 'tmp');
   return sub?.trim() ? resolveWithinRoot(base, sub.trim()) : base;
 };
 

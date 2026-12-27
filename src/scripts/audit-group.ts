@@ -5,6 +5,7 @@
 // ⚠️  NÉCESSITE L'ARRÊT DU BOT (Conflit de session)
 // ============================================================================
 
+import '../config/loadEnvironment.js';
 import { resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import {
   makeWASocket,

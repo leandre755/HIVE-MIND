@@ -1,3 +1,4 @@
+import '../config/loadEnvironment.js';
 import { redis as redisClient } from '../services/redisClient.js';
 
 async function checkRedis() {

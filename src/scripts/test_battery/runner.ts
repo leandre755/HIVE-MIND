@@ -2,6 +2,7 @@
 process.env.ACTIVE_TRANSPORTS = 'cli';
 process.env.APP_ENV = 'battery';
 
+import '../../config/loadEnvironment.js';
 import { resolveSandboxDir } from '../../config/ConfigPathResolver.js';
 import { botCore } from '../../core/index.js';
 import { cliTransport } from '../../core/transport/cli.js';

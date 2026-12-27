@@ -3,6 +3,7 @@
 // Script de réparation pour les utilisateurs avec username=NULL
 // Récupère les noms depuis le cache Redis et les sync vers Supabase
 
+import '../config/loadEnvironment.js';
 import { redis, ensureConnected } from '../services/redisClient.js';
 import { supabase } from '../services/supabase.js';
 

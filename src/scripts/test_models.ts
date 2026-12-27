@@ -1,3 +1,4 @@
+import '../config/loadEnvironment.js';
 import { providerRouter } from '../providers/index.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';

@@ -47,7 +47,7 @@ export class CleanupService {
     console.log('[Cleanup] 🧹 Démarrage du nettoyage temp...');
     if (overlapsAgentFiles(this.tempDir)) {
       console.error(
-        `[Cleanup] Nettoyage refusé : ${this.tempDir} recouvre le bac à sable ou les données de l'agent. Définissez HIVE_TEMP_DIR sur un dossier séparé.`,
+        `[Cleanup] Nettoyage refusé : ${this.tempDir} recouvre le bac à sable ou les données de l'agent. Définissez HIVE_TEMP_DIR sur un autre dossier.`,
       );
       return;
     }
