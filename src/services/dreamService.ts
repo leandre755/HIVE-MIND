@@ -2,6 +2,8 @@
 // Module de Rêve : Analyse des actions passées pour l'auto-apprentissage
 
 import {
+  safeExistsSync,
+  safeMkdirSync,
   safeWriteFileSync as writeFileSync,
   safeReadFileSync as readFileSync,
 } from '../utils/safeFs.js';
@@ -9,6 +11,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { agentMemory } from './agentMemory.js';
 import { supabase } from './supabase.js';
+import { resolveDataDir } from '../config/ConfigPathResolver.js';
 
 function extractErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -16,7 +19,8 @@ function extractErrorMessage(error: unknown): string {
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const LESSONS_PATH = join(__dirname, '..', 'persona', 'lessons_learned.md');
+const BUNDLED_LESSONS_PATH = join(__dirname, '..', 'persona', 'lessons_learned.md');
+const resolveLessonsPath = (): string => join(resolveDataDir('persona'), 'lessons_learned.md');
 
 export const dreamService = {
   /**
@@ -78,7 +82,8 @@ Lessons:`;
           const newLessons = `# Lessons Learned (Updated: ${new Date().toLocaleDateString()})
 
 ${response.content}`;
-          writeFileSync(LESSONS_PATH, newLessons);
+          safeMkdirSync(resolveDataDir('persona'), { recursive: true });
+          writeFileSync(resolveLessonsPath(), newLessons);
           console.log('[DreamService] ✅ Rêve terminé. Nouvelles leçons enregistrées.');
 
           // 🛡️ Sync Embeddings des outils (Audit #20)
@@ -153,7 +158,11 @@ ${response.content}`;
    */
   getLessons() {
     try {
-      return readFileSync(LESSONS_PATH, 'utf-8');
+      const lessonsPath = resolveLessonsPath();
+      return readFileSync(
+        safeExistsSync(lessonsPath) ? lessonsPath : BUNDLED_LESSONS_PATH,
+        'utf-8',
+      );
     } catch {
       return '';
     }

@@ -5,7 +5,6 @@ import {
   safeReadFileSync,
   resolveWithinRoot,
 } from '../../../utils/safeFs.js';
-import * as path from 'path';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { permissionManager } from '../../../core/security/PermissionManager.js';
@@ -58,11 +57,7 @@ function handleListDirectory(
       return { success: false, message: 'Permission denied for listing outside sandbox.' };
     }
 
-    const absolutePath = resolveWithinRoot(
-      permissionManager.sandboxDir,
-      dirPath,
-      permissionManager.sandboxDir,
-    );
+    const absolutePath = permissionManager.resolveAgentPath(dirPath);
     if (!safeExistsSync(absolutePath))
       return { success: false, message: `Directory ${dirPath} does not exist.` };
 
@@ -111,11 +106,7 @@ async function handleGrepSearch(
     return { success: false, message: 'Permission denied for searching outside sandbox.' };
   }
 
-  const absolutePath = resolveWithinRoot(
-    permissionManager.sandboxDir,
-    search_path,
-    permissionManager.sandboxDir,
-  );
+  const absolutePath = permissionManager.resolveAgentPath(search_path);
 
   let stdout: string;
   let rgFound = false;
@@ -237,11 +228,7 @@ async function handleReadFile(
     return { success: false, message: 'Permission denied for reading outside sandbox.' };
   }
 
-  const absolutePath = resolveWithinRoot(
-    permissionManager.sandboxDir,
-    file_path,
-    permissionManager.sandboxDir,
-  );
+  const absolutePath = permissionManager.resolveAgentPath(file_path);
   if (!safeExistsSync(absolutePath))
     return { success: false, message: `File ${file_path} does not exist.` };
 
@@ -326,15 +313,8 @@ export default {
 
   async execute(args: SearchToolArgs, _context: SearchToolContext, toolName: string) {
     const checkReadAccess = async (targetPath: string): Promise<{ granted: boolean }> => {
-      const absolutePath = resolveWithinRoot(
-        permissionManager.sandboxDir,
-        targetPath,
-        permissionManager.sandboxDir,
-      );
-      const sandboxDir = permissionManager.sandboxDir;
-      const isGranted =
-        absolutePath === sandboxDir || absolutePath.startsWith(sandboxDir + path.sep);
-      return { granted: isGranted };
+      const absolutePath = permissionManager.resolveAgentPath(targetPath);
+      return { granted: permissionManager.isInSandbox(absolutePath) };
     };
 
     try {

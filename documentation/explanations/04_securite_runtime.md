@@ -94,7 +94,7 @@ Le `PermissionManager` (`src/core/security/PermissionManager.ts`) intercepte les
 
 - **Commandes interdites** : `su`, `sudo` sont bloquées inconditionnellement (`BANNED_COMMANDS`).
 - **Exécution inline** : `node -e`, `python -c`, `bash -c` sont bloquées (`BANNED_FLAG_PATTERNS`) pour empêcher l'exécution de code hors sandbox.
-- **Confinement des écritures** : Toute écriture de fichier (`validateFileWrite`) est limitée aux répertoires autorisés : `Sandbox1/` et `storage_hm/`. Les tentatives vers d'autres chemins sont rejetées avec un message indiquant les répertoires autorisés.
+- **Confinement des écritures** : Toute écriture de fichier (`validateFileWrite`) est limitée aux répertoires autorisés : `~/.sandbox1/` et `storage_hm/`. Les tentatives vers d'autres chemins sont rejetées avec un message indiquant les répertoires autorisés.
 
 #### Système HITL à double logique (ou triple)
 

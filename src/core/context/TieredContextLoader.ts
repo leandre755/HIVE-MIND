@@ -16,13 +16,8 @@
 
 import { container } from '../ServiceContainer.js';
 import { persona } from '../../utils/personaLoader.js';
-import {
-  safeReadFileSync,
-  safeReadFile,
-  safeReaddir,
-  resolveWithinRoot,
-  type Dirent,
-} from '../../utils/safeFs.js';
+import { safeReadFileSync } from '../../utils/safeFs.js';
+import { readSkillFiles } from '../../services/learning/skillFiles.js';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { permissionManager } from '../security/PermissionManager.js';
@@ -612,8 +607,8 @@ ${steps || 'None yet'}
       '\n### 📂 EXECUTION ENVIRONMENT (FILESYSTEM)\n' +
       'You have **universal read access** to the entire filesystem (referred to as the **"Host Disk"** — e.g. `/home`, `/etc`, project root, etc.). Use `read_file`, `list_directory`, and `grep_search` anywhere.\n' +
       'However, for **Write access**, you are strictly sandboxed and can write only to your two authorized virtual disks:\n' +
-      `- **Sandbox Execution Disk**: Located at \`${path.basename(permissionManager.sandboxDir)}/\`. Use this virtual disk for running scripts, compiling code, and handling transient execution files.\n` +
-      `- **Dedicated Storage Disk**: Located at \`${path.basename(permissionManager.storageDir)}/\`. Use this virtual disk to persistently save your files, assets, stickers, documents, and screenshots. This is an independent disk from the Sandbox.\n` +
+      `- **Sandbox Execution Disk**: Located at \`${permissionManager.sandboxDir}\`. Use this virtual disk for running scripts, compiling code, and handling transient execution files.\n` +
+      `- **Dedicated Storage Disk**: Located at \`${permissionManager.storageDir}\` (also reachable as \`storage_hm/\` from the Sandbox). Use this virtual disk to persistently save your files, assets, stickers, documents, and screenshots. This is an independent disk from the Sandbox.\n` +
       'Any attempt to write outside these virtual disks (e.g. directly to the "Host Disk" or project source code) is blocked and will require explicit HITL permission. Always direct your file outputs to their respective virtual disks.\n';
 
     block += '\n### ⚡ EXECUTION DIRECTIVES (MANDATORY)\n';
@@ -758,40 +753,10 @@ ${steps || 'None yet'}
    * Scans skills/survival/<nom_du_skill>/SKILL.md and extracts their YAML frontmatters
    */
   async _loadSurvivalSkills(): Promise<string> {
-    const survivalDir = path.join(process.cwd(), 'skills', 'survival');
-    let output = '';
-    try {
-      const entries = (await safeReaddir(survivalDir, { withFileTypes: true })) as Dirent[];
-      const directories = entries.filter((e) => e.isDirectory());
-
-      for (const dir of directories) {
-        const skillPath = resolveWithinRoot(survivalDir, dir.name);
-        let skillFileContent = '';
-        let filePath = '';
-
-        try {
-          filePath = resolveWithinRoot(skillPath, 'SKILL.md');
-          skillFileContent = await safeReadFile(filePath, 'utf-8');
-        } catch {
-          try {
-            filePath = resolveWithinRoot(skillPath, 'skill.md');
-            skillFileContent = await safeReadFile(filePath, 'utf-8');
-          } catch {
-            continue;
-          }
-        }
-
-        const frontmatterMatch = skillFileContent.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-        if (frontmatterMatch) {
-          const rawYaml = frontmatterMatch[1];
-          const relativePath = path.join('skills', 'survival', dir.name, path.basename(filePath));
-          output += `---\n${rawYaml.trim()}\npath: "${relativePath}"\n---\n\n`;
-        }
-      }
-    } catch {
-      // Graceful degradation if skills/survival folder does not exist yet
-    }
-    return output.trim();
+    const skills = await readSkillFiles('survival');
+    return skills
+      .map(({ frontmatter, path: skillPath }) => `---\n${frontmatter}\npath: "${skillPath}"\n---`)
+      .join('\n\n');
   }
 
   /**

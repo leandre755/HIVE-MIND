@@ -3,7 +3,10 @@
 // Tâches schedulées pour le monitoring de la base de données
 // ============================================================================
 
+import { join } from 'node:path';
+import { safeMkdirSync, safeWriteFileSync } from '../utils/safeFs.js';
 import { databaseMonitor } from '../services/monitoring/DatabaseMonitor.js';
+import { resolveDataDir } from '../config/ConfigPathResolver.js';
 
 /**
  * Tâche de monitoring quotidien de la base de données
@@ -112,22 +115,14 @@ export async function generateWeeklyReport() {
     const report = await databaseMonitor.generateHealthReport();
 
     // Sauvegarder le rapport dans un fichier
-    const fs = await import('fs');
-    const path = await import('path');
-
-    const reportPath = path.join(
-      process.cwd(),
-      'logs',
+    const logsDir = resolveDataDir('logs');
+    const reportPath = join(
+      logsDir,
       `db_health_report_${new Date().toISOString().split('T')[0]}.json`,
     );
+    safeMkdirSync(logsDir, { recursive: true });
 
-    // Créer le dossier logs s'il n'existe pas
-    const logsDir = path.dirname(reportPath);
-    if (!fs.existsSync(logsDir)) {
-      fs.mkdirSync(logsDir, { recursive: true });
-    }
-
-    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    safeWriteFileSync(reportPath, JSON.stringify(report, null, 2));
 
     console.log(`[Scheduler] ✅ Rapport généré: ${reportPath}`);
     return {

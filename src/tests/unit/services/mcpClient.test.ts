@@ -56,7 +56,9 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/stdio.js', () => ({
 jest.unstable_mockModule('@modelcontextprotocol/sdk/client/sse.js', () => ({
   SSEClientTransport: sseTransportCtor,
 }));
+const actualSafeFs = await import('../../../utils/safeFs.js');
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
+  ...actualSafeFs,
   safeExistsSync: existsSyncMock,
   safeReadFileSync: readFileSyncMock,
 }));

@@ -59,6 +59,10 @@ function toCanonicalPath(targetPath: string): string {
   return resolve(targetPath);
 }
 
+/** Vrai si les deux chemins mènent au même dossier, liens symboliques résolus. */
+export const isSamePath = (first: string, second: string): boolean =>
+  relative(toCanonicalPath(first), toCanonicalPath(second)) === '';
+
 export function isPathInside(parentDir: string, candidatePath: string): boolean {
   try {
     const root = toCanonicalPath(parentDir);
@@ -84,6 +88,7 @@ function getFileSpecificEnvPath(cleanName: string): string | undefined {
 }
 
 const SENSITIVE_PROJECT_CONFIGS = new Set([
+  '.mcprc',
   'credentials.json',
   'models_config.json',
   'pricing.json',
@@ -157,11 +162,17 @@ export function resolveDataDir(sub?: string): string {
   return cleanSub ? resolveWithinRoot(base, cleanSub) : base;
 }
 
+/** Fichiers jetables : `CleanupService` y supprime tout ce qui a plus d'une heure. */
 export const resolveTempDir = (sub?: string): string => {
+  const base = getEnvDir(process.env.HIVE_TEMP_DIR) ?? join(resolveHiveHome(), 'tmp');
+  return sub?.trim() ? resolveWithinRoot(base, sub.trim()) : base;
+};
+
+/** Espace de travail de l'agent : jamais nettoyé automatiquement. */
+export const resolveSandboxDir = (sub?: string): string => {
   const base =
-    getEnvDir(process.env.HIVE_TEMP_DIR) ??
     getEnvDir(process.env.HIVE_SANDBOX_DIR) ??
+    getEnvDir(process.env.SANDBOX_DIR) ??
     join(homedir(), '.sandbox1');
   return sub?.trim() ? resolveWithinRoot(base, sub.trim()) : base;
 };
-export const resolveSandboxDir = (sub?: string): string => resolveTempDir(sub);

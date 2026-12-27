@@ -177,7 +177,7 @@ Adaptateur de transport reliant le cœur décisionnel à l'interface terminale d
 
 ## 3. Schéma de Configuration & Fichier `tui-connection.json`
 
-Au démarrage du serveur, le fichier `tui-connection.json` est généré à la racine du projet avec la structure suivante :
+Au démarrage du serveur, le fichier `tui-connection.json` est généré à la racine du dépôt (lancement depuis les sources) ou dans `~/.hivemind/` avec la structure suivante :
 
 ```json
 {

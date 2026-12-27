@@ -1,5 +1,6 @@
 import path from 'path';
-import { resolveWithinRoot } from '../../../utils/safeFs.js';
+import { safeExistsSync } from '../../../utils/safeFs.js';
+import { resolveAgentFile } from '../../../config/workspacePaths.js';
 
 // plugins/sys_interaction/index.ts
 
@@ -340,11 +341,9 @@ async function handleSendFile(
   let finalPath = filePath;
 
   if (!isUrl) {
-    const sandboxDir = process.env.SANDBOX_DIR || process.cwd();
-    finalPath = resolveWithinRoot(sandboxDir, filePath);
+    finalPath = resolveAgentFile(filePath);
 
-    const fs = await import('fs');
-    if (!fs.existsSync(finalPath)) {
+    if (!safeExistsSync(finalPath)) {
       return { success: false, message: `File not found: ${finalPath}` };
     }
   }

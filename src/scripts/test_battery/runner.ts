@@ -2,9 +2,9 @@
 process.env.ACTIVE_TRANSPORTS = 'cli';
 process.env.APP_ENV = 'battery';
 
+import { resolveSandboxDir } from '../../config/ConfigPathResolver.js';
 import { botCore } from '../../core/index.js';
 import { cliTransport } from '../../core/transport/cli.js';
-import * as path from 'path';
 import { persistentShell } from '../../plugins/base/dev_tools/PersistentShell.js';
 import {
   safeExistsSync,
@@ -198,9 +198,7 @@ export async function runSingleTest(testId: number) {
 
     // [ANTI-POLLUTION & SANDBOX CWD ENFORCEMENT]
     // Ensure PersistentShell is at the correct sandbox path
-    const sandboxPath = process.env.SANDBOX_DIR
-      ? path.resolve(process.env.SANDBOX_DIR)
-      : path.resolve(process.cwd(), 'Sandbox1');
+    const sandboxPath = resolveSandboxDir();
 
     if (!safeExistsSync(sandboxPath)) {
       safeMkdirSync(sandboxPath, { recursive: true });

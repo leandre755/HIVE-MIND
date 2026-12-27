@@ -13,12 +13,14 @@
 // - Queries capture definitions and references per-language
 // ============================================================================
 
+import { createRequire } from 'module';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { safeExistsSync, safeReadFileSync, resolveWithinRoot } from '../../utils/safeFs.js';
 import { Parser, Language, Query, Node as SyntaxNode } from 'web-tree-sitter';
 import { LANGUAGE_MAP } from './queries.js';
 
+const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function extractErrorMessage(error: unknown): string {
@@ -90,7 +92,7 @@ async function ensureInitialized(): Promise<void> {
       locateFile(scriptName: string) {
         const localPath = resolveWithinRoot(__dirname, scriptName);
         if (safeExistsSync(localPath)) return localPath;
-        const runtimeRoot = path.resolve(process.cwd(), 'node_modules', 'web-tree-sitter');
+        const runtimeRoot = path.dirname(require.resolve('web-tree-sitter'));
         return resolveWithinRoot(runtimeRoot, scriptName);
       },
     }).then(() => {
@@ -105,7 +107,10 @@ async function loadLanguage(langName: string): Promise<Language> {
   if (cached) return cached;
 
   const wasmName = `tree-sitter-${langName}.wasm`;
-  const wasmRoot = path.resolve(process.cwd(), 'node_modules', 'tree-sitter-wasms', 'out');
+  const wasmRoot = path.join(
+    path.dirname(require.resolve('tree-sitter-wasms/package.json')),
+    'out',
+  );
   const searchPaths = [
     resolveWithinRoot(wasmRoot, wasmName),
     resolveWithinRoot(__dirname, wasmName),

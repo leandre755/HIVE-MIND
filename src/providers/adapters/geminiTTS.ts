@@ -2,8 +2,6 @@
 // Gemini Flash TTS Adapter
 // Features: Natural prompt control, <300ms latency, 80+ locales
 
-import path, { dirname } from 'path';
-import { fileURLToPath } from 'url';
 import ffmpeg from 'fluent-ffmpeg';
 import { ensureFfmpegBinary } from '../../utils/ffmpegBinary.js';
 import {
@@ -15,11 +13,10 @@ import {
   resolveWithinRoot,
 } from '../../utils/safeFs.js';
 import { requireModel, requireOption } from '../requireModel.js';
+import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 import type { TTSAdapterConfig, TTSOptions, TTSResult } from './ttsTypes.js';
 
 ensureFfmpegBinary();
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Paramètres du flux PCM renvoyé par l'API, requis par ffmpeg en entrée brute. */
 const PCM_SAMPLE_RATE = 24000;
@@ -94,7 +91,7 @@ export class GeminiTTSAdapter {
   constructor(apiKey: string | undefined, config: TTSAdapterConfig = {}) {
     this.apiKey = apiKey;
     this.config = config;
-    this.cacheDir = path.join(__dirname, '..', '..', 'temp', 'voice_cache');
+    this.cacheDir = resolveTempDir('voice_cache');
 
     if (!safeExistsSync(this.cacheDir)) {
       safeMkdirSync(this.cacheDir, { recursive: true });

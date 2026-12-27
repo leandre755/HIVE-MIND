@@ -38,6 +38,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-27] **Espaces de l'agent hors du dossier courant (#135)** : bac à sable dans `~/.sandbox1`, temporaires dans `~/.hivemind/tmp`, données dans `~/.hivemind/data` (`src/config/workspacePaths.ts`).
+  - **Écarté** : un seul dossier pour le temporaire et le bac à sable (`CleanupService` y supprimerait le travail de l'agent) ; déplacement automatique de l'ancien état (`session/`, `mediaDB/`, `.env` à la racine du dépôt restent lus, `Sandbox1/` déclenche un avertissement).
+  - **Exceptions** : `tui-connection.json` reste à la racine du dépôt lors d'un lancement depuis les sources, car HIVE-MIND-TUI le cherche là. `.mcprc` n'est plus lu dans le dossier courant, car il lance des commandes.
 - [2026-12-27] **Groupes en double dans `supabase_setup.sql` (PR #141)** : le script s’arrête avec un message explicite. Écarté : suppression des doublons (perte en cascade des admins, réglages, filtres et historiques) et fusion automatique (non testable sans PostgreSQL, et `context_id` est référencé sans clé étrangère).
 - [2026-09-29] **Désindexation des Scripts d'Outillage de Développement & Confinement Local dans `.gitignore` (#134 / PR #141)**
   - **Context**: Sur arbitrage explicite de l'utilisateur (« cancelle ce push les script doivent etre ignorer quand je dis cript je parle de ceux qui ne sont pas du code qui nous aide dans le tache de developpement ») :

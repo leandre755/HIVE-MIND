@@ -98,7 +98,7 @@ Toute classe ou objet implémentant ce contrat peut être injecté à chaud dans
 Certaines bibliothèques exposent des capacités spécialisées non universelles (par exemple, l'accès direct au socket Baileys `sock` requis par les plugins de gestion de participants WhatsApp, ou le téléchargement des médias cités `downloadQuotedMedia`). Plutôt que de surcharger l'interface `ITransport` au détriment des transports légers (Discord, CLI), `TransportManager` utilise le duck-typing sécurisé via `TransportCapabilities`.
 
 ### 3.3. Sanctuarisation des Sorties Fichiers (`resolveWithinRoot`)
-Lors de l'envoi de fichiers sur le réseau (`sendFile`), `TransportManager` applique une validation défensive stricte : le chemin cible doit obligatoirement être confiné dans l'une des racines autorisées du projet (`storage_hm/`, `temp/`, `hm_storage/`, `Sandbox1/`). Toute tentative d'exfiltration d'un fichier système ou sensible (ex. `/etc/passwd` ou `.env`) est bloquée immédiatement par une exception explicite.
+Lors de l'envoi de fichiers sur le réseau (`sendFile`), `TransportManager` applique une validation défensive stricte : le chemin cible doit obligatoirement être confiné dans l'une des racines autorisées, liens symboliques résolus : bac à sable (`~/.sandbox1/`), stockage (`storage_hm/`) ou fichiers temporaires (`~/.hivemind/tmp/`). Toute tentative d'exfiltration d'un fichier système ou sensible (ex. `/etc/passwd` ou `.env`) est bloquée immédiatement par une exception explicite.
 
 ### 3.4. Découplage des Gestionnaires Spécialisés (`AntiDeleteHandler` & `AudioHandler`)
 Les comportements complexes sont extraits dans des gestionnaires autonomes :

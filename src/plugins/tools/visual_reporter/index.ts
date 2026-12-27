@@ -1,5 +1,4 @@
 import PdfKitDocument from 'pdfkit';
-import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { botIdentity } from '../../../utils/botIdentity.js';
 import {
@@ -9,6 +8,7 @@ import {
   safeUnlinkSync,
   resolveWithinRoot,
 } from '../../../utils/safeFs.js';
+import { resolveTempDir } from '../../../config/ConfigPathResolver.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -173,7 +173,7 @@ export const plugin = {
     try {
       const trimmed = (filename || 'report').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
       const safeFilename = trimmed.toLowerCase().slice(0, 64) || 'report';
-      const tempDir = path.resolve(process.cwd(), 'temp');
+      const tempDir = resolveTempDir();
       if (!safeExistsSync(tempDir)) safeMkdirSync(tempDir, { recursive: true });
 
       const id = `${Date.now()}_${randomUUID().slice(0, 8)}`;

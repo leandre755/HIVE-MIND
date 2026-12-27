@@ -22,7 +22,7 @@ export type MediaModality = 'image' | 'video' | 'audio' | 'document' | 'text';
 export interface MultimodalEmbeddingConfig {
   geminiKey: string;
   dimensions?: number; // Défaut: 3072
-  dbPath?: string; // Défaut: join(process.cwd(), 'mediaDB')
+  dbPath?: string; // Défaut: resolveMediaDbDir()
 }
 
 export interface MediaInput {
@@ -111,7 +111,7 @@ constructor(config: MultimodalEmbeddingConfig)
 | :------------------ | :------- | :---------- | :--------------------------- | :------------------------------------ |
 | `config.geminiKey`  | `string` | Oui         | —                            | Clé API Google Gemini.                |
 | `config.dimensions` | `number` | Non         | `3072`                       | Dimensionnalité des vecteurs générés. |
-| `config.dbPath`     | `string` | Non         | `process.cwd() + '/mediaDB'` | Répertoire local de persistance.      |
+| `config.dbPath`     | `string` | Non         | `~/.hivemind/data/mediaDB` | Répertoire local de persistance.      |
 
 #### Méthodes de Cycle de Vie
 

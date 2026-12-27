@@ -117,7 +117,7 @@ Dans la définition des étapes d'un plan, vous pouvez spécifier des référenc
 // Exemple de paramètre d'étape dépendant de l'étape 1 :
 const stepParams = {
   chartData: '{{step_1_result}}',
-  outputPath: 'Sandbox1/report_{{symbol_from_step_1}}.png',
+  outputPath: 'storage_hm/report_{{symbol_from_step_1}}.png',
 };
 ```
 

@@ -6,7 +6,6 @@
 // les identifiants principaux (creds.json).
 // À utiliser en cas de "MessageCounterError".
 
-import { resolve } from 'path';
 import {
   resolveWithinRoot,
   safeExistsSync,
@@ -14,8 +13,9 @@ import {
   safeStatSync,
   safeUnlinkSync,
 } from '../utils/safeFs.js';
+import { resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 
-const SESSION_DIR = resolve(process.cwd(), 'session');
+const SESSION_DIR = resolveWhatsAppSessionDir();
 
 console.log('🔧 [Repair] Analyse du dossier session...');
 

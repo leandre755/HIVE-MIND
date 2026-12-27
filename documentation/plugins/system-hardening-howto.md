@@ -15,10 +15,11 @@ Ce guide pratique détaille la mise en œuvre des bibliothèques de durcissement
 Remplacez systématiquement tout appel direct à `node:fs` par les wrappers sécurisés de `src/utils/safeFs.ts` en confinant les résolutions dans la racine autorisée.
 
 ```typescript
+import { resolveSandboxDir } from '../src/config/ConfigPathResolver.js';
 import { resolveWithinRoot, safeReadFileSync, safeWriteFileSync } from '../src/utils/safeFs.js';
 
 export function securelyUpdateConfig(relativeFilePath: string, newContent: string): void {
-  const allowedRoot = process.env.SANDBOX_DIR || process.cwd();
+  const allowedRoot = resolveSandboxDir();
 
   // 1. Résolution avec vérification de non-évasion
   const securePath = resolveWithinRoot(allowedRoot, relativeFilePath);

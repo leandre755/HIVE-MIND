@@ -5,6 +5,7 @@
 // ⚠️  NÉCESSITE L'ARRÊT DU BOT (Conflit de session)
 // ============================================================================
 
+import { resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import {
   makeWASocket,
   useMultiFileAuthState,
@@ -30,7 +31,7 @@ async function main() {
 
   // 1. WhatsApp Live Data
   console.log('📡 Connexion à WhatsApp...');
-  const { state, saveCreds } = await useMultiFileAuthState('session');
+  const { state, saveCreds } = await useMultiFileAuthState(resolveWhatsAppSessionDir());
   const { version } = await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({

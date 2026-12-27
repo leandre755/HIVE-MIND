@@ -157,7 +157,7 @@ Module d'auto-réflexion et d'apprentissage par l'échec.
 ```typescript
 async dream(): Promise<void>
 ```
-Lit le fichier `persona/lessons_learned.md`, extrait les 10 dernières erreurs de `agentMemory`, invoque la recette de service `DREAM_SERVICE` avec un réessai à backoff exponentiel (3 tentatives : 5 s, 10 s, 20 s), écrit le fichier de leçons révisé et synchronise les embeddings des outils (`syncToolEmbeddings`).
+Lit `~/.hivemind/data/persona/lessons_learned.md` (à défaut, le modèle livré `src/persona/lessons_learned.md`), extrait les 10 dernières erreurs de `agentMemory`, invoque la recette de service `DREAM_SERVICE` avec un réessai à backoff exponentiel (3 tentatives : 5 s, 10 s, 20 s), écrit le fichier de leçons révisé et synchronise les embeddings des outils (`syncToolEmbeddings`).
 
 ```typescript
 async syncToolEmbeddings(): Promise<void>
@@ -167,7 +167,7 @@ Parcourt les outils enregistrés dans la table Supabase `bot_tools` et génère/
 ```typescript
 getLessons(): string
 ```
-Retourne le contenu textuel brut de `persona/lessons_learned.md`.
+Retourne le contenu textuel brut de `lessons_learned.md`.
 
 ```typescript
 async getRecentErrors(): Promise<string[]>

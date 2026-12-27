@@ -9,6 +9,7 @@ import {
   safeMkdirSync,
 } from '../utils/safeFs.js';
 import { resolveConfigPath, resolveDataDir } from '../config/ConfigPathResolver.js';
+import { PACKAGE_ROOT } from '../config/workspacePaths.js';
 
 // Configuration
 const CHUNK_SIZE = 1500;
@@ -16,11 +17,8 @@ function resolveDbTextDir() {
   if (process.env.HIVE_DATA_DIR?.trim()) {
     return resolveDataDir('db_text');
   }
-  const localDbText = path.join(process.cwd(), 'db_text');
-  if (safeExistsSync(localDbText)) {
-    return localDbText;
-  }
-  return resolveDataDir('db_text');
+  const userDbText = resolveDataDir('db_text');
+  return safeExistsSync(userDbText) ? userDbText : path.join(PACKAGE_ROOT, 'db_text');
 }
 
 const DB_TEXT_DIR = resolveDbTextDir();

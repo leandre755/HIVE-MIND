@@ -1,5 +1,7 @@
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { safeReadFileSync, safeExistsSync, resolveWithinRoot } from '../../utils/safeFs.js';
+import { DEFAULTS_CONFIG_DIR } from '../../config/ConfigPathResolver.js';
 
 // 1. Definition of the strict Standard AgenticFormat Schema via Zod
 export const AgenticFormatSchema = z.object({
@@ -37,12 +39,10 @@ class BlueprintManager {
     }
 
     // 2. Disk fallback (static system blueprints)
-    const blueprintRoot = resolveWithinRoot(process.cwd(), 'src/config/blueprints');
+    const blueprintRoot = join(dirname(DEFAULTS_CONFIG_DIR), 'blueprints');
     const path = resolveWithinRoot(blueprintRoot, `${blueprintId}.json`);
     if (!safeExistsSync(path)) {
-      throw new Error(
-        `[BlueprintManager] Blueprint file not found on disk: src/config/blueprints/${blueprintId}.json`,
-      );
+      throw new Error(`[BlueprintManager] Blueprint file not found on disk: ${path}`);
     }
 
     try {

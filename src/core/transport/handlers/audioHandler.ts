@@ -1,10 +1,10 @@
 import { downloadMediaMessage, type WAMessage, type proto } from '@whiskeysockets/baileys';
 import createPinoLogger from 'pino';
-import { join } from 'path';
 import { resolveWithinRoot, safeMkdir, safeWriteFile, safeUnlink } from '../../../utils/safeFs.js';
 import { workingMemory } from '../../../services/workingMemory.js';
 import { botIdentity } from '../../../utils/botIdentity.js';
 import { config as globalConfig } from '../../../config/index.js';
+import { resolveTempDir } from '../../../config/ConfigPathResolver.js';
 import type { ServiceContainer } from '../../ServiceContainer.js';
 import type { MessageData } from '../../types/BotTypes.js';
 
@@ -184,7 +184,7 @@ export class AudioHandler {
     const container = this.transport.container;
     if (!container) return null;
 
-    const tempDir = join(process.cwd(), 'temp', 'stt');
+    const tempDir = resolveTempDir('stt');
     await safeMkdir(tempDir, { recursive: true });
     const tempPath = resolveWithinRoot(tempDir, fileName);
 

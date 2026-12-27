@@ -2,15 +2,18 @@ import { resolve, isAbsolute, basename, sep, dirname } from 'path';
 import { homedir } from 'os';
 import { parse as parseShell } from 'shell-quote';
 import {
-  safeExistsSync,
+  resolveWithinRoot,
   safeMkdirSync,
   safeLstatSync,
   safeReaddirSync,
   safeRmdirSync,
   safeSymlinkSync,
   safeRealPathSync,
+  safeUnlinkSync,
   safePath,
 } from '../../utils/safeFs.js';
+import { resolveDataDir, resolveSandboxDir } from '../../config/ConfigPathResolver.js';
+import { findUnmigratedSandbox } from '../../config/workspacePaths.js';
 import { transportManager } from '../transport/TransportManager.js';
 import { adminService } from '../../services/adminService.js';
 
@@ -938,47 +941,59 @@ export class PermissionManager {
 
   constructor() {
     this.originalCwd = process.cwd();
-    this.sandboxDir = process.env.SANDBOX_DIR
-      ? resolve(process.env.SANDBOX_DIR)
-      : resolve(this.originalCwd, 'Sandbox1');
+    this.sandboxDir = resolveSandboxDir();
+    this.storageDir = resolveDataDir('storage');
 
-    this.storageDir = process.env.STORAGE_DIR
-      ? resolve(process.env.STORAGE_DIR)
-      : resolve(this.originalCwd, 'storage_hm');
+    safeMkdirSync(this.sandboxDir, { recursive: true });
+    safeMkdirSync(this.storageDir, { recursive: true });
+    this._linkStorageIntoSandbox();
 
-    // 1. Create physical sandbox directory
-    if (!safeExistsSync(this.sandboxDir)) {
-      safeMkdirSync(this.sandboxDir, { recursive: true });
-    }
-
-    // 2. Create physical storage inside sandbox
-    const physicalStoragePath = resolve(this.sandboxDir, 'storage_hm');
-    if (!safeExistsSync(physicalStoragePath)) {
-      safeMkdirSync(physicalStoragePath, { recursive: true });
-    }
-
-    // 3. Create/verify symlink at project root for agent transparency
-    const symlinkPath = resolve(this.originalCwd, 'storage_hm');
-    try {
-      const stats = safeLstatSync(symlinkPath);
-      if (!stats.isSymbolicLink() && stats.isDirectory()) {
-        const entries = safeReaddirSync(symlinkPath);
-        if (entries.length === 0) {
-          safeRmdirSync(symlinkPath);
-          safeSymlinkSync(physicalStoragePath, symlinkPath);
-        }
-      }
-    } catch {
-      safeSymlinkSync(physicalStoragePath, symlinkPath);
+    const unmigratedSandbox = findUnmigratedSandbox();
+    if (unmigratedSandbox) {
+      console.warn(
+        `[Security] Ancien bac à sable non utilisé : ${unmigratedSandbox}. Déplacez son contenu vers ${this.sandboxDir}, ou définissez SANDBOX_DIR pour le conserver.`,
+      );
     }
 
     this.allowedDirectories.add(this.sandboxDir);
     this.allowedDirectories.add(this.storageDir);
   }
 
+  /** L'agent écrit dans `storage_hm/...` : ce chemin doit mener au stockage même s'il est externe. */
+  private _linkStorageIntoSandbox(): void {
+    const linkPath = resolve(this.sandboxDir, 'storage_hm');
+    if (linkPath === this.storageDir) return;
+    try {
+      const linkName = basename(linkPath);
+      if (safeReaddirSync(this.sandboxDir).includes(linkName)) {
+        const stats = safeLstatSync(linkPath);
+        if (stats.isSymbolicLink()) {
+          if (safeRealPathOrSelf(linkPath) === safeRealPathOrSelf(this.storageDir)) return;
+          safeUnlinkSync(linkPath);
+        } else {
+          if (!stats.isDirectory() || safeReaddirSync(linkPath).length > 0) return;
+          safeRmdirSync(linkPath);
+        }
+      }
+      safeSymlinkSync(this.storageDir, linkPath, 'junction');
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(`[Security] Lien ${linkPath} vers le stockage impossible : ${reason}`);
+    }
+  }
+
   // =========================================================================
   // SANDBOX VALIDATION
   // =========================================================================
+
+  /** Chemin donné par l'agent, relatif au bac à sable ou absolu dans l'un de ses deux disques. */
+  resolveAgentPath(targetPath: string): string {
+    try {
+      return resolveWithinRoot(this.sandboxDir, targetPath);
+    } catch {
+      return resolveWithinRoot(this.storageDir, targetPath);
+    }
+  }
 
   isInSandbox(targetPath: string, currentCwd: string = this.originalCwd): boolean {
     const absoluteTarget = resolvePathWithSymlinks(targetPath, currentCwd);
@@ -999,8 +1014,8 @@ export class PermissionManager {
   public getAuthorizedDirectoriesHint(): string {
     return (
       '\n[SANDBOX HINT] You have universal READ access to the entire filesystem (the "Host Disk"). However, for WRITE access, you are strictly limited to your two authorized virtual disks:\n' +
-      `  - Sandbox Execution Disk: ${basename(this.sandboxDir)}/ (for running scripts, compiling code, and temporary tasks).\n` +
-      `  - Dedicated Storage Disk: ${basename(this.storageDir)}/ (for persistently saving your data, documents, stickers, screenshots).\n` +
+      `  - Sandbox Execution Disk: ${this.sandboxDir} (for running scripts, compiling code, and temporary tasks).\n` +
+      `  - Dedicated Storage Disk: ${this.storageDir} (for persistently saving your data, documents, stickers, screenshots).\n` +
       'Any other directory (the rest of the project, /home, etc.) is the "Host Disk" and is READ-ONLY. Retry your write action targeting one of your two authorized virtual disks.'
     );
   }

@@ -39,7 +39,7 @@ export interface PermissionResult {
 
 #### Propriétés Publiques
 ```typescript
-public sandboxDir: string;  // Chemin absolu vers Sandbox1/
+public sandboxDir: string;  // Chemin absolu vers le bac à sable (~/.sandbox1)
 public storageDir: string;  // Chemin absolu vers storage_hm/
 ```
 
@@ -47,7 +47,7 @@ public storageDir: string;  // Chemin absolu vers storage_hm/
 ```typescript
 constructor()
 ```
-Initialise les répertoires physiques `Sandbox1/` et `storage_hm/` s'ils n'existent pas, et charge les variables d'environnement de sécurité.
+Initialise le bac à sable (`~/.sandbox1/`) et le stockage (`storage_hm/`) s'ils n'existent pas, et charge les variables d'environnement de sécurité.
 
 ---
 
@@ -56,7 +56,7 @@ Initialise les répertoires physiques `Sandbox1/` et `storage_hm/` s'ils n'exist
 public isInSandbox(targetPath: string, currentCwd?: string): boolean
 ```
 
-Vérifie si un chemin cible résolu (en tenant compte des liens symboliques et des chemins relatifs) se situe strictement à l'intérieur de `Sandbox1/` ou `storage_hm/`.
+Vérifie si un chemin cible résolu (en tenant compte des liens symboliques et des chemins relatifs) se situe strictement à l'intérieur du bac à sable ou du stockage.
 
 **Paramètres :**
 | Paramètre | Type | Obligatoire | Défaut | Description |
@@ -162,8 +162,8 @@ Traite les réponses conversationnelles en langage naturel dans le fil de discus
 
 | Variable d'Environnement | Type | Défaut | Description |
 | :--- | :--- | :--- | :--- |
-| `SANDBOX_DIR` | `string` | `./Sandbox1` | Chemin absolu ou relatif vers le dossier de travail volatile. |
-| `STORAGE_DIR` | `string` | `./storage_hm` | Chemin absolu ou relatif vers le dossier de stockage persistant. |
+| `HIVE_SANDBOX_DIR`, puis `SANDBOX_DIR` | `string` | `~/.sandbox1` | Dossier de travail de l'agent. |
+| `STORAGE_DIR` | `string` | `~/.sandbox1/storage_hm` | Dossier de stockage persistant, lié à `storage_hm` dans le bac à sable s'il est externe. |
 | `SECURITY_HUB_ID` | `string` | `""` | Identifiant du groupe de sécurité d'administration (Logique 1). |
 | `SECURITY_TRANSPORT` | `string` | `"whatsapp"` | Transport utilisé pour notifier le hub d'administration. |
 
@@ -173,7 +173,7 @@ Traite les réponses conversationnelles en langage naturel dans le fil de discus
 import { permissionManager } from '../../src/core/security/PermissionManager.js';
 
 // 1. Validation de chemin
-const isSafe = permissionManager.isInSandbox('Sandbox1/output.txt');
+const isSafe = permissionManager.isInSandbox('output.txt', permissionManager.sandboxDir);
 console.log('Chemin autorisé:', isSafe); // true
 
 // 2. Validation de commande

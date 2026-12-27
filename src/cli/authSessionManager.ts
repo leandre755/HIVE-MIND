@@ -1,14 +1,12 @@
-import { resolve, join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { resolveEnvFilePath, resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import {
   safeExistsSync,
+  safeMkdirSync,
   safeReadFileSync,
   safeWriteFileSync,
   safeRemoveDirectorySync,
 } from '../utils/safeFs.js';
-
-const ROOT_DIR = process.cwd();
-const ENV_PATH = resolve(ROOT_DIR, '.env');
-const WA_SESSION_DIR = resolve(ROOT_DIR, 'session');
 
 export interface AccountConnectionStatus {
   whatsapp: boolean;
@@ -53,9 +51,10 @@ function parseEnvLine(line: string, targetKey: string): string | null {
  * Parcourt le fichier .env pour trouver la valeur d'une clé.
  */
 function readKeyFromEnvFile(key: string): string {
-  if (!safeExistsSync(ENV_PATH)) return '';
+  const envPath = resolveEnvFilePath();
+  if (!safeExistsSync(envPath)) return '';
   try {
-    const content = safeReadFileSync(ENV_PATH, 'utf-8');
+    const content = safeReadFileSync(envPath, 'utf-8');
     const lines = content.split('\n');
     for (const line of lines) {
       const val = parseEnvLine(line, key);
@@ -117,10 +116,11 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
   const key = sanitizeEnvString(rawKey);
   const value = rawValue !== null ? sanitizeEnvString(rawValue) : null;
 
+  const envPath = resolveEnvFilePath();
   let lines: string[] = [];
-  if (safeExistsSync(ENV_PATH)) {
+  if (safeExistsSync(envPath)) {
     try {
-      lines = safeReadFileSync(ENV_PATH, 'utf-8').split('\n');
+      lines = safeReadFileSync(envPath, 'utf-8').split('\n');
     } catch {
       lines = [];
     }
@@ -132,7 +132,8 @@ export function updateEnvVariable(rawKey: string, rawValue: string | null): void
     newLines.push(`${key}=${value}`);
   }
 
-  safeWriteFileSync(ENV_PATH, newLines.join('\n'));
+  safeMkdirSync(dirname(envPath), { recursive: true });
+  safeWriteFileSync(envPath, newLines.join('\n'), { mode: 0o600 });
 
   if (value === null || value.length === 0) {
     Reflect.deleteProperty(process.env, key);
@@ -201,7 +202,7 @@ export async function verifyDiscordToken(token: string): Promise<VerificationRes
  * Exige STRICTEMENT registered === true et me.id pour éliminer les faux positifs lors de la génération du code de couplage.
  */
 export function isWhatsAppConnected(): boolean {
-  const credsPath = join(WA_SESSION_DIR, 'creds.json');
+  const credsPath = join(resolveWhatsAppSessionDir(), 'creds.json');
   if (!safeExistsSync(credsPath)) return false;
   try {
     const content = safeReadFileSync(credsPath, 'utf-8');
@@ -237,9 +238,17 @@ export function areAllAccountsConnected(): boolean {
 }
 
 export function disconnectWhatsApp(): void {
-  if (safeExistsSync(WA_SESSION_DIR)) {
+  const portableDir = resolveWhatsAppSessionDir();
+  removeWhatsAppSession(portableDir);
+  // Une ancienne copie à la racine du dépôt redeviendrait active et annulerait la déconnexion
+  const remainingDir = resolveWhatsAppSessionDir();
+  if (remainingDir !== portableDir) removeWhatsAppSession(remainingDir);
+}
+
+function removeWhatsAppSession(sessionDir: string): void {
+  if (safeExistsSync(sessionDir)) {
     try {
-      safeRemoveDirectorySync(WA_SESSION_DIR);
+      safeRemoveDirectorySync(sessionDir);
     } catch (e: unknown) {
       console.error(
         '[AuthSessionManager] Erreur lors de la suppression du dossier session WhatsApp:',

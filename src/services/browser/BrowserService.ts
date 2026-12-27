@@ -9,6 +9,7 @@ import {
   BrowserExecOptions,
   RefInfo,
 } from './types.js';
+import { resolveDataDir } from '../../config/ConfigPathResolver.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,9 +38,8 @@ export class BrowserService {
 
   private constructor() {
     // Initialize screenshot directory
-    const storageDir = process.env.STORAGE_DIR || join(process.cwd(), 'storage_hm');
     this.screenshotDir =
-      process.env.AGENT_BROWSER_SCREENSHOT_DIR || join(storageDir, 'screenshots');
+      process.env.AGENT_BROWSER_SCREENSHOT_DIR || join(resolveDataDir('storage'), 'screenshots');
 
     if (!safeExistsSync(this.screenshotDir)) {
       safeMkdirSync(this.screenshotDir, { recursive: true });

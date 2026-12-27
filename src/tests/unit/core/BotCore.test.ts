@@ -1,3 +1,4 @@
+import { resolveTempDir } from '../../../config/ConfigPathResolver.js';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
 process.env.SUPABASE_URL = 'http://localhost:54321';
@@ -184,12 +185,7 @@ describe('BotCore (Orchestration Core Integration)', () => {
       )._downloadMediaDocumentNotice(msg, 'UserTest', 'chat123');
 
       const path = await import('path');
-      const filePath = path.join(
-        process.cwd(),
-        'hm_storage',
-        'tmp_download',
-        'already_deleted.txt',
-      );
+      const filePath = path.join(resolveTempDir('downloads'), 'already_deleted.txt');
       const { safeUnlink } = await import('../../../utils/safeFs.js');
       await safeUnlink(filePath).catch(() => {});
 

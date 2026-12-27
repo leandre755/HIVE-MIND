@@ -3,10 +3,17 @@
  * Système de verrouillage par PID pour éviter les instances multiples
  */
 
-import { safeExistsSync, safeReadFileSync, safeWriteFileSync, safeUnlinkSync } from './safeFs.js';
+import {
+  safeExistsSync,
+  safeMkdirSync,
+  safeReadFileSync,
+  safeUnlinkSync,
+  safeWriteFileSync,
+} from './safeFs.js';
 import path from 'path';
+import { resolveDataDir } from '../config/ConfigPathResolver.js';
 
-const PID_FILE = path.join(process.cwd(), '.hive-mind.pid');
+const resolvePidFile = (): string => path.join(resolveDataDir(), 'hive-mind.pid');
 
 function getRunningPid(filePath: string): number | undefined {
   if (!safeExistsSync(filePath)) return undefined;
@@ -33,7 +40,8 @@ function getRunningPid(filePath: string): number | undefined {
  * @throws {Error} Si une autre instance est déjà en cours.
  */
 export function acquireLock(): void {
-  const oldPid = getRunningPid(PID_FILE);
+  const pidFile = resolvePidFile();
+  const oldPid = getRunningPid(pidFile);
   if (oldPid) {
     console.error(
       `\x1b[31m[CRITICAL] Another instance of HIVE-MIND is already running (PID: ${oldPid}).\x1b[0m`,
@@ -44,22 +52,24 @@ export function acquireLock(): void {
     process.exit(1);
   }
 
-  if (safeExistsSync(PID_FILE)) {
+  if (safeExistsSync(pidFile)) {
     console.log('[Startup] Found stale PID file. Cleaning up...');
   }
-  safeWriteFileSync(PID_FILE, process.pid.toString());
+  safeMkdirSync(path.dirname(pidFile), { recursive: true });
+  safeWriteFileSync(pidFile, process.pid.toString());
 }
 
 /**
  * Libère le verrou PID en supprimant le fichier .pid
  */
 export function releaseLock(): void {
+  const pidFile = resolvePidFile();
   try {
-    if (safeExistsSync(PID_FILE)) {
-      const content = safeReadFileSync(PID_FILE, 'utf8');
+    if (safeExistsSync(pidFile)) {
+      const content = safeReadFileSync(pidFile, 'utf8');
       const currentPid = parseInt(content, 10);
       if (currentPid === process.pid) {
-        safeUnlinkSync(PID_FILE);
+        safeUnlinkSync(pidFile);
       }
     }
   } catch {
@@ -71,9 +81,10 @@ export function releaseLock(): void {
  * Vérifie si un verrou existe et est valide
  */
 export function isLocked(): boolean {
-  if (!safeExistsSync(PID_FILE)) return false;
+  const pidFile = resolvePidFile();
+  if (!safeExistsSync(pidFile)) return false;
   try {
-    const content = safeReadFileSync(PID_FILE, 'utf8');
+    const content = safeReadFileSync(pidFile, 'utf8');
     const oldPid = parseInt(content, 10);
     process.kill(oldPid, 0);
     return true;

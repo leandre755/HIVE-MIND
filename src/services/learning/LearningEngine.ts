@@ -1,10 +1,12 @@
-import { safeReaddir, safeReadFile } from '../../utils/safeFs.js';
-import { join, basename } from 'path';
 import { providerRouter } from '../../providers/index.js';
 import { factsMemory } from '../memory.js';
 import { workingMemory } from '../workingMemory.js';
 import { tryParseJson } from '../../utils/ResponseFormatEnforcer.js';
 import { eventBus, BotEvents } from '../../core/events.js';
+import { readSkillFiles } from './skillFiles.js';
+
+/** Chargées en permanence par `TieredContextLoader`, donc jamais routées. */
+const SURVIVAL_CATEGORY = 'survival';
 
 interface ExtractedInsight {
   readonly type: string;
@@ -128,49 +130,18 @@ Few-shot examples:
   },
 
   async getAllExpertSkills(): Promise<SkillDefinition[]> {
-    const skillsDir = join(process.cwd(), 'skills');
-    const skills: SkillDefinition[] = [];
-    try {
-      const entries = (await safeReaddir(skillsDir, {
-        withFileTypes: true,
-      })) as import('fs').Dirent[];
-      const directories = entries.filter((e) => e.isDirectory() && e.name !== 'survival');
-
-      for (const dir of directories) {
-        const skillPath = join(skillsDir, dir.name);
-        let skillFileContent = '';
-        let filePath = '';
-
-        try {
-          filePath = join(skillPath, 'SKILL.md');
-          skillFileContent = await safeReadFile(filePath);
-        } catch {
-          try {
-            filePath = join(skillPath, 'skill.md');
-            skillFileContent = await safeReadFile(filePath);
-          } catch {
-            continue;
-          }
-        }
-
-        const frontmatterMatch = skillFileContent.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-        if (frontmatterMatch) {
-          const rawYaml = frontmatterMatch[1];
-          const relativePath = join('skills', dir.name, basename(filePath));
-          const yamlBlock = `---\n${rawYaml.trim()}\npath: "${relativePath}"\n---`;
-          const parsed = parseYamlFrontmatter(rawYaml);
-          skills.push({
-            name: parsed.name || dir.name,
-            description: parsed.description || '',
-            path: relativePath,
-            yamlBlock,
-          });
-        }
-      }
-    } catch (error) {
-      console.error('[LearningEngine] Error reading expert skills:', extractErrorMessage(error));
-    }
-    return skills;
+    const skillFiles = await readSkillFiles();
+    return skillFiles
+      .filter(({ directoryName }) => directoryName !== SURVIVAL_CATEGORY)
+      .map(({ directoryName, frontmatter, path }) => {
+        const parsed = parseYamlFrontmatter(frontmatter);
+        return {
+          name: parsed.name || directoryName,
+          description: parsed.description || '',
+          path,
+          yamlBlock: `---\n${frontmatter}\npath: "${path}"\n---`,
+        };
+      });
   },
 
   async routeSkills(

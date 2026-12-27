@@ -1,6 +1,7 @@
 // tests/unit/utils/pidLock.test.ts
 import { describe, it, beforeAll, afterAll, expect } from '@jest/globals';
 import path from 'node:path';
+import { resolveDataDir } from '../../../config/ConfigPathResolver.js';
 import { acquireLock, releaseLock, isLocked } from '../../../utils/pidLock.js';
 import {
   safeExistsSync,
@@ -9,7 +10,7 @@ import {
   safeWriteFileSync,
 } from '../../../utils/safeFs.js';
 
-const PID_FILE = path.join(process.cwd(), '.hive-mind.pid');
+const PID_FILE = path.join(resolveDataDir(), 'hive-mind.pid');
 
 describe('pidLock.ts unit tests', () => {
   beforeAll(() => {

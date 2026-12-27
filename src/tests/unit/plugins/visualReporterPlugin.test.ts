@@ -122,6 +122,7 @@ jest.unstable_mockModule('fs/promises', () => fsPromisesMock);
 jest.unstable_mockModule('node:fs/promises', () => fsPromisesMock);
 
 let VisualReporterPlugin: typeof import('../../../plugins/tools/visual_reporter/index.js').default;
+let resolveTempDir: typeof import('../../../config/ConfigPathResolver.js').resolveTempDir;
 let CleanupService: typeof import('../../../services/cleanup.js').CleanupService;
 
 const restoreFsMocksToDefaults = () => {
@@ -141,6 +142,8 @@ const restoreFsMocksToDefaults = () => {
 beforeAll(async () => {
   const vrMod = await import('../../../plugins/tools/visual_reporter/index.js');
   VisualReporterPlugin = vrMod.default;
+  // Import tardif : le résolveur charge safeFs, qui doit recevoir les modules fs simulés
+  ({ resolveTempDir } = await import('../../../config/ConfigPathResolver.js'));
   const cleanupMod = await import('../../../services/cleanup.js');
   CleanupService = cleanupMod.CleanupService;
 });
@@ -401,12 +404,12 @@ describe('CleanupService', () => {
   });
 
   it('recursively deletes expired temp PDFs while skipping ENOENT, stat errors, symlinks, and .gitkeep', async () => {
-    const cwdTempDir = path.resolve('temp');
-    const subDir = path.resolve('temp', 'sub');
+    const tempDir = resolveTempDir();
+    const subDir = path.join(tempDir, 'sub');
     const rootEntries = ['gone.pdf', 'err.pdf', 'sym.pdf', '.gitkeep', 'sub', 'old.pdf'];
 
     fsReaddirSync.mockImplementation((dirPath: string) => {
-      if (dirPath === cwdTempDir) return rootEntries;
+      if (dirPath === tempDir) return rootEntries;
       if (dirPath === subDir) return ['sub.pdf'];
       return ['leak.pdf'];
     });
@@ -418,7 +421,7 @@ describe('CleanupService', () => {
       if (targetPath.endsWith('err.pdf')) {
         throw new Error('perm');
       }
-      if (targetPath === cwdTempDir || targetPath === subDir) {
+      if (targetPath === tempDir || targetPath === subDir) {
         return makeDirStat(false);
       }
       if (targetPath.endsWith('old.pdf') || targetPath.endsWith('sub.pdf')) {
@@ -429,25 +432,25 @@ describe('CleanupService', () => {
 
     await new CleanupService().run();
 
-    expect(fsReaddirSync.mock.calls).toEqual([[cwdTempDir], [subDir]]);
+    expect(fsReaddirSync.mock.calls).toEqual([[tempDir], [subDir]]);
     expect(fsUnlinkSync.mock.calls).toEqual([
       [path.join(subDir, 'sub.pdf')],
-      [path.join(cwdTempDir, 'old.pdf')],
+      [path.join(tempDir, 'old.pdf')],
     ]);
   });
 
   it('skips recursive descent if a subdirectory becomes a symlink before re-stat', async () => {
-    const cwdTempDir = path.resolve(process.cwd(), 'temp');
-    const subDir = path.join(cwdTempDir, 'raced_dir');
+    const tempDir = resolveTempDir();
+    const subDir = path.join(tempDir, 'raced_dir');
     let subDirStatCount = 0;
 
     fsReaddirSync.mockImplementation((dirPath: string) => {
-      if (dirPath === cwdTempDir) return ['raced_dir'];
+      if (dirPath === tempDir) return ['raced_dir'];
       return ['should_not_read.pdf'];
     });
 
     fsLstatSync.mockImplementation((targetPath: string) => {
-      if (targetPath === cwdTempDir) return makeDirStat(false);
+      if (targetPath === tempDir) return makeDirStat(false);
       if (targetPath === subDir) {
         subDirStatCount++;
         return makeDirStat(subDirStatCount > 1);
@@ -457,7 +460,7 @@ describe('CleanupService', () => {
 
     await new CleanupService().run();
 
-    expect(fsReaddirSync.mock.calls).toEqual([[cwdTempDir]]);
+    expect(fsReaddirSync.mock.calls).toEqual([[tempDir]]);
     expect(fsUnlinkSync).not.toHaveBeenCalled();
   });
 });

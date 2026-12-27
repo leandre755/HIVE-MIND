@@ -51,6 +51,7 @@ import { permissionManager } from './security/PermissionManager.js';
 import { blueprintManager, AgentBlueprint } from './blueprint/AgentBlueprint.js';
 import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
+import { resolveTempDir } from '../config/ConfigPathResolver.js';
 
 // DTC Phase 1: Les admins globaux sont maintenant dans Supabase via adminService
 // Le chargement se fait de manière asynchrone dans init()
@@ -1229,7 +1230,7 @@ export class BotCore {
 
       const path = await import('path');
 
-      const downloadDir = path.join(process.cwd(), 'hm_storage', 'tmp_download');
+      const downloadDir = resolveTempDir('downloads');
       await safeMkdir(downloadDir, { recursive: true });
 
       const safeFileName = path.basename(originalFileName).replace(/[^a-zA-Z0-9.\-_ ()]/g, '_');

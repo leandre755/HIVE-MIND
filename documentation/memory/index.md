@@ -12,7 +12,7 @@ Le domaine Mémoire & Cognition s'articule autour de trois sous-systèmes compl�
    Articule une mémoire vive de travail en cache chaud (Redis L1 / RAM) avec calcul de vélocité conversationnelle, un gestionnaire d'actions multi-tours suspendues (`ActionMemory`), une mémoire sémantique vectorielle à long terme (Supabase L2 avec `pgvector`), et un modèle mathématique de décroissance d'Ebbinghaus couplé à une consolidation cognitive en *Gists*.
 
 2. **SS-19 : Moteur d'Apprentissage & Synthèse Cognitive (`maple-dream-reflection-*`)**  
-   Assure l'extraction d'insights non-supervisés selon la taxonomie tripartite MAPLE (`[fact]`, `[pref]`, `[goal]`), le routage dynamique de compétences expertes, l'auto-réflexion périodique nocturne (`DreamService`) écrivant dans `persona/lessons_learned.md`, le tissage de graphe relationnel (`KnowledgeWeaver` & `GraphMemory`), et le suivi de conscience GWT (`ConsciousnessService`).
+   Assure l'extraction d'insights non-supervisés selon la taxonomie tripartite MAPLE (`[fact]`, `[pref]`, `[goal]`), le routage dynamique de compétences expertes, l'auto-réflexion périodique nocturne (`DreamService`) écrivant dans `~/.hivemind/data/persona/lessons_learned.md`, le tissage de graphe relationnel (`KnowledgeWeaver` & `GraphMemory`), et le suivi de conscience GWT (`ConsciousnessService`).
 
 3. **SS-20 : Base de Données Vectorielle Multimodale Locale (`local-vectordb-*`)**  
    Fournit une infrastructure vectorielle 100% in-process et locale, exploitant `gemini-embedding-2` en dimension 3072, un index en mémoire HNSW (`hnswlib-node`) avec métrique $L_2$, une persistance transactionnelle duale dans `mediaDB/` (`media_vectors.dat` + `media_embeddings.json`), et un moteur de recherche cross-modale texte/image/fichier.

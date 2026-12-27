@@ -2,6 +2,8 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { EventEmitter } from 'events';
 import * as path from 'path';
+import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
+import { resolveNodeModulesDirs } from '../../../config/workspacePaths.js';
 import { safeExistsSync, safeMkdirSync } from '../../../utils/safeFs.js';
 
 /**
@@ -12,9 +14,7 @@ export class PersistentShell extends EventEmitter {
   private static readonly SENTINEL_PATTERN = /__HIVE_MIND_SHELL_DONE__(\d+)\|([^\n\r]+)/;
   private shell: ChildProcessWithoutNullStreams | null = null;
   private outputBuffer: string = '';
-  private currentCwd: string = process.env.SANDBOX_DIR
-    ? path.resolve(process.env.SANDBOX_DIR)
-    : path.resolve(process.cwd(), 'Sandbox1');
+  private currentCwd: string = resolveSandboxDir();
   private sentinel: string = '__HIVE_MIND_SHELL_DONE__';
   private isExecuting: boolean = false;
   private isDisposed: boolean = false;
@@ -31,9 +31,16 @@ export class PersistentShell extends EventEmitter {
     this._initShell();
   }
 
+  /** Hors de l'arbre du projet, `require()` ne trouve plus ses dépendances sans NODE_PATH. */
+  private static _buildNodePath(): string {
+    return [process.env.NODE_PATH, ...resolveNodeModulesDirs()]
+      .filter(Boolean)
+      .join(path.delimiter);
+  }
+
   private _initShell() {
     this.shell = spawn('/bin/bash', ['-i'], {
-      env: { ...process.env, PS1: '' },
+      env: { ...process.env, PS1: '', NODE_PATH: PersistentShell._buildNodePath() },
       cwd: this.currentCwd,
       shell: false,
     });
