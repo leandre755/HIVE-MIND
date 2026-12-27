@@ -12,8 +12,12 @@ import {
 } from './safeFs.js';
 import path from 'path';
 import { resolveDataDir } from '../config/ConfigPathResolver.js';
+import { PACKAGE_ROOT } from '../config/workspacePaths.js';
 
 const resolvePidFile = (): string => path.join(resolveDataDir(), 'hive-mind.pid');
+
+/** Une version antérieure encore lancée depuis les sources tient son verrou ici. */
+const LEGACY_PID_FILE = path.join(PACKAGE_ROOT, '.hive-mind.pid');
 
 function getRunningPid(filePath: string): number | undefined {
   if (!safeExistsSync(filePath)) return undefined;
@@ -41,10 +45,11 @@ function getRunningPid(filePath: string): number | undefined {
  */
 export function acquireLock(): void {
   const pidFile = resolvePidFile();
-  const oldPid = getRunningPid(pidFile);
-  if (oldPid) {
+  for (const lockFile of [pidFile, LEGACY_PID_FILE]) {
+    const oldPid = getRunningPid(lockFile);
+    if (!oldPid) continue;
     console.error(
-      `\x1b[31m[CRITICAL] Another instance of HIVE-MIND is already running (PID: ${oldPid}).\x1b[0m`,
+      `\x1b[31m[CRITICAL] Another instance of HIVE-MIND is already running (PID: ${oldPid}, lock: ${lockFile}).\x1b[0m`,
     );
     console.error(
       '\x1b[31m[CRITICAL] Starting a second instance would cause WhatsApp session conflicts.\x1b[0m',

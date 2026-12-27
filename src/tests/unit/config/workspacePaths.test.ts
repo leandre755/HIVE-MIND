@@ -6,6 +6,7 @@ import * as safeFs from '../../../utils/safeFs.js';
 
 const existingPaths = new Set<string>();
 const removeDirectory = jest.fn<(path: string) => void>(safeFs.safeRemoveDirectorySync);
+const readFile = jest.fn<typeof safeFs.safeReadFileSync>(safeFs.safeReadFileSync);
 const symlink = jest.fn<typeof safeFs.safeSymlinkSync>(safeFs.safeSymlinkSync);
 const fakeExists = jest.fn<(path: string) => boolean>((path) => existingPaths.has(path));
 
@@ -16,11 +17,13 @@ jest.unstable_mockModule('node:os', () => osMock);
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
   ...safeFs,
   safeRemoveDirectorySync: (path: string) => removeDirectory(path),
+  safeReadFileSync: readFile,
   safeSymlinkSync: symlink,
   safeExistsSync: (path: string) => fakeExists(path) || safeFs.safeExistsSync(path),
 }));
 
 const paths = await import('../../../config/workspacePaths.js');
+const { acquireLock } = await import('../../../utils/pidLock.js');
 const { disconnectDiscord, disconnectWhatsApp, isDiscordConnected } =
   await import('../../../cli/authSessionManager.js');
 const { resolveDataDir, resolveSandboxDir } = await import('../../../config/ConfigPathResolver.js');
@@ -326,6 +329,19 @@ it('connects then disconnects Discord in the chosen .env, keeping other variable
   disconnectDiscord();
   expect(isDiscordConnected()).toBe(false);
   expect(safeFs.safeReadFileSync(join(root, 'custom.env'))).toContain('OTHER=kept');
+});
+
+it('refuses to start while an older version runs from the checkout', () => {
+  existingPaths.add(join(paths.PACKAGE_ROOT, '.hive-mind.pid'));
+  readFile.mockReturnValueOnce(String(process.pid));
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('exit');
+  });
+
+  expect(() => acquireLock()).toThrow('exit');
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('.hive-mind.pid'));
+  expect(safeFs.safeExistsSync(join(resolveDataDir(), 'hive-mind.pid'))).toBe(false);
 });
 
 it('merges bundled skills with user skills, which win on the same name', async () => {
