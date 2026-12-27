@@ -1,21 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
+import * as os from 'node:os';
 import { join, resolve } from 'node:path';
 import * as safeFs from '../../../utils/safeFs.js';
 
 const existingPaths = new Set<string>();
 const removeDirectory = jest.fn<(path: string) => void>(safeFs.safeRemoveDirectorySync);
+const symlink = jest.fn<typeof safeFs.safeSymlinkSync>(safeFs.safeSymlinkSync);
 const fakeExists = jest.fn<(path: string) => boolean>((path) => existingPaths.has(path));
 
+const homedir = jest.fn<() => string>(os.homedir);
+const osMock = { ...os, homedir, default: { ...os, homedir } };
+jest.unstable_mockModule('os', () => osMock);
+jest.unstable_mockModule('node:os', () => osMock);
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
   ...safeFs,
   safeRemoveDirectorySync: (path: string) => removeDirectory(path),
+  safeSymlinkSync: symlink,
   safeExistsSync: (path: string) => fakeExists(path) || safeFs.safeExistsSync(path),
 }));
 
 const paths = await import('../../../config/workspacePaths.js');
-const { disconnectWhatsApp } = await import('../../../cli/authSessionManager.js');
+const { disconnectWhatsApp, isDiscordConnected } =
+  await import('../../../cli/authSessionManager.js');
 const { resolveDataDir, resolveSandboxDir } = await import('../../../config/ConfigPathResolver.js');
 const { PermissionManager } = await import('../../../core/security/PermissionManager.js');
 const { transportManager } = await import('../../../core/transport/TransportManager.js');
@@ -44,8 +51,9 @@ const write = (path: string, content = 'x'): string => {
 
 beforeEach(() => {
   PATH_VARIABLES.forEach((name) => Reflect.deleteProperty(process.env, name));
-  root = join(safeFs.safeRealPathSync(tmpdir()), `hive-paths-${randomUUID()}`);
+  root = join(safeFs.safeRealPathSync(os.tmpdir()), `hive-paths-${randomUUID()}`);
   safeFs.safeMkdirSync(root, { recursive: true });
+  homedir.mockReturnValue(root);
   process.env.HIVE_HOME_DIR = join(root, 'home');
   process.env.HIVE_SANDBOX_DIR = join(root, 'sandbox');
 });
@@ -176,6 +184,37 @@ describe('PermissionManager', () => {
     expect(() => manager.resolveAgentPath(join(root, 'private'))).toThrow(/outside allowed root/);
   });
 
+  it('replaces an empty storage_hm directory by the link', () => {
+    safeFs.safeMkdirSync(join(root, 'sandbox', 'storage_hm'), { recursive: true });
+    process.env.STORAGE_DIR = join(root, 'storage');
+    const manager = new PermissionManager();
+    write(join(manager.sandboxDir, 'storage_hm', 'note.txt'), 'hello');
+
+    expect(safeFs.safeReadFileSync(join(root, 'storage', 'note.txt'))).toBe('hello');
+  });
+
+  it('still starts when the link cannot be created', () => {
+    process.env.STORAGE_DIR = join(root, 'storage');
+    symlink.mockImplementationOnce(() => {
+      throw new Error('EPERM');
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const manager = new PermissionManager();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('EPERM'));
+    expect(manager.validateFileWrite(join(root, 'storage', 'x.txt')).result).toBe(true);
+  });
+
+  it('tells where to move the content of an old Sandbox1', () => {
+    Reflect.deleteProperty(process.env, 'HIVE_SANDBOX_DIR');
+    existingPaths.add(join(paths.PACKAGE_ROOT, 'Sandbox1'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const manager = new PermissionManager();
+
+    expect(manager.sandboxDir).toBe(join(root, '.sandbox1'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(manager.sandboxDir));
+  });
+
   it('never replaces a storage_hm directory that holds files', () => {
     const note = write(join(root, 'sandbox', 'storage_hm', 'note.txt'), 'keep');
     process.env.STORAGE_DIR = join(root, 'storage');
@@ -262,6 +301,17 @@ it('disconnecting WhatsApp also removes the old copy of the session', () => {
   removeDirectory.mockImplementation(safeFs.safeRemoveDirectorySync);
 
   expect(removed).toEqual([portableSession, sourceSession]);
+});
+
+it('works without a user skills directory', async () => {
+  expect((await readSkillFiles()).length).toBeGreaterThan(0);
+  expect(await readSkillFiles('missing-category')).toEqual([]);
+});
+
+it('reports Discord as disconnected when no .env exists', () => {
+  process.env.HIVE_ENV_FILE = join(root, 'missing.env');
+  Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
+  expect(isDiscordConnected()).toBe(false);
 });
 
 it('merges bundled skills with user skills, which win on the same name', async () => {
