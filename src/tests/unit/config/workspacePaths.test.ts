@@ -21,7 +21,7 @@ jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
 }));
 
 const paths = await import('../../../config/workspacePaths.js');
-const { disconnectWhatsApp, isDiscordConnected } =
+const { disconnectDiscord, disconnectWhatsApp, isDiscordConnected } =
   await import('../../../cli/authSessionManager.js');
 const { resolveDataDir, resolveSandboxDir } = await import('../../../config/ConfigPathResolver.js');
 const { PermissionManager } = await import('../../../core/security/PermissionManager.js');
@@ -312,6 +312,16 @@ it('reports Discord as disconnected when no .env exists', () => {
   process.env.HIVE_ENV_FILE = join(root, 'missing.env');
   Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
   expect(isDiscordConnected()).toBe(false);
+});
+
+it('connects then disconnects Discord in the chosen .env, keeping other variables', () => {
+  Reflect.deleteProperty(process.env, 'DISCORD_TOKEN');
+  process.env.HIVE_ENV_FILE = write(join(root, 'custom.env'), 'OTHER=kept\nDISCORD_TOKEN=dummy\n');
+  expect(isDiscordConnected()).toBe(true);
+
+  disconnectDiscord();
+  expect(isDiscordConnected()).toBe(false);
+  expect(safeFs.safeReadFileSync(join(root, 'custom.env'))).toContain('OTHER=kept');
 });
 
 it('merges bundled skills with user skills, which win on the same name', async () => {
