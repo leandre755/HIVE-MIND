@@ -92,7 +92,8 @@ async function resolveFilePaths(searchPaths: string[]): Promise<string[]> {
 
 async function expandDirectory(dirPath: string, filePaths: string[]): Promise<void> {
   try {
-    const findArgs = [dirPath, '-maxdepth', '3', '-type', 'f', '('];
+    // -H : `storage_hm` est un lien quand le stockage est externe
+    const findArgs = ['-H', dirPath, '-maxdepth', '3', '-type', 'f', '('];
     const extensions = Object.keys(LANGUAGE_MAP);
     extensions.forEach((ext, index) => {
       if (index > 0) findArgs.push('-o');
