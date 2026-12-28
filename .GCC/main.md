@@ -40,6 +40,10 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
+  - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
+- [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.
+  - **Écarté** : continuer sans les services (plantage plus loin sur `actionMemory`, avec un message trompeur).
 - [2026-12-28] **Scripts npm valables sous Linux, macOS et Windows** : `npm start` échouait sous Windows (`NODE_NO_WARNINGS=1` n'existe pas dans `cmd`). Les options passent à `tsx` et `node` en arguments, les variables de test sont fixées dans `src/tests/isolateWorkspace.ts`.
   - **Écarté** : `cross-env` (dépendance de plus pour un besoin couvert par Node et Jest).
 - [2026-12-27] **Session WhatsApp reconnue par `account` ou `registered` (#215)** : Baileys 6.7.24 ne passe `registered` à true que pour un code de couplage (`messages-recv.js:435`), jamais après un scan QR. `isPairedWithPhone` (`src/utils/whatsappCreds.ts`) sert à la connexion, au menu et au transport.

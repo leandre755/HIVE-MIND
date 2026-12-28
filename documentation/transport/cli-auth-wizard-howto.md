@@ -30,7 +30,7 @@ console.log('Configuration terminée. Prêt pour le démarrage du démon.');
 À l'écran, le panneau de statut récapitule l'état actuel de chaque canal :
 ```text
 ┌──────────────────────────┐
-│        🤖 HIVE-MIND       │
+│       🤖 HIVE-MIND       │
 ├──────────────────────────┤
 │  WhatsApp 🔴 Déconnecté  │
 │  Telegram 🟢 Connecté    │

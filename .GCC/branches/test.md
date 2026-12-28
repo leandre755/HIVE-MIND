@@ -991,3 +991,12 @@ Status: **VERIFIED WORKING**
 - Windows 11, Node 26.12, PowerShell : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `6 failed, 1272 passed, 1278 total`, 6 suites en échec, les mêmes qu'avant.
 - Linux (WSL Parrot), Node 22.12 : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `1281 passed`, 3 suites non chargées car `hnswlib-node` n'était pas compilé (`npm ci --ignore-scripts`).
 - Non testé : macOS.
+
+## 📅 Date: 2026-12-28 (Scan réel et démarrage complet)
+
+- **Scan WhatsApp avec un vrai téléphone, fait par le mainteneur sous Windows : réussi.** Code 515, reconnexion, « WhatsApp connecté et authentifié avec succès ».
+- Bugs trouvés par le mainteneur juste après, corrigés : `spawn /bin/bash ENOENT` au démarrage sous Windows ; configuration Supabase incomplète avalée, puis arrêt sur `Service non trouvé` ; cadres du menu et de la bannière décalés.
+- Windows : `npm start` sans configuration s'arrête avec la liste de ce qui manque. Avec des réglages factices et un dossier isolé, le démarrage va au bout (Supabase et WhatsApp en erreur, attendu).
+- Windows, unitaires et intégration : `1 failed, 1339 passed, 1340 total`, 4 suites en échec (`permissionManager` et les trois suites média), contre 6 avant.
+- Linux (WSL Parrot, Node 22.12) : même essai de démarrage réussi, tâches planifiées lancées, arrêt propre. Suites liées à ces corrections : 166/166.
+- Non testé : bot en marche avec un vrai Supabase et WhatsApp, macOS.

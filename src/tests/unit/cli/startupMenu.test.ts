@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import prompts from 'prompts';
 import {
   getAccountStatus,
   areAllAccountsConnected,
@@ -64,6 +65,38 @@ describe('Startup Options Menu CLI & Session Manager', () => {
 
     it('should execute disconnectWhatsApp without throwing', () => {
       expect(() => disconnectWhatsApp()).not.toThrow();
+    });
+  });
+
+  describe('status panel', () => {
+    const ttyOriginal = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY };
+
+    afterEach(() => {
+      process.stdin.isTTY = ttyOriginal.stdin;
+      process.stdout.isTTY = ttyOriginal.stdout;
+      jest.restoreAllMocks();
+    });
+
+    it('should draw every line with the same width, connected or not', async () => {
+      process.env.NODE_ENV = 'development';
+      delete process.env.CI;
+      delete process.env.HEADLESS;
+      delete process.env.DISCORD_TOKEN;
+      process.env.TELEGRAM_BOT_TOKEN = 'token';
+      process.stdin.isTTY = true;
+      process.stdout.isTTY = true;
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+      prompts.inject(['skip']);
+
+      await runStartupMenu();
+
+      const panel = consoleSpy.mock.calls
+        .flatMap(([text]) => String(text).split('\n'))
+        .filter((line) => /^[┌│├└]/.test(line));
+      expect(panel).toHaveLength(7);
+      expect(panel.join('\n')).toContain('🟢 Connecté');
+      expect(panel.join('\n')).toContain('🔴 Déconnecté');
+      expect(new Set(panel.map((line) => line.length))).toEqual(new Set([28]));
     });
   });
 

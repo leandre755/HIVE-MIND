@@ -439,6 +439,8 @@ export class BotCore {
       startupDisplay.success('config');
     } catch (e: unknown) {
       startupDisplay.error('config', e instanceof Error ? e.message : String(e));
+      // Sans configuration, aucun service n'est enregistré : la suite planterait plus loin.
+      throw e;
     }
 
     startupDisplay.loading('redis');

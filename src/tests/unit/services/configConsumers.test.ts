@@ -22,6 +22,7 @@ import {
 import { QuotaManager } from '../../../services/quotaManager.js';
 import { VoiceProvider } from '../../../services/voice/voiceProvider.js';
 import {
+  MissingConfigurationError,
   ServiceContainer,
   countConfiguredAiKeys,
   isRedisConfigured,
@@ -255,6 +256,21 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
       familles_ia: { gemini: 'test-gemini-key-val' },
     });
     expect(() => loadContainerConfig()).toThrow(/Configuration Supabase manquante ou incomplète/);
+  });
+
+  it('should list every missing setting at once', () => {
+    clearEnv(
+      'SUPABASE_URL',
+      'SUPABASE_KEY',
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'GEMINI_KEY',
+      'OPENAI_KEY',
+      'HF_TOKEN',
+      'HUGGINGFACE_KEY',
+    );
+    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'empty_creds.json', {});
+    expect(() => loadContainerConfig()).toThrow(MissingConfigurationError);
+    expect(() => loadContainerConfig()).toThrow(/Supabase[\s\S]*Aucune clé API[\s\S]*\.env/);
   });
 
   it('should throw clear error when no AI keys are configured in ServiceContainer', () => {

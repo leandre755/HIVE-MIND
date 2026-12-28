@@ -1,6 +1,7 @@
 import { readOptionalJson } from '../utils/readOptionalJson.js';
 import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
+import { resolveEnvFilePath } from '../config/workspacePaths.js';
 import { resolveApiKey } from '../config/keyResolver.js';
 import { EmbeddingsService, EmbeddingConfig } from '../services/ai/EmbeddingsService.js';
 import { SemanticMemory, SemanticMemoryDependencies } from '../services/memory/SemanticMemory.js';
@@ -10,6 +11,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { CredentialsSchema, Credentials } from '../config/credentials.schema.js';
 import { ModelsConfigSchema, ModelsConfig } from '../config/config.schema.js';
 import { config as appConfig } from '../config/index.js';
+
+/** Réglage à compléter par l'utilisateur : le message suffit, sans pile d'appels. */
+export class MissingConfigurationError extends Error {
+  constructor(missing: string[]) {
+    super(
+      [
+        'Configuration à compléter :',
+        ...missing.map((item) => `  • ${item}`),
+        `Ajoutez ces valeurs dans ${resolveEnvFilePath()}, puis relancez.`,
+      ].join('\n'),
+    );
+    this.name = 'MissingConfigurationError';
+  }
+}
 
 interface ServiceEntry {
   factory: () => unknown;
@@ -316,54 +331,37 @@ export class ServiceContainer {
     credentials: Credentials;
     modelsConfig: ModelsConfig;
   } {
-    try {
-      const parsedCredentials = CredentialsSchema.parse(
-        readOptionalJson(resolveConfigPath('credentials.json')),
+    const parsedCredentials = CredentialsSchema.parse(
+      readOptionalJson(resolveConfigPath('credentials.json')),
+    );
+    const parsedModelsConfig = ModelsConfigSchema.parse(
+      readOptionalJson(resolveConfigPath('models_config.json')),
+    );
+    parsedCredentials.familles_ia = normalizeFamillesIa(parsedCredentials.familles_ia);
+
+    const supabase = resolveSupabaseCredentials(parsedCredentials);
+    const needsAiKey = mode !== 'minimal';
+    const missing: string[] = [];
+    if (!supabase) {
+      missing.push(
+        'Configuration Supabase manquante ou incomplète : SUPABASE_URL et SUPABASE_KEY sont requis.',
       );
-      const parsedModelsConfig = ModelsConfigSchema.parse(
-        readOptionalJson(resolveConfigPath('models_config.json')),
-      );
-
-      parsedCredentials.familles_ia = normalizeFamillesIa(parsedCredentials.familles_ia);
-
-      // Validation stricte du chargement (0 valeur par défaut)
-      // 1. Supabase requis : url + clé valides (credentials.json ou variables SUPABASE_URL / SUPABASE_KEY)
-      const sbConfig = resolveSupabaseCredentials(parsedCredentials);
-      if (!sbConfig) {
-        throw new Error(
-          '❌ [ServiceContainer] Échec du chargement : Configuration Supabase manquante ou incomplète (supabase.url et supabase.key requis dans credentials.json ou via SUPABASE_URL / SUPABASE_KEY). Démarrage interrompu.',
-        );
-      }
-      parsedCredentials.supabase = sbConfig;
-
-      // 2. Clés IA requises en mode full (ou par défaut) : au moins 1 clé valide (credentials.json sous familles_ia ou variables d\'environnement)
-      if (mode !== 'minimal') {
-        const validKeyCount = countConfiguredAiKeys(parsedCredentials.familles_ia);
-        if (validKeyCount === 0) {
-          throw new Error(
-            "❌ [ServiceContainer] Échec du chargement : Aucune clé API d'IA configurée (au moins 1 clé requise dans credentials.json sous familles_ia ou via les variables d'environnement). Démarrage interrompu.",
-          );
-        }
-      }
-
-      // 3. Redis : optionnel / non-bloquant
-      if (!isRedisConfigured(parsedCredentials)) {
-        console.log(
-          'ℹ️ [ServiceContainer] Redis non configuré : poursuite du démarrage en mode mémoire local (in-memory mock).',
-        );
-      }
-
-      return {
-        credentials: parsedCredentials,
-        modelsConfig: parsedModelsConfig,
-      };
-    } catch (e) {
-      console.error(
-        '[ServiceContainer] Erreur lecture config:',
-        e instanceof Error ? e.message : String(e),
-      );
-      throw e;
     }
+    if (needsAiKey && countConfiguredAiKeys(parsedCredentials.familles_ia) === 0) {
+      missing.push(
+        "Aucune clé API d'IA configurée : une seule suffit, par exemple GEMINI_KEY ou OPENAI_KEY.",
+      );
+    }
+    if (!supabase || missing.length > 0) throw new MissingConfigurationError(missing);
+    parsedCredentials.supabase = supabase;
+
+    if (!isRedisConfigured(parsedCredentials)) {
+      console.log(
+        'ℹ️ [ServiceContainer] Redis non configuré : poursuite du démarrage en mode mémoire local (in-memory mock).',
+      );
+    }
+
+    return { credentials: parsedCredentials, modelsConfig: parsedModelsConfig };
   }
 
   private async registerBaseServices(credentials?: Partial<Credentials>) {
