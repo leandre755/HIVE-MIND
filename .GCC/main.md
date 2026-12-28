@@ -40,6 +40,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-28] **Scripts npm valables sous Linux, macOS et Windows** : `npm start` échouait sous Windows (`NODE_NO_WARNINGS=1` n'existe pas dans `cmd`). Les options passent à `tsx` et `node` en arguments, les variables de test sont fixées dans `src/tests/isolateWorkspace.ts`.
+  - **Écarté** : `cross-env` (dépendance de plus pour un besoin couvert par Node et Jest).
 - [2026-12-27] **Session WhatsApp reconnue par `account` ou `registered` (#215)** : Baileys 6.7.24 ne passe `registered` à true que pour un code de couplage (`messages-recv.js:435`), jamais après un scan QR. `isPairedWithPhone` (`src/utils/whatsappCreds.ts`) sert à la connexion, au menu et au transport.
   - **Écarté** : reconnecter seulement sur 515, comme proposé dans l'issue (la connexion échoue quand même, contre-épreuve faite) ; se fier à `me` (rempli dès la demande du code, avant validation).
 - [2026-12-27] **Image PNG du QR code sans nouvelle dépendance (#216)** : matrice de `qrcode-terminal` (fichiers internes `vendor/QRCode`), PNG écrit avec `node:zlib`.

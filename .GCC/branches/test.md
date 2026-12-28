@@ -984,3 +984,10 @@ Status: **VERIFIED WORKING**
 - Résultat final sur `02def1c` : `6 failed, 1289 passed, 1295 total`.
 - HIVE-MIND-TUI PR 30 : connexion et authentification réussies avec le vrai `TuiServerTransport`.
 - Non testé : démarrage complet du bot, connexion WhatsApp.
+
+## 📅 Date: 2026-12-28 (Scripts npm sur tous les systèmes)
+
+- Bug trouvé par le mainteneur : `npm start` échoue sous Windows (`'NODE_NO_WARNINGS' n'est pas reconnu`). `dev` et les quatre scripts de test avaient le même défaut. Corrigé.
+- Windows 11, Node 26.12, PowerShell : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `6 failed, 1272 passed, 1278 total`, 6 suites en échec, les mêmes qu'avant.
+- Linux (WSL Parrot), Node 22.12 : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `1281 passed`, 3 suites non chargées car `hnswlib-node` n'était pas compilé (`npm ci --ignore-scripts`).
+- Non testé : macOS.
