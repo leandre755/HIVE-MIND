@@ -3,6 +3,13 @@ import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { EventEmitter } from 'events';
 import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
 import { safeExistsSync, safeMkdirSync } from '../../../utils/safeFs.js';
+import { resolveBash } from './resolveBash.js';
+
+const IS_WINDOWS = process.platform === 'win32';
+// Sous Windows, `-i` ajouterait l'invite de Git Bash à chaque résultat.
+const BASH_ARGS = IS_WINDOWS ? [] : ['-i'];
+// `pwd` seul y renverrait `/c/...`, que Node ne sait pas résoudre.
+const PRINT_CWD = IS_WINDOWS ? 'pwd -W' : 'pwd';
 
 /**
  * Manages a persistent Shell process (bash) to maintain state (CWD, Env vars).
@@ -26,11 +33,10 @@ export class PersistentShell extends EventEmitter {
     if (!safeExistsSync(this.currentCwd)) {
       safeMkdirSync(this.currentCwd, { recursive: true });
     }
-    this._initShell();
   }
 
   private _initShell() {
-    this.shell = spawn('/bin/bash', ['-i'], {
+    this.shell = spawn(resolveBash(), BASH_ARGS, {
       env: { ...process.env, PS1: '' },
       cwd: this.currentCwd,
       shell: false,
@@ -46,6 +52,14 @@ export class PersistentShell extends EventEmitter {
       const chunk = data.toString();
       this.outputBuffer += chunk;
       this._checkSentinel();
+    });
+
+    this.shell.on('error', (error) => {
+      this.shell = null;
+      this.isExecuting = false;
+      this.outputBuffer = '';
+      this.executionPromise?.reject(error);
+      this.executionPromise = null;
     });
 
     this.shell.on('exit', (code) => {
@@ -108,6 +122,11 @@ export class PersistentShell extends EventEmitter {
     if (this.isExecuting) {
       throw new Error('The shell is already executing a command.');
     }
+    if (this.isDisposed) {
+      throw new Error('Shell was shut down');
+    }
+    // Démarré à la première commande : le bot doit pouvoir se lancer sans bash.
+    if (!this.shell) this._initShell();
 
     this.isExecuting = true;
     this.outputBuffer = '';
@@ -146,7 +165,7 @@ export class PersistentShell extends EventEmitter {
 
       // Inject command + sentinel echo with exit code and pwd
       // We use ';' to ensure echo runs even if the command fails
-      const fullCommand = `${command}\necho "${this.sentinel}$?|$(pwd)"\n`;
+      const fullCommand = `${command}\necho "${this.sentinel}$?|$(${PRINT_CWD})"\n`;
       this.shell?.stdin.write(fullCommand);
     });
   }

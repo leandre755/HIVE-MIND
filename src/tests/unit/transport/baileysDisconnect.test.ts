@@ -229,6 +229,23 @@ describe('BaileysTransport - connect() error handling', () => {
     expect(baileysTransport.isConnecting).toBe(false);
   });
 
+  it('devrait accepter une session créée par QR code (account présent, registered à false)', async () => {
+    jest
+      .spyOn(baileysTransport as unknown as IBaileysTransport, '_cleanupPreviousSocket')
+      .mockResolvedValue(undefined as unknown as never);
+
+    const { useMultiFileAuthState } = await import('@whiskeysockets/baileys');
+    (
+      useMultiFileAuthState as jest.Mock<(...args: unknown[]) => Promise<unknown>>
+    ).mockResolvedValueOnce({
+      state: { creds: { registered: false, account: { details: 'signed-by-phone' } } },
+      saveCreds: jest.fn<(...args: unknown[]) => unknown>(),
+    });
+
+    await expect(baileysTransport.connect('session')).resolves.toBeUndefined();
+    expect(baileysTransport.sock).toBeTruthy();
+  });
+
   it('devrait réussir à se connecter (happy path pour la couverture)', async () => {
     jest
       .spyOn(baileysTransport as unknown as IBaileysTransport, '_cleanupPreviousSocket')

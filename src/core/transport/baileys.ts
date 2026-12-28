@@ -22,6 +22,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { EventEmitter } from 'events';
 import swarm from '../concurrency/SwarmDispatcher.js';
+import { isPairedWithPhone } from '../../utils/whatsappCreds.js';
 import type { ServiceContainer } from '../ServiceContainer.js';
 import type {
   MessageCallback,
@@ -297,7 +298,7 @@ class BaileysTransport extends EventEmitter {
     // transport est démarré sans session valide (menu skippé en headless/Railway
     // ou Skip sans connexion), on échoue proprement au lieu d'afficher un QR code
     // automatique que personne ne scannera en mode serveur.
-    if (!state.creds.registered) {
+    if (!isPairedWithPhone(state.creds)) {
       this.isConnecting = false;
       throw new Error(
         'Aucune session WhatsApp valide. Connectez-vous via le menu au démarrage (npm start) en TTY local, puis redémarrez.',

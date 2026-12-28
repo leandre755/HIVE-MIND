@@ -54,14 +54,14 @@ describe('whatsappAuthHelper - Connection Handling', () => {
     expect(onReconnect).not.toHaveBeenCalled();
   });
 
-  it('calls onReconnect immediately when registered (status 515 restartRequired)', () => {
+  it('calls onReconnect immediately when paired (status 515 restartRequired)', () => {
     const onReconnect = jest.fn();
     const onFail = jest.fn();
 
     handleConnectionClose(
       createDisconnect(515),
       false,
-      true, // isRegistered = true
+      true, // isPaired = true
       false,
       onReconnect,
       onFail,
@@ -88,7 +88,7 @@ describe('whatsappAuthHelper - Connection Handling', () => {
     expect(onFail).not.toHaveBeenCalled();
   });
 
-  it('calls onFail on unexpected error without registered or pairing flags', () => {
+  it('calls onFail on refusals that a new connection cannot fix', () => {
     const onReconnect = jest.fn();
     const onFail = jest.fn();
 
@@ -104,7 +104,8 @@ describe('whatsappAuthHelper - Connection Handling', () => {
       const reconnect = jest.fn();
       const ctx: SocketContext = {
         mode: 'qr',
-        isRegisteredLive: () => true,
+        isPairedLive: () => true,
+        showQrImage: jest.fn(),
         pairingState: { requested: false },
         isFinishedLive: () => false,
         finish,
@@ -121,7 +122,8 @@ describe('whatsappAuthHelper - Connection Handling', () => {
       const reconnect = jest.fn();
       const ctx: SocketContext = {
         mode: 'pairing',
-        isRegisteredLive: () => true,
+        isPairedLive: () => true,
+        showQrImage: jest.fn(),
         pairingState: { requested: false },
         isFinishedLive: () => false,
         finish,

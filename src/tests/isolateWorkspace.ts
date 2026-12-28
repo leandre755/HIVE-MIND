@@ -16,3 +16,10 @@ Object.keys(process.env)
 
 process.env.HIVE_HOME_DIR = join(workspace, 'home');
 process.env.HIVE_SANDBOX_DIR = join(workspace, 'sandbox');
+
+// Écrase les valeurs du shell : un test ne doit jamais atteindre les vrais services.
+// Défini ici plutôt que dans les scripts npm, dont la syntaxe `VAR=valeur` échoue sous Windows.
+process.env.NODE_ENV = 'test';
+process.env.SUPABASE_URL = 'http://localhost:54321';
+process.env.SUPABASE_KEY = 'dummy';
+process.env.REDIS_URL = 'redis://localhost:6379';

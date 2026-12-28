@@ -89,7 +89,9 @@ Utilisateur                        CLI (whatsappAuthHelper)          Serveurs Wh
 Lors du jumelage WhatsApp sans QR code, la socket WebSocket s'ouvre avant que le chiffrement de bout en bout Noise ne soit entièrement négocié. L'envoi immédiat de la requête `requestPairingCode` provoque un rejet silencieux de l'API WhatsApp. L'application d'un délai fixe de **3 000 ms** après création du socket garantit la stabilisation du canal chiffré avant l'émission de la requête d'association.
 
 ### 3.2. Gestion du Redémarrage Statut 515 (*Restart Required*)
-Dès qu'un code d'association est validé sur le smartphone, WhatsApp met à jour l'état `registered: true` puis ferme immédiatement la connexion avec le statut `515 (restartRequired)`. `whatsappAuthHelper` intercepte spécifiquement ce statut pour réinstancier le socket après 1 500 ms, finalisant l'authentification au lieu de considérer la fermeture comme une erreur.
+Dès que l'association est validée sur le smartphone, Baileys enregistre l'identité signée du compte (`account`), puis WhatsApp ferme immédiatement la connexion avec le statut `515 (restartRequired)`. `whatsappAuthHelper` intercepte spécifiquement ce statut pour réinstancier le socket après 1 500 ms, finalisant l'authentification au lieu de considérer la fermeture comme une erreur.
+
+Le champ `registered` ne suffit pas à reconnaître une session : Baileys ne le passe à `true` que pour un code d'association, jamais après un scan de QR code. `isPairedWithPhone()` accepte donc `registered` ou `account`.
 
 ### 3.3. Protection Anti-Injection CRLF dans le `.env`
 Pour empêcher toute corruption accidentelle ou injection malveillante lors de la mise à jour du fichier `.env`, la fonction `sanitizeEnvString()` filtre systématiquement les caractères `\r` et `\n`, garantissant qu'une valeur de jeton ne peut pas définir subrepticieusement de nouvelles variables d'environnement.
@@ -125,7 +127,7 @@ Le menu interactif détecte automatiquement les environnements non interactifs (
 - Le traitement des commandes de l'agent ou de la TUI.
 
 ### Invariants :
-1. **Validation Stricte de Session WhatsApp** : `isWhatsAppConnected()` exige strictement `registered === true` ET la présence d'un identifiant `me.id` valide dans `creds.json` pour éviter tout faux positif pendant la phase intermédiaire de couplage.
+1. **Validation Stricte de Session WhatsApp** : `isWhatsAppConnected()` exige que le téléphone ait validé l'association (`account` ou `registered === true`) ET la présence d'un identifiant `me.id` valide dans `creds.json` pour éviter tout faux positif pendant la phase intermédiaire de couplage.
 2. **Isolation Pré-Boot** : En cas d'annulation par l'utilisateur (`Ctrl+C`), le processus se termine immédiatement (`process.exit(0)`) sans laisser de socket orpheline ou de fichier temporaire corrompu.
 
 ---

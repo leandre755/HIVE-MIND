@@ -5,6 +5,7 @@
 
 import { botIdentity } from './botIdentity.js';
 import { SingleBar, Presets } from 'cli-progress';
+import { padVisible } from './terminalText.js';
 
 /**
  * En mode TUI (ink-cli), Ink contrôle stdout pour dessiner son interface.
@@ -49,6 +50,17 @@ export interface ModuleResult {
   error?: string;
 }
 
+const LOGO_WIDTH = 71;
+const SUMMARY_WIDTH = 44;
+
+function frame(lines: string[], width: number, color: string): string {
+  const border = '═'.repeat(width);
+  const rows = lines.map((line) => `║${padVisible(line, width)}${color}║`);
+  return [`╔${border}╗`, ...rows, `╚${border}╝`]
+    .map((row) => `${color}${row}${THEME.RESET}`)
+    .join('\n');
+}
+
 /**
  * Génère le logo ASCII HIVE-MIND avec effet 3D
  */
@@ -64,18 +76,13 @@ function generateLogo(botName: string): string {
     `${THEME.SHADOW} ╚═╝  ╚═╝╚═╝  ╚═══╝  ╚══════╝      ╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═════╝ `,
   ];
 
-  let output = `\n${THEME.PRIMARY}╔═══════════════════════════════════════════════════════════════════════╗${THEME.RESET}\n`;
-  output += `${THEME.PRIMARY}║                                                                       ║${THEME.RESET}\n`;
-
-  logo3D.forEach((line: string) => {
-    output += `${THEME.PRIMARY}║ ${line}${THEME.PRIMARY}║${THEME.RESET}\n`;
-  });
-
-  output += `${THEME.PRIMARY}║                                                                       ║${THEME.RESET}\n`;
-  output += `${THEME.PRIMARY}║                    ${THEME.SECONDARY}${displayName.padEnd(40)}${THEME.PRIMARY}      ║${THEME.RESET}\n`;
-  output += `${THEME.PRIMARY}╚═══════════════════════════════════════════════════════════════════════╝${THEME.RESET}\n`;
-
-  return output;
+  const lines = [
+    '',
+    ...logo3D.map((line) => ` ${line}`),
+    '',
+    `${' '.repeat(20)}${THEME.SECONDARY}${displayName}`,
+  ];
+  return `\n${frame(lines, LOGO_WIDTH, THEME.PRIMARY)}\n`;
 }
 
 const DEFAULT_MODULES: StartupModule[] = [
@@ -297,21 +304,12 @@ export class StartupDisplay {
 
   private printSummaryFrame(botName: string, elapsed: string): void {
     if (this.isTuiSuppressed) return;
-    const border = this.errors.length === 0 ? THEME.SUCCESS : THEME.SECONDARY;
-    console.log(`${border}╔════════════════════════════════════════════╗${THEME.RESET}`);
-    if (this.errors.length === 0) {
-      console.log(
-        `${border}║  ✅ ${botName.substring(0, 20).padEnd(20)} prêt !         ║${THEME.RESET}`,
-      );
-      console.log(
-        `${border}║  ⏱️  Démarrage en ${elapsed.padStart(5)}s                   ║${THEME.RESET}`,
-      );
-    } else {
-      console.log(
-        `${border}║  ⚠️  ${botName.substring(0, 15).padEnd(15)} : ${this.errors.length} erreur(s)  ║${THEME.RESET}`,
-      );
-    }
-    console.log(`${border}╚════════════════════════════════════════════╝${THEME.RESET}`);
+    const lines =
+      this.errors.length === 0
+        ? [`  ✅ ${botName.substring(0, 20)} prêt !`, `  ⏱️  Démarrage en ${elapsed}s`]
+        : [`  ⚠️  ${botName.substring(0, 15)} : ${this.errors.length} erreur(s)`];
+    const color = this.errors.length === 0 ? THEME.SUCCESS : THEME.SECONDARY;
+    console.log(frame(lines, SUMMARY_WIDTH, color));
   }
 
   private printErrorDetails(): void {
@@ -321,8 +319,17 @@ export class StartupDisplay {
       for (const err of this.errors) {
         console.log(`  • ${err.module}: ${err.error}`);
       }
+      console.log('');
+      return;
     }
     console.log(`\n${THEME.SUCCESS}✅ Système actif et connecté !${THEME.RESET}\n`);
+  }
+
+  /** Rend la console après un démarrage interrompu, pour que l'erreur reste lisible. */
+  public abort(): void {
+    this.progressBar?.stop();
+    this.progressBar = null;
+    this.restoreLogs();
   }
 
   public complete(botName = 'Bot'): void {

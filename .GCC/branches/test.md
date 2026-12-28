@@ -1,5 +1,20 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-27 (Correction #215 et image PNG du QR #216, branche `fix/whatsapp-qr-auth`)
+
+- `npx tsc --noEmit`, `lint:fast`, `eslint --max-warnings 0` et `prettier --check` sur les fichiers modifiés : sans erreur. `lint:arch` : 0 erreur, 1 avertissement déjà connu.
+- `npx jest src/tests/unit src/tests/integration --forceExit` : `6 failed, 1304 passed, 1310 total`. Les 6 échecs sont ceux déjà connus sous Windows. La suite `devToolsShutdownAuth` plante aussi (`spawn /bin/bash ENOENT`), 3 fois sur 3 lancée seule sous Windows : code non modifié ici.
+- Contre-épreuve, `isPairedWithPhone` réduit à `registered === true` : 2 tests échouent (scan QR, démarrage du transport).
+- PNG relus par zxing : 202 sur 202. OpenCV : 181 sur 202, limite de son détecteur.
+- Vrais serveurs WhatsApp, sans scan : 4 QR codes reçus, image relue, fichier supprimé au bout de 120 s.
+- Relecture indépendante : 4 défauts trouvés et corrigés (session révoquée gardée après un 401, refus retentés en boucle après l'association, image laissée après Ctrl+C, documentation contradictoire), avec tests.
+- Non testé : scan avec un vrai téléphone, ouverture automatique de l'image.
+
+## 📅 Date: 2026-12-27 (Test de lancement réel WhatsApp QR sur `master` `9625b37` — Issue #215)
+
+### Bug découvert en conditions réelles
+- **Issue #215** (`src/cli/whatsappAuthHelper.ts:107-147`) : en mode QR (`authenticateWhatsApp('qr')`, `pairingRequested = false`), `handleConnectionClose()` ne traite pas `DisconnectReason.restartRequired` (`515`) ni les fermetures transitoires avant que `authState.creds.registered` passe à `true`. L'authentification échoue (`WA_AUTH_RESULT: false` après `16s`) et appelle `disconnectWhatsApp()`, supprimant `C:\Users\OmniM\.hivemind\data\session` (`SESSION_DIR_EXISTS: False`) sans journaliser `statusCode`. À corriger lors de la prochaine session avant de rejouer le démarrage réel complet.
+
 ## 📅 Date: 2026-12-27 (PR #141 — remédiation de la revue Greptile sur `bb4ed9d`)
 
 ### Défauts corrigés
@@ -965,4 +980,23 @@ Status: **VERIFIED WORKING**
 - `npx jest src/tests/unit src/tests/integration` : 6 tests et 3 suites en échec, tous déjà en échec sur `master` sous Windows (`/bin/bash` absent, `hnswlib-node` non compilé, `cd` avec `\\`). `devToolsShutdownAuth` tombe par intermittence pour la même raison (`spawn /bin/bash ENOENT`), sur `master` aussi. Le reste passe.
 - `portableWorkspace.test.ts` lance les composants qui écrivent depuis un dossier étranger et vérifie que ce dossier reste vide. Contre-épreuve sur `master` : échec attendu.
 - Bug trouvé : sur `master`, sous Windows, `PermissionManager` plante au démarrage depuis un autre dossier (`EPERM` à la création du lien `storage_hm`). Corrigé.
-- Non testé : démarrage réel du bot, connexion WhatsApp, échange avec HIVE-MIND-TUI.
+- Bugs trouvés en revue et corrigés avec un test : stockage remplacé par un lien vers lui-même (`ELOOP`) si `STORAGE_DIR` désigne `storage_hm` avec une autre écriture ; nettoyage d'un `HIVE_TEMP_DIR` partagé ; `.env` illisible réécrit sans ses autres clés ; `npm run repair` sans `~/.hivemind/.env`.
+- Résultat final sur `02def1c` : `6 failed, 1289 passed, 1295 total`.
+- HIVE-MIND-TUI PR 30 : connexion et authentification réussies avec le vrai `TuiServerTransport`.
+- Non testé : démarrage complet du bot, connexion WhatsApp.
+
+## 📅 Date: 2026-12-28 (Scripts npm sur tous les systèmes)
+
+- Bug trouvé par le mainteneur : `npm start` échoue sous Windows (`'NODE_NO_WARNINGS' n'est pas reconnu`). `dev` et les quatre scripts de test avaient le même défaut. Corrigé.
+- Windows 11, Node 26.12, PowerShell : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `6 failed, 1272 passed, 1278 total`, 6 suites en échec, les mêmes qu'avant.
+- Linux (WSL Parrot), Node 22.12 : `npm start` affiche le menu, `npm run dev -- --help` répond. `npm run test:unit` : `1281 passed`, 3 suites non chargées car `hnswlib-node` n'était pas compilé (`npm ci --ignore-scripts`).
+- Non testé : macOS.
+
+## 📅 Date: 2026-12-28 (Scan réel et démarrage complet)
+
+- **Scan WhatsApp avec un vrai téléphone, fait par le mainteneur sous Windows : réussi.** Code 515, reconnexion, « WhatsApp connecté et authentifié avec succès ».
+- Bugs trouvés par le mainteneur juste après, corrigés : `spawn /bin/bash ENOENT` au démarrage sous Windows ; configuration Supabase incomplète avalée, puis arrêt sur `Service non trouvé` ; cadres du menu et de la bannière décalés.
+- Windows : `npm start` sans configuration s'arrête avec la liste de ce qui manque. Avec des réglages factices et un dossier isolé, le démarrage va au bout (Supabase et WhatsApp en erreur, attendu).
+- Windows, unitaires et intégration : `1 failed, 1339 passed, 1340 total`, 4 suites en échec (`permissionManager` et les trois suites média), contre 6 avant.
+- Linux (WSL Parrot, Node 22.12) : même essai de démarrage réussi, tâches planifiées lancées, arrêt propre. Suites liées à ces corrections : 166/166.
+- Non testé : bot en marche avec un vrai Supabase et WhatsApp, macOS.

@@ -10,6 +10,7 @@ import {
   verifyDiscordToken,
 } from './authSessionManager.js';
 import { authenticateWhatsApp } from './whatsappAuthHelper.js';
+import { padVisible } from '../utils/terminalText.js';
 
 const prompts = promptsPkg;
 
@@ -261,24 +262,28 @@ async function handleDisconnectMenu(): Promise<void> {
   }
 }
 
-/**
- * Affiche le panneau du statut des comptes dans le terminal.
- */
-/** Formate une ligne de statut réseau alignée sur une largeur fixe. */
-function formatStatusLine(label: string, connected: boolean): string {
-  const state = connected ? '🟢 Connecté' : '🔴 Déconnecté';
-  return `│  ${label.padEnd(9)}${state.padEnd(14)}│`;
+const PANEL_WIDTH = 26;
+
+function formatPanelLine(content: string): string {
+  return `│${padVisible(content, PANEL_WIDTH)}│`;
 }
 
+function formatStatusLine(label: string, connected: boolean): string {
+  const state = connected ? '🟢 Connecté' : '🔴 Déconnecté';
+  return formatPanelLine(`  ${label.padEnd(9)}${state}`);
+}
+
+/** Affiche le panneau du statut des comptes dans le terminal. */
 function renderStatusPanel(): void {
   const status = getAccountStatus();
-  console.log('\n┌──────────────────────────┐');
-  console.log('│        🤖 HIVE-MIND       │');
-  console.log('├──────────────────────────┤');
+  const border = '─'.repeat(PANEL_WIDTH);
+  console.log(`\n┌${border}┐`);
+  console.log(formatPanelLine('       🤖 HIVE-MIND'));
+  console.log(`├${border}┤`);
   console.log(formatStatusLine('WhatsApp', status.whatsapp));
   console.log(formatStatusLine('Telegram', status.telegram));
   console.log(formatStatusLine('Discord', status.discord));
-  console.log('└──────────────────────────┘\n');
+  console.log(`└${border}┘\n`);
 }
 
 /**

@@ -15,7 +15,8 @@ import { botCore } from '../core/index.js';
 import { userService } from '../services/userService.js';
 import { eventBus, BotEvents } from '../core/events.js';
 import { StateManager } from '../services/state/StateManager.js';
-import { container } from '../core/ServiceContainer.js';
+import { container, MissingConfigurationError } from '../core/ServiceContainer.js';
+import { startupDisplay } from '../utils/startup.js';
 import { baileysTransport } from '../core/transport/baileys.js';
 import { actionEvaluator } from '../services/agentic/ActionEvaluator.js';
 import * as logger from '../utils/logger.js';
@@ -130,7 +131,12 @@ program
       }, 30000);
       syncInterval.unref();
     } catch (error) {
-      console.error('❌ Erreur fatale:', error);
+      startupDisplay.abort();
+      if (error instanceof MissingConfigurationError) {
+        console.error(`\n❌ ${error.message}\n`);
+      } else {
+        console.error('❌ Erreur fatale:', error);
+      }
       process.exit(1);
     }
   });

@@ -124,7 +124,7 @@ export function safeWriteFileSync(
 }
 
 /** Fichier lisible par son seul propriétaire : `mode` ne s'applique qu'à la création du fichier. */
-export function safeWritePrivateFileSync(filePath: string, data: string): void {
+export function safeWritePrivateFileSync(filePath: string, data: string | Uint8Array): void {
   if (safeExistsSync(filePath)) fsGet('chmodSync')!(resolve(filePath), 0o600);
   safeWriteFileSync(filePath, data, { encoding: 'utf-8', mode: 0o600 });
 }

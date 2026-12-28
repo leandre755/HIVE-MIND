@@ -12,6 +12,9 @@
 - [x] Scenario: Pre-push full verification
   - Verification: Run full lint, typecheck, and test suite — ✅ 2026-09-23 : pre-push franchi sans contournement (gitleaks full history + npm run test:unit + npm audit + tsc + depcruise)
 
+- [ ] Scenario: Premier démarrage réel après #135
+  - Verification: `npm start` avec les clés dans `~/.hivemind/.env`, connexion WhatsApp, puis échange avec HIVE-MIND-TUI
+
 ### Edge Cases & Regressions
 - [ ] Scenario: Error handling and failure boundaries
   - Verification: Assert fail-fast behavior on invalid input

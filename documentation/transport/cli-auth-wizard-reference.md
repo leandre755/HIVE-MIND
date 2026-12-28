@@ -63,7 +63,7 @@ Effectue une requête HTTP `GET` vers `https://discord.com/api/v9/users/@me` ave
 - **Retour :** `{ valid: true, username: "Username#0000" }` si le jeton est valide, sinon `{ valid: false, error: string }`.
 
 #### `isWhatsAppConnected(): boolean`
-Vérifie la présence du fichier `session/creds.json` et s'assure que `registered === true` et `me.id` sont définis.
+Vérifie la présence du fichier `session/creds.json` et s'assure que le téléphone a validé l'association : `me.id` est défini, ainsi que `account` (scan de QR code) ou `registered === true` (code de couplage).
 
 #### `isTelegramConnected(): boolean`
 Vérifie si `TELEGRAM_BOT_TOKEN` ou `TELEGRAM_SESSION` est défini et non vide dans `.env` ou `process.env`.
@@ -103,7 +103,10 @@ Gère le processus complet d'authentification WhatsApp.
 - **Fonctionnement :**
   - Initialise le socket Baileys avec `useMultiFileAuthState(WA_SESSION_DIR)`.
   - En mode `pairing`, applique un délai de 3 000 ms pour stabiliser le handshake Noise, puis invoque `sock.requestPairingCode(phone)`.
-  - Gère les reconnexions automatiques en cas de statut 515 (*restartRequired*) après validation sur smartphone.
+  - En mode `qr`, écrit aussi le QR code dans `whatsapp-qr.png`, dans le dossier temporaire. Le fichier est remplacé à chaque renouvellement et supprimé à la fin.
+  - Se reconnecte sur le statut 515 (*restartRequired*) après validation sur smartphone.
+  - Se reconnecte aussi sur les coupures passagères (408, 428, 503). En mode `qr`, les autres codes arrêtent la connexion. Chaque code est affiché.
+  - Supprime la session sur le statut 401 (*loggedOut*) : l'appareil a été retiré depuis le téléphone, il faut le relier de nouveau.
   - Sauvegarde de force les identifiants via `saveCreds()` avant de résoudre la promesse avec `true`.
   - Annule le processus avec `false` après un délai global d'inactivité de 120 000 ms (2 minutes).
 
@@ -118,6 +121,7 @@ Gère le processus complet d'authentification WhatsApp.
 | `DISCORD_TOKEN` | `string` | Jeton utilisateur Discord. |
 | `CI` | `string` | Si `'true'`, contourne immédiatement l'affichage interactif. |
 | `HEADLESS` | `string` | Si `'true'`, force le mode non-interactif. |
+| `HIVE_OPEN_QR` | `string` | Si `'0'` ou `'false'`, n'ouvre pas automatiquement l'image du QR code. |
 
 ---
 

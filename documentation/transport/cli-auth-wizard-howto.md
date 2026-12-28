@@ -30,7 +30,7 @@ console.log('Configuration terminée. Prêt pour le démarrage du démon.');
 À l'écran, le panneau de statut récapitule l'état actuel de chaque canal :
 ```text
 ┌──────────────────────────┐
-│        🤖 HIVE-MIND       │
+│       🤖 HIVE-MIND       │
 ├──────────────────────────┤
 │  WhatsApp 🔴 Déconnecté  │
 │  Telegram 🟢 Connecté    │
@@ -53,7 +53,11 @@ Dans le menu, sélectionnez `1. Connecter un compte` puis `1. WhatsApp` :
 
 #### Option B : Scan de QR Code
 1. Choisissez l'option `1. Scanner un QR Code`.
-2. Scannez le QR code affiché en mode texte dans la console à l'aide de l'application WhatsApp.
+2. Sur un poste avec écran, l'image du QR code s'ouvre toute seule. Sinon, ouvrez le fichier dont le chemin s'affiche (`~/.hivemind/tmp/whatsapp-qr.png`) ou utilisez le QR code du terminal.
+3. Dans WhatsApp sur votre téléphone : **Appareils connectés** > **Connecter un appareil**, puis scannez.
+4. Le QR code change régulièrement. Si le scan échoue, rouvrez l'image pour avoir la dernière version.
+
+L'image est supprimée à la fin de la connexion. Pour ne pas l'ouvrir automatiquement, définissez `HIVE_OPEN_QR=0`.
 
 ---
 
@@ -141,4 +145,5 @@ Ran all test suites matching /startupMenu/i.
 | `❌ Échec de la demande du code de couplage: rate-overlimit` | Trop de demandes de code d'association consécutives émises vers WhatsApp. | Attendre 15 à 30 minutes avant de réitérer ou utiliser le mode QR Code. |
 | `❌ Échec de vérification Telegram: Erreur HTTP 401` | Le jeton de bot est mal orthographié ou a été révoqué auprès de `@BotFather`. | Régénérer un nouveau token avec `/token` dans `@BotFather` et le saisir à nouveau. |
 | `❌ Échec de vérification Discord: Token non autorisé` | Le jeton utilisateur Discord a expiré ou le compte fait l'objet d'un verrouillage de sécurité. | Extraire un jeton actif depuis les en-têtes réseau du client Discord. |
+| `[WhatsApp] Connexion fermée (code 403 …)` ou autre code sans reconnexion | WhatsApp refuse la connexion. | Relancer la connexion. Si le même code revient, le joindre au rapport de bug. |
 | `⚠️ Numéro invalide` | Le numéro de téléphone contient le caractère `+` ou des espaces non supportés. | Saisir uniquement les chiffres au format international (ex. `33612345678` sans `+`). |

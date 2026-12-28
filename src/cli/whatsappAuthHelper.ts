@@ -15,6 +15,8 @@ import promptsPkg from 'prompts';
 import { disconnectWhatsApp } from './authSessionManager.js';
 import { resolveWhatsAppSessionDir } from '../config/workspacePaths.js';
 import { safeMkdirSync } from '../utils/safeFs.js';
+import { isPairedWithPhone } from '../utils/whatsappCreds.js';
+import { createQrImageFile } from './qrImageFile.js';
 
 const prompts = promptsPkg;
 
@@ -102,42 +104,56 @@ async function executePairingRequest(sock: WASocket, cleanPhone: string): Promis
 }
 
 /**
+ * Coupures qu'une nouvelle connexion peut résoudre pendant une connexion par QR code. Les autres
+ * codes sont des refus de WhatsApp : insister ne ferait que répéter la même demande.
+ */
+const TRANSIENT_DISCONNECT_CODES: ReadonlySet<number> = new Set([
+  DisconnectReason.restartRequired,
+  DisconnectReason.connectionClosed,
+  DisconnectReason.connectionLost,
+  DisconnectReason.unavailableService,
+]);
+
+/**
  * Gère la fermeture de connexion intermédiaire et les reconnexions transitoires.
  */
 export function handleConnectionClose(
   lastDisconnect: Partial<ConnectionState>['lastDisconnect'],
   pairingRequested: boolean,
-  isRegistered: boolean,
+  isPaired: boolean,
   isFinished: boolean,
   onReconnect: () => void,
   onFail: () => void,
 ): void {
-  const err = lastDisconnect?.error as BoomErrorPayload | undefined;
-  const statusCode = err?.output?.statusCode;
-
   if (isFinished) return;
+
+  const error = lastDisconnect?.error;
+  const statusCode = (error as BoomErrorPayload | undefined)?.output?.statusCode;
+  console.log(
+    `[WhatsApp] Connexion fermée (code ${statusCode ?? 'inconnu'} : ${error?.message ?? 'raison inconnue'})`,
+  );
 
   if (statusCode === DisconnectReason.loggedOut) {
     console.log('❌ WhatsApp déconnecté ou session révoquée.');
     onFail();
+    // Une session révoquée empêcherait WhatsApp de proposer un nouveau QR code.
+    disconnectWhatsApp();
     return;
   }
 
-  // Cas nominal du succès de pairing : dès que le code est validé sur le
-  // téléphone, `creds.update` passe `registered` à true, PUIS WhatsApp ferme la
+  // Cas nominal du succès : dès que le code ou le QR code est validé sur le
+  // téléphone, `creds.update` enregistre l'association, PUIS WhatsApp ferme la
   // connexion avec le statut 515 (restartRequired). C'est un restart attendu :
   // le socket DOIT être recréé pour finaliser la session authentifiée. Sans
   // cette reconnexion, on attend un `connection === 'open'` qui n'arrive jamais
   // et l'authentification tourne jusqu'au timeout ("impossible de se connecter").
-  if (isRegistered) {
-    console.log('🔄 Finalisation de la session authentifiée...');
-    onReconnect();
-    return;
-  }
-
-  // Reconnexions intermédiaires transitoires pendant l'attente de saisie du code.
-  if (pairingRequested) {
-    console.log('🔄 Reconnexion intermédiaire au réseau WhatsApp...');
+  const isTransient = statusCode !== undefined && TRANSIENT_DISCONNECT_CODES.has(statusCode);
+  if (pairingRequested || isTransient) {
+    console.log(
+      isPaired
+        ? '🔄 Finalisation de la session authentifiée...'
+        : '🔄 Reconnexion intermédiaire au réseau WhatsApp...',
+    );
     onReconnect();
     return;
   }
@@ -147,11 +163,12 @@ export function handleConnectionClose(
 
 export interface SocketContext {
   mode: WhatsAppAuthMode;
-  isRegisteredLive: () => boolean;
+  isPairedLive: () => boolean;
   pairingState: { requested: boolean };
   isFinishedLive: () => boolean;
   finish: (result: boolean) => void;
   reconnect: () => void;
+  showQrImage: (qr: string) => void;
 }
 
 export function processConnectionUpdate(
@@ -163,9 +180,10 @@ export function processConnectionUpdate(
   if (qr && ctx.mode === 'qr') {
     console.log('\n📱 Scannez ce QR Code avec WhatsApp sur votre téléphone:\n');
     qrcode.generate(qr, { small: true });
+    ctx.showQrImage(qr);
   }
 
-  if (connection === 'open' && ctx.isRegisteredLive()) {
+  if (connection === 'open' && ctx.isPairedLive()) {
     console.log('\n✅ WhatsApp connecté et authentifié avec succès !\n');
     ctx.finish(true);
     return;
@@ -175,7 +193,7 @@ export function processConnectionUpdate(
     handleConnectionClose(
       lastDisconnect,
       ctx.pairingState.requested,
-      ctx.isRegisteredLive(),
+      ctx.isPairedLive(),
       ctx.isFinishedLive(),
       ctx.reconnect,
       () => ctx.finish(false),
@@ -245,6 +263,11 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
       let activeSocket: WASocket | null = null;
       let reconnectTimer: NodeJS.Timeout | null = null;
       const pairingState = { requested: false };
+      const qrImage = createQrImageFile();
+      // Ctrl+C pendant l'attente du scan : sans cela, l'image resterait sur le disque.
+      const exitOnInterrupt = () => process.exit(0);
+      process.once('exit', qrImage.remove);
+      process.once('SIGINT', exitOnInterrupt);
 
       const finish = (result: boolean) => {
         if (isFinished) return;
@@ -252,6 +275,9 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
         clearTimeout(globalTimer);
         if (reconnectTimer) clearTimeout(reconnectTimer);
         cleanupActiveSocket(activeSocket);
+        qrImage.remove();
+        process.off('exit', qrImage.remove);
+        process.off('SIGINT', exitOnInterrupt);
 
         const finalize = async () => {
           // En cas de succès, on force le flush disque des creds (incluant me.id)
@@ -265,7 +291,7 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
             } catch {
               // Ignore save error : le fichier peut déjà être écrit par le listener
             }
-          } else if (!authState.creds.registered) {
+          } else if (!isPairedWithPhone(authState.creds)) {
             disconnectWhatsApp();
           }
           resolvePromise(result);
@@ -296,20 +322,21 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
 
         const connectionContext: SocketContext = {
           mode,
-          isRegisteredLive: () => Boolean(authState.creds.registered),
+          isPairedLive: () => isPairedWithPhone(authState.creds),
           pairingState,
           isFinishedLive: () => isFinished,
           finish,
           reconnect: () => {
             reconnectTimer = scheduleReconnect(reconnectTimer, startSock);
           },
+          showQrImage: qrImage.update,
         };
 
         sock.ev.on('connection.update', (update: Partial<ConnectionState>) => {
           processConnectionUpdate(update, connectionContext);
         });
 
-        if (mode === 'pairing' && !pairingState.requested && !authState.creds.registered) {
+        if (mode === 'pairing' && !pairingState.requested && !isPairedWithPhone(authState.creds)) {
           pairingState.requested = true;
           void executePairingRequest(sock, cleanPhone).then((ok) => {
             if (!ok) finish(false);
@@ -324,7 +351,7 @@ export async function authenticateWhatsApp(mode: WhatsAppAuthMode): Promise<bool
       "❌ Échec de l'initialisation WhatsApp:",
       err instanceof Error ? err.message : String(err),
     );
-    if (!state || !state.creds.registered) {
+    if (!state || !isPairedWithPhone(state.creds)) {
       disconnectWhatsApp();
     }
     return false;
