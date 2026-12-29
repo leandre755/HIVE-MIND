@@ -160,21 +160,15 @@ describe('GeminiLiveProvider — configuration, credential, and bounds validatio
   });
 
   it.each([
-    { label: 'empty credentials', credentials: {} },
-    { label: 'null credentials', credentials: null },
-    { label: 'blank gemini key', credentials: { familles_ia: { gemini: ' ' } } },
-    { label: 'sentinel no_key', credentials: { familles_ia: { gemini: 'no_key' } } },
-  ])('createGeminiLiveProvider rejects $label', ({ credentials }) => {
-    expect(() =>
-      createGeminiLiveProvider(
-        credentials as unknown as Parameters<typeof createGeminiLiveProvider>[0],
-        TEST_MODEL_OPT,
-      ),
-    ).toThrow('Clé API Gemini');
+    { label: 'a missing key', apiKey: null },
+    { label: 'a blank key', apiKey: ' ' },
+    { label: 'the sentinel no_key', apiKey: 'no_key' },
+  ])('createGeminiLiveProvider rejects $label', ({ apiKey }) => {
+    expect(() => createGeminiLiveProvider(apiKey, TEST_MODEL_OPT)).toThrow('Clé API Gemini');
   });
 
   it('createGeminiLiveProvider instantiates provider with trimmed valid credentials', () => {
-    const provider = createGeminiLiveProvider({ familles_ia: { gemini: '  k  ' } }, TEST_MODEL_OPT);
+    const provider = createGeminiLiveProvider('  k  ', TEST_MODEL_OPT);
 
     expect(getApiVersion(provider)).toBe('v1beta');
   });

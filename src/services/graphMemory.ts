@@ -4,9 +4,7 @@
 import { supabase } from './supabase.js';
 import { EmbeddingsService } from './ai/EmbeddingsService.js';
 import { resolveMemoryContextId } from './memory/contextResolver.js';
-import { safeReadFileSync } from '../utils/safeFs.js';
-import { resolveConfigPath } from '../config/ConfigPathResolver.js';
-import { resolveApiKey } from '../config/keyResolver.js';
+import { envResolver } from './envResolver.js';
 import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface EntityData {
@@ -51,18 +49,8 @@ interface NeighborResult {
 let embeddings: EmbeddingsService | null = null;
 
 export function initGraphMemoryEmbeddings(): EmbeddingsService | null {
-  let creds: { familles_ia?: Record<string, string> } = {};
-  try {
-    creds = JSON.parse(safeReadFileSync(resolveConfigPath('credentials.json'), 'utf-8')) ?? {};
-  } catch (error: unknown) {
-    console.warn(
-      '[GraphMemory] Impossible de lire credentials.json, repli sur variables d’environnement:',
-      extractErrorMessage(error),
-    );
-  }
-
-  const geminiKey = resolveApiKey(creds.familles_ia?.gemini ?? '', 'gemini');
-  const openaiKey = resolveApiKey(creds.familles_ia?.openai ?? '', 'openai');
+  const geminiKey = envResolver.resolveProviderKey('gemini');
+  const openaiKey = envResolver.resolveProviderKey('openai');
 
   if (geminiKey || openaiKey) {
     embeddings = new EmbeddingsService({

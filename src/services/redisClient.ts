@@ -3,41 +3,11 @@
 // Évite les connexions multiples (limite Redis Cloud = 30 connexions)
 
 import { createClient } from 'redis';
-import { safeReadFileSync } from '../utils/safeFs.js';
-import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import { extractErrorMessage } from '../utils/errorMessages.js';
 
-// Chargement sécurisé de l'URL depuis les credentials
-const getRedisUrl = (): string => {
-  try {
-    const creds = JSON.parse(safeReadFileSync(resolveConfigPath('credentials.json'), 'utf-8'));
-    let url: string | undefined = creds.redis?.url;
-
-    // Si la valeur est un nom de variable d'environnement (pas une URL), la résoudre
-    if (url && !url.startsWith('redis://') && !url.startsWith('rediss://')) {
-      // C'est probablement un nom de variable comme "REDIS_URL" ou "VOTRE_LIEN_REDIS"
-      const envUrl = Object.hasOwn(process.env, url) ? Reflect.get(process.env, url) : undefined;
-      url =
-        (typeof envUrl === 'string' && envUrl ? envUrl : undefined) ||
-        process.env.REDIS_URL ||
-        'redis://localhost:6379';
-    }
-
-    // Fallback si pas de valeur
-    if (!url) {
-      url = process.env.REDIS_URL || 'redis://localhost:6379';
-    }
-
-    // Sanitize: remove any stray quotes from URL (common .env parsing issue)
-    return url.replace(/["']/g, '').trim();
-  } catch (e: unknown) {
-    console.warn(
-      '[Redis] Impossible de lire credentials.json, repli sur localhost',
-      extractErrorMessage(e),
-    );
-    return process.env.REDIS_URL || 'redis://localhost:6379';
-  }
-};
+// Les guillemets parasites d'un .env mal écrit sont retirés.
+const getRedisUrl = (): string =>
+  (process.env.REDIS_URL || 'redis://localhost:6379').replace(/["']/g, '').trim();
 
 // Client Redis unique (singleton)
 const redis = createClient({

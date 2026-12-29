@@ -515,7 +515,7 @@ class ProviderRouter {
     const availableFamilies = await this._selectAvailableFamilies(options, quotaManager);
     if (availableFamilies.length === 0) {
       throw new Error(
-        '[Router] 🛑 Aucune famille IA disponible (Toutes épuisées ou sans clé API). Vérifiez credentials.json ou attendez le reset des quotas.',
+        '[Router] 🛑 Aucune famille IA disponible (Toutes épuisées ou sans clé API). Vérifiez vos clés dans .env ou attendez le reset des quotas.',
       );
     }
 

@@ -95,7 +95,9 @@ flowchart TD
 
 #### Résolution et rotation des clés API
 
-Le `EnvResolver` (`src/services/envResolver.ts`) détecte les clés numérotées dans l'environnement (ex. `GEMINI_KEY`, `GEMINI_KEY_1`, `GEMINI_KEY_2`... jusqu'à 7 clés par fournisseur).
+Le `EnvResolver` (`src/services/envResolver.ts`) détecte les clés numérotées dans l'environnement (ex. `GEMINI_KEY`, `GEMINI_KEY_1`, `GEMINI_KEY_2`... jusqu'à 7 clés par fournisseur). Pour Hugging Face, `HF_TOKEN` est lu après `HUGGINGFACE_KEY`.
+
+Une seule clé, de n'importe quel fournisseur de texte, suffit au démarrage. Sans aucune clé, le bot s'arrête et le dit dans le terminal. Une clé qui échoue pendant l'inférence laisse sa cause dans le terminal : la conversation reçoit seulement « Oups, j'ai bugué ». WhatsApp est le canal de production, et un client n'a pas à lire un détail de configuration.
 
 **Évitement proactif des 429** : Avant chaque appel, `getAvailableKeyForModel()` interroge le `QuotaManager` (`src/services/quotaManager.ts`). Si toutes les clés d'un modèle ont dépassé les seuils de RPM (marge 20 %), TPM (marge 10 %) ou RPD (marge 5 %), le modèle est proactivement ignoré.
 

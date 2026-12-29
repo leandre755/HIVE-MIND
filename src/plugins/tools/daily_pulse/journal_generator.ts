@@ -80,16 +80,13 @@ Si le chat est vide ou ennuyeux, moque-toi du silence.
     try {
       const { createGeminiLiveProvider, HD_VOICES } =
         await import('../../../providers/geminiLive.js');
-      const { safeReadFileSync } = await import('../../../utils/safeFs.js');
-      const { resolveConfigPath } = await import('../../../config/ConfigPathResolver.js');
-
-      // Charger les credentials
-      const credPath = resolveConfigPath('credentials.json');
-      const credentials = JSON.parse(safeReadFileSync(credPath, 'utf-8'));
+      const { envResolver } = await import('../../../services/envResolver.js');
+      const { config } = await import('../../../config/index.js');
 
       // Initialiser le provider
       // On choisit une voix "Radio Host" (ex: Zephyr ou Puck)
-      const provider = createGeminiLiveProvider(credentials, {
+      const provider = createGeminiLiveProvider(envResolver.resolveProviderKey('gemini'), {
+        model: config.voice.live_model as string | undefined,
         voice: HD_VOICES.PUCK, // Puck a un ton énergique/joueur parfait pour le Pulse
       });
 
@@ -98,12 +95,14 @@ Si le chat est vide ou ennuyeux, moque-toi du silence.
       // Générer l'audio
       const result = await provider.textToSpeech(script);
 
-      if (result.filePath) {
-        console.log(`[DailyPulse] ✅ Audio généré: ${result.filePath}`);
-        return result.filePath;
-      } else {
-        throw new Error('Pas de fichier audio généré');
-      }
+      if (!result.filePath) throw new Error('Pas de fichier audio généré');
+
+      // Une note vocale est lue en OGG/Opus : le WAV du modèle y serait illisible.
+      const { wavToOgg, cleanupTempFiles } = await import('../../../utils/audioConverter.js');
+      const wavPath = result.filePath;
+      const oggPath = await wavToOgg(wavPath).finally(() => cleanupTempFiles(wavPath));
+      console.log(`[DailyPulse] ✅ Audio généré: ${oggPath}`);
+      return oggPath;
     } catch (error: unknown) {
       console.error('[DailyPulse] ❌ Erreur Audio TTS:', extractErrorMessage(error));
       return null; // Fallback texte géré par l'appelant

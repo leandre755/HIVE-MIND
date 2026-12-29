@@ -18,20 +18,18 @@ import {
   resolveUserConfigDir,
   isPathInside,
   isTemplateOrReadOnlyConfig,
+  clearLegacyWarningsCache,
 } from '../../../config/ConfigPathResolver.js';
 import { QuotaManager } from '../../../services/quotaManager.js';
-import { VoiceProvider } from '../../../services/voice/voiceProvider.js';
+import { envResolver } from '../../../services/envResolver.js';
 import {
   MissingConfigurationError,
   ServiceContainer,
-  countConfiguredAiKeys,
   isRedisConfigured,
   resolveSupabaseCredentials,
-  isValidCredentialString,
-  normalizeFamillesIa,
 } from '../../../core/ServiceContainer.js';
 import { InMemoryRedisMock, redis } from '../../../services/redisClient.js';
-import { resolveEnvReference } from '../../../utils/envValue.js';
+import { isValidCredentialString, resolveEnvReference } from '../../../utils/envValue.js';
 import { readOptionalJson } from '../../../utils/readOptionalJson.js';
 import { HuggingFaceAdapter } from '../../../providers/adapters/huggingface.js';
 import { initGraphMemoryEmbeddings } from '../../../services/graphMemory.js';
@@ -39,8 +37,6 @@ import adminPlugin from '../../../plugins/base/admin/index.js';
 import {
   db,
   initSupabaseClient,
-  loadSupabaseCredentials,
-  selectSupabaseCredentials,
   isSupabaseUrlValid,
   isSupabaseKeyValid,
   determineIfGroup,
@@ -59,7 +55,10 @@ const MONITORED_ENV_KEYS = [
   'HUGGINGFACE_KEY',
   'HF_TOKEN',
   'GEMINI_KEY',
+  'GEMINI_KEY_2',
   'OPENAI_KEY',
+  'MINIMAX_KEY',
+  'GROQ_KEY',
   'SUPABASE_URL',
   'SUPABASE_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
@@ -70,8 +69,7 @@ const MONITORED_ENV_KEYS = [
 ];
 
 // Les clés réelles du poste ne doivent ni fausser les résultats ni apparaître dans un rapport d'échec.
-const AI_KEY_PATTERN =
-  /^(?:HF_TOKEN|(?:HUGGINGFACE|GEMINI|OPENAI|ANTHROPIC|MISTRAL|GROQ|MINIMAX|CODEX|COHERE|DEEPSEEK|OPENROUTER)_(?:API_)?KEY(?:_[1-7])?)$/;
+const AI_KEY_PATTERN = /^(?:HF_TOKEN|(?!SUPABASE_)[A-Z0-9]+_(?:API_)?KEY(?:_[1-7])?)$/;
 
 let env: TestEnvironment;
 
@@ -178,8 +176,15 @@ function mockDbClient(handlers: {
   };
 }
 
+const SB = { url: 'https://valid.supabase.co', key: 'valid-key' };
+
+function setSupabaseEnv(url = SB.url, key = SB.key): void {
+  process.env.SUPABASE_URL = url;
+  process.env.SUPABASE_KEY = key;
+}
+
 interface LoadedConfig {
-  credentials: { supabase: { url: string; key: string }; familles_ia: Record<string, string> };
+  supabase: { url: string; key: string };
   modelsConfig: { reglages_generaux: { familles_prioritaires: string[] } };
 }
 
@@ -212,29 +217,17 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
     expect(qm.quotas['custom-model-1']).toEqual({ rpm: 42, tpm: 100000, rpd: 500 });
   });
 
-  it('should resolve credentials.json and populate VoiceProvider credentials', () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'custom_credentials.json', {
-      familles_ia: { minimax: 'test-key-minimax-12345' },
-    });
-    const vp = new VoiceProvider({ enabled: true }, null);
-    const internalCreds = (vp as unknown as { credentials: Record<string, string> }).credentials;
-    expect(internalCreds.minimax).toBe('test-key-minimax-12345');
-  });
-
-  it('should resolve and load default credentials and models_config via ServiceContainer', () => {
-    process.env.SUPABASE_URL = 'http://localhost:54321';
-    process.env.SUPABASE_KEY = 'dummy-key';
+  it('should load the environment and models_config via ServiceContainer', () => {
+    setSupabaseEnv('http://localhost:54321', 'dummy-key');
     process.env.GEMINI_KEY = 'test-gemini-key-val';
     const config = loadContainerConfig();
-    expect(config.credentials).toBeDefined();
+    expect(config.supabase).toEqual({ url: 'http://localhost:54321', key: 'dummy-key' });
     expect(config.modelsConfig).toBeDefined();
   });
 
-  it('should respect custom credentials and models_config in ServiceContainer', () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'creds.json', {
-      supabase: { url: 'https://custom.supabase.co', key: 'custom-key' },
-      familles_ia: { gemini: 'test-gemini-key-val' },
-    });
+  it('should respect a custom models_config in ServiceContainer', () => {
+    setSupabaseEnv('https://custom.supabase.co', 'custom-key');
+    process.env.GEMINI_KEY = 'test-gemini-key-val';
     const emb = { provider: 'test', model: 'test-emb', dimensions: 1536 };
     setTestConfig('HIVE_CONFIG_MODELS_CONFIG_JSON', 'models.json', {
       reglages_generaux: {
@@ -242,19 +235,16 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
         mode_proactif: true,
         embeddings: { primary: emb, fallback: emb },
       },
-      familles: {},
+      familles: { gemini: {} },
     });
     const config = loadContainerConfig();
-    expect(config.credentials.supabase.url).toBe('https://custom.supabase.co');
+    expect(config.supabase.url).toBe('https://custom.supabase.co');
     expect(config.modelsConfig.reglages_generaux.familles_prioritaires).toEqual(['custom']);
   });
 
   it('should throw clear error when Supabase configuration is missing or invalid in ServiceContainer', () => {
     clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
     process.env.GEMINI_KEY = 'test-gemini-key-val';
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'no_sb_creds.json', {
-      familles_ia: { gemini: 'test-gemini-key-val' },
-    });
     expect(() => loadContainerConfig()).toThrow(/Configuration Supabase manquante ou incomplète/);
   });
 
@@ -301,10 +291,7 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
       'HF_TOKEN',
       'HUGGINGFACE_KEY',
     );
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'minimal_no_ai_creds.json', {
-      supabase: { url: 'https://custom.supabase.co', key: 'custom-key' },
-      familles_ia: { gemini: 'VOTRE_CLE_GEMINI' },
-    });
+    setSupabaseEnv();
 
     await withMockedAdmin(async () => {
       const container = new ServiceContainer();
@@ -320,18 +307,12 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
 
   it('should log clear message and continue when Redis is absent in ServiceContainer', () => {
     Reflect.deleteProperty(process.env, 'REDIS_URL');
-    process.env.SUPABASE_URL = 'https://valid.supabase.co';
-    process.env.SUPABASE_KEY = 'valid-key';
+    setSupabaseEnv();
     process.env.GEMINI_KEY = 'test-gemini-key-val';
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'no_redis_creds.json', {
-      supabase: { url: 'https://valid.supabase.co', key: 'valid-key' },
-      familles_ia: { gemini: 'test-gemini-key-val' },
-    });
 
     const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      const config = loadContainerConfig();
-      expect(config.credentials).toBeDefined();
+      expect(loadContainerConfig().supabase).toEqual(SB);
       expect(logSpy).toHaveBeenCalledWith(
         expect.stringContaining(
           'Redis non configuré : poursuite du démarrage en mode mémoire local',
@@ -343,56 +324,87 @@ describe('Config Consumers Migration - Core Loaders (#134)', () => {
   });
 });
 
-describe('Config Consumers Migration - AI Provider Key Resolution (#134)', () => {
-  it('should count AI keys with unmasked HF_TOKEN when credentials contains placeholder', () => {
+describe('One AI key from the environment is enough to start', () => {
+  const NO_KEY = /Aucune clé API d'IA configurée/;
+  const load = (): LoadedConfig => {
+    setSupabaseEnv();
+    return loadContainerConfig();
+  };
+  const routerKey = (family: string): string | null => envResolver.resolveProviderKey(family);
+
+  it('should accept HF_TOKEN alone and hand it to the router', () => {
     process.env.HF_TOKEN = 'hf_valid_test_token_12345';
-    expect(countConfiguredAiKeys({ huggingface: 'VOTRE_CLE_HF', gemini: 'VOTRE_CLE_GEMINI' })).toBe(
-      1,
-    );
+    load();
+    expect(routerKey('huggingface')).toBe('hf_valid_test_token_12345');
+    expect(envResolver.getAvailableKeysForProvider('huggingface')).toEqual([1]);
   });
 
-  it('should count HF_TOKEN in familles_ia even when no environment variable is present', () => {
-    clearEnv('HF_TOKEN', 'HUGGINGFACE_KEY', 'GEMINI_KEY');
-    expect(countConfiguredAiKeys({ HF_TOKEN: 'hf_standalone_token_9999' })).toBe(1);
+  it('should prefer HUGGINGFACE_KEY over HF_TOKEN', () => {
+    process.env.HF_TOKEN = 'hf_standard_token';
+    process.env.HUGGINGFACE_KEY = 'hf_provider_key';
+    load();
+    expect(routerKey('huggingface')).toBe('hf_provider_key');
   });
 
-  it('should count AI keys case-insensitively and handle custom providers', () => {
-    clearEnv('OPENAI_KEY', 'GEMINI_KEY');
-    expect(
-      countConfiguredAiKeys({
-        OpenAI: 'sk-case-insensitive-test',
-        CustomProvider: 'custom-secret-key-123',
-        gemini: 'YOUR_GEMINI_KEY',
-      }),
-    ).toBe(2);
-    expect(countConfiguredAiKeys(undefined)).toBe(0);
-    expect(countConfiguredAiKeys(null as unknown as undefined)).toBe(0);
-  });
-
-  it('should normalize mixed-case provider keys in familles_ia so consumers can access them', () => {
-    expect(normalizeFamillesIa(undefined)).toBeUndefined();
-    expect(normalizeFamillesIa(null as unknown as undefined)).toBeUndefined();
-    expect(normalizeFamillesIa({ invalidVal: 123 as unknown as string })).toEqual({});
-
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'mixed_case_creds.json', {
-      supabase: { url: 'https://custom.supabase.co', key: 'custom-key' },
-      familles_ia: { OpenAI: 'sk-test-openai-key-case', Gemini: 'gemini-key-val' },
+  it('should not read a leftover credentials.json, and say so', () => {
+    const path = setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'old.json', {
+      familles_ia: { gemini: 'file-gemini-key' },
     });
-
-    const config = loadContainerConfig();
-    expect(config.credentials.familles_ia.openai).toBe('sk-test-openai-key-case');
-    expect(config.credentials.familles_ia.OpenAI).toBe('sk-test-openai-key-case');
-    expect(config.credentials.familles_ia.gemini).toBe('gemini-key-val');
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => load()).toThrow(NO_KEY);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(`${path} n'est plus lu`));
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
-  it('should invoke registerBaseServices with loaded credentials during _doInit', async () => {
+  it('should warn once, without calling it in use, about a credentials.json left in src', () => {
+    process.env.HIVE_LEGACY_CONFIG_DIR = env.tempDir;
+    safeWriteFileSync(join(env.tempDir, 'credentials.json'), '{}');
+    clearLegacyWarningsCache();
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => load()).toThrow(NO_KEY);
+      const warnings = warnSpy.mock.calls.map(([first]) => String(first));
+      const about = warnings.filter((text) => text.includes('credentials.json'));
+      expect(about).toEqual([expect.stringContaining("n'est plus lu")]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('should refuse a key variable that still holds a placeholder', () => {
+    process.env.GEMINI_KEY = 'VOTRE_CLE_GEMINI';
+    expect(() => load()).toThrow(NO_KEY);
+  });
+
+  it('should accept a numbered key variable of a configured family', () => {
+    process.env.GEMINI_KEY_2 = 'test-gemini-key-val';
+    expect(() => load()).not.toThrow();
+  });
+
+  it('should not let a copied example hide a real key that comes after it', () => {
+    process.env.HUGGINGFACE_KEY = 'VOTRE_CLE_HF';
+    process.env.HF_TOKEN = 'hf_standard_token';
+    load();
+    expect(routerKey('huggingface')).toBe('hf_standard_token');
+    process.env.GEMINI_KEY_1 = 'your-first-key';
+    expect(envResolver.getAvailableKeysForProvider('gemini')).toEqual([]);
+  });
+
+  // `modal` ne déclare aucun modèle et `minimax` ne sert qu'à la voix.
+  it.each(['MODAL_KEY', 'MINIMAX_KEY'])('should not start on %s alone', (variable) => {
+    Reflect.set(process.env, variable, 'a-real-looking-key');
+    expect(() => load()).toThrow(NO_KEY);
+  });
+});
+
+describe('Config Consumers Migration - AI Provider Key Resolution (#134)', () => {
+  it('should invoke registerBaseServices with the loaded Supabase settings during _doInit', async () => {
     const container = new ServiceContainer();
-    const mockCreds = {
-      supabase: { url: 'https://test.supabase.co', key: 'key' },
-      familles_ia: { gemini: 'key' },
-    };
     (container as unknown as { loadConfig: () => unknown }).loadConfig = () => ({
-      credentials: mockCreds,
+      supabase: SB,
       modelsConfig: { reglages_generaux: { familles_prioritaires: [] } },
     });
     const registerBaseSpy = jest
@@ -418,7 +430,7 @@ describe('Config Consumers Migration - AI Provider Key Resolution (#134)', () =>
       _doInit: (opts: { mode: 'full' }) => Promise<void>;
     };
     await targetContainer._doInit({ mode: 'full' });
-    expect(registerBaseSpy).toHaveBeenCalledWith(mockCreds);
+    expect(registerBaseSpy).toHaveBeenCalledWith(SB);
 
     await targetContainer._doInit({ mode: 'full' });
     expect(registerBaseSpy).toHaveBeenCalledTimes(1);
@@ -429,7 +441,8 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
   it('should keep redis unmocked when Redis IS configured in ServiceContainer', async () => {
     await withMockedAdmin(async () => {
       const container = new ServiceContainer();
-      await registerBaseServices(container, { redis: { url: 'redis://localhost:6379' } });
+      process.env.REDIS_URL = 'redis://localhost:6379';
+      await registerBaseServices(container, SB);
       expect(Object.prototype.hasOwnProperty.call(redis, 'isOpen')).toBe(false);
       expect(Object.prototype.hasOwnProperty.call(redis, 'isReady')).toBe(false);
       expect(redis.isOpen).toBe(false);
@@ -443,7 +456,7 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
     await withMockedAdmin(async () => {
       try {
         const container = new ServiceContainer();
-        await registerBaseServices(container, {});
+        await registerBaseServices(container, SB);
         expect(Object.prototype.hasOwnProperty.call(redis, 'isOpen')).toBe(true);
         expect(redis.isReady).toBe(true);
         expect(redis.isOpen).toBe(true);
@@ -456,127 +469,71 @@ describe('Config Consumers Migration - Supabase & Redis Resolution (#134)', () =
 
   it('should correctly evaluate resolveSupabaseCredentials and isRedisConfigured', () => {
     clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'REDIS_URL');
+    expect(resolveSupabaseCredentials()).toBeNull();
+    const supabaseWith = (url: string, key: string) => {
+      setSupabaseEnv(url, key);
+      return resolveSupabaseCredentials();
+    };
 
-    expect(resolveSupabaseCredentials(undefined)).toBeNull();
     [
-      { url: 'https://VOTRE_PROJET.supabase.co', key: 'k' },
-      { url: '', key: 'k' },
-      { url: '   ', key: 'k' },
-      { url: 'https://valid.co', key: 'DUMMY' },
-      { url: 'https://valid.co', key: '${SUPABASE_KEY}' },
-    ].forEach((supabase) => expect(resolveSupabaseCredentials({ supabase })).toBeNull());
-
-    expect(
-      resolveSupabaseCredentials({ supabase: { url: 'https://valid.co', key: 'key1' } }),
-    ).toEqual({ url: 'https://valid.co', key: 'key1' });
-    expect(
-      resolveSupabaseCredentials({
-        supabase: {
-          project_url: 'https://project-url.supabase.co',
-          service_role_key: 'role-key-123',
-        },
-      }),
-    ).toEqual({ url: 'https://project-url.supabase.co', key: 'role-key-123' });
-
-    ['YOUR_SERVICE_ROLE_KEY', '${SUPABASE_SERVICE_ROLE_KEY}'].forEach((service_role_key) => {
-      const supabase = { url: 'https://valid.co', service_role_key, key: 'usable-key' };
-      const expected = { url: 'https://valid.co', key: 'usable-key' };
-      expect(resolveSupabaseCredentials({ supabase })).toEqual(expected);
-      expect(selectSupabaseCredentials(supabase)).toEqual(expected);
+      ['https://VOTRE_PROJET.supabase.co', 'k'],
+      ['', 'k'],
+      ['   ', 'k'],
+      ['https://valid.co', 'DUMMY'],
+      ['https://valid.co', '${SUPABASE_KEY}'],
+    ].forEach(([url, key]) => expect(supabaseWith(url, key)).toBeNull());
+    expect(supabaseWith('"https://valid.co"', "'key1'")).toEqual({
+      url: 'https://valid.co',
+      key: 'key1',
     });
-    expect(selectSupabaseCredentials(undefined)).toEqual({});
+
+    ['YOUR_SERVICE_ROLE_KEY', '${SUPABASE_SERVICE_ROLE_KEY}'].forEach((role) => {
+      process.env.SUPABASE_SERVICE_ROLE_KEY = role;
+      expect(supabaseWith('https://valid.co', 'usable-key')?.key).toBe('usable-key');
+    });
+    // SUPABASE_KEY est le nom documenté ; l'ancien nom ne sert qu'à défaut.
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'role-key-123';
+    expect(supabaseWith('https://valid.co', 'key1')?.key).toBe('key1');
+    expect(supabaseWith('https://valid.co', '')?.key).toBe('role-key-123');
 
     ['', '""', '   ', undefined].forEach((s) => expect(isValidCredentialString(s)).toBe(false));
+    clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
 
-    process.env.TEST_SB_URL = 'https://resolved-env.supabase.co';
-    process.env.TEST_SB_KEY = 'test_key';
-    expect(
-      resolveSupabaseCredentials({ supabase: { url: 'TEST_SB_URL', key: 'TEST_SB_KEY' } }),
-    ).toEqual({ url: 'https://resolved-env.supabase.co', key: 'test_key' });
-    clearEnv('TEST_SB_URL', 'TEST_SB_KEY');
-
-    process.env.EMPTY_SB_VAL = '';
-    expect(
-      resolveSupabaseCredentials({
-        supabase: { url: 'https://valid.supabase.co', key: 'EMPTY_SB_VAL' },
-      }),
-    ).toBeNull();
-
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fallback-service-role-key';
-    expect(
-      resolveSupabaseCredentials({
-        supabase: { url: 'https://valid.supabase.co', key: 'EMPTY_SB_VAL' },
-      }),
-    ).toEqual({ url: 'https://valid.supabase.co', key: 'fallback-service-role-key' });
-    Reflect.deleteProperty(process.env, 'SUPABASE_SERVICE_ROLE_KEY');
-
-    expect(
-      resolveSupabaseCredentials({ supabase: { url: 'EMPTY_SB_VAL', key: 'EMPTY_SB_VAL' } }),
-    ).toBeNull();
-    Reflect.deleteProperty(process.env, 'EMPTY_SB_VAL');
-
-    process.env.SUPABASE_URL = 'https://env-sb.supabase.co';
-    process.env.SUPABASE_KEY = 'test_key';
-    expect(resolveSupabaseCredentials({ familles_ia: { gemini: 'test' } })).toEqual({
-      url: 'https://env-sb.supabase.co',
-      key: 'test_key',
-    });
-    clearEnv('SUPABASE_URL', 'SUPABASE_KEY');
-
-    expect(isRedisConfigured(undefined)).toBe(false);
+    const redisWith = (url: string) => {
+      process.env.REDIS_URL = url;
+      return isRedisConfigured();
+    };
+    expect(isRedisConfigured()).toBe(false);
     ['redis://YOUR_HOST:6379', 'redis://VOTRE_HOTE:6379', '', '   ', 'DUMMY'].forEach((url) =>
-      expect(isRedisConfigured({ redis: { url } })).toBe(false),
+      expect(redisWith(url)).toBe(false),
     );
-
     [
       'redis://localhost:6379',
       '"redis://localhost:6379"',
       "'rediss://localhost:6379'",
       'rediss://your_app:secret@redis.example.com:6379',
-    ].forEach((url) => expect(isRedisConfigured({ redis: { url } })).toBe(true));
-
-    process.env.EMPTY_REDIS_VAR = '';
-    expect(isRedisConfigured({ redis: { url: 'EMPTY_REDIS_VAR' } })).toBe(false);
-    Reflect.deleteProperty(process.env, 'EMPTY_REDIS_VAR');
-
-    process.env.REDIS_URL = 'redis://env-redis-host:6379';
-    expect(isRedisConfigured({ redis: { url: 'REDIS_VAR_NOT_FOUND' } })).toBe(true);
-    Reflect.deleteProperty(process.env, 'REDIS_URL');
+    ].forEach((url) => expect(redisWith(url)).toBe(true));
+    clearEnv('REDIS_URL');
   });
 });
 
 describe('Config Consumers Migration - Adapters, Write Confinement & Resilience (#134)', () => {
-  function testHf(credsObj: unknown, envToken?: string) {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', `hf_${randomUUID()}.json`, credsObj);
-    if (envToken) process.env.HF_TOKEN = envToken;
-    return new HuggingFaceAdapter();
-  }
-
   // Booléen et non toBeNull() : en cas d'échec, Jest imprimerait le client, donc sa clé.
-  const hasHfClient = (credsObj: unknown): boolean => testHf(credsObj).client !== null;
+  const hasHfClient = (): boolean => new HuggingFaceAdapter().client !== null;
 
-  it('should initialize HuggingFace client when valid HF_TOKEN is in credentials', () => {
-    const adapter = testHf({ familles_ia: { HF_TOKEN: 'mock-hf-test-valid-token-12345' } });
-    expect(adapter.client).not.toBeNull();
-    expect(adapter.name).toBe('huggingface');
-  });
+  it.each(['HF_TOKEN', 'HUGGINGFACE_KEY', 'HUGGINGFACE_KEY_1'])(
+    'should initialize the HuggingFace client from %s',
+    (variable) => {
+      Reflect.set(process.env, variable, 'mock-hf-test-valid-token-12345');
+      expect(hasHfClient()).toBe(true);
+      clearEnv(variable);
+    },
+  );
 
-  it('should initialize HuggingFace client when credentials use template format "huggingface": "${HUGGINGFACE_KEY}"', () => {
-    process.env.HUGGINGFACE_KEY = 'mock-hf-resolved-token-abc';
-    expect(testHf({ familles_ia: { huggingface: '${HUGGINGFACE_KEY}' } }).client).not.toBeNull();
-  });
-
-  it('should leave HuggingFace client as null when HF_TOKEN is placeholder or missing', () => {
-    expect(hasHfClient({ familles_ia: { HF_TOKEN: 'VOTRE_CLE_HF' } })).toBe(false);
-  });
-
-  it('should prioritize valid huggingface key over placeholder HF_TOKEN', () => {
-    const creds = { familles_ia: { HF_TOKEN: 'VOTRE_CLE_HF', huggingface: 'valid-hf-token' } };
-    expect(testHf(creds).client).not.toBeNull();
-  });
-
-  it('should handle corrupted credentials.json gracefully and fallback to env in HuggingFace adapter', () => {
-    expect(testHf('{ invalid json', 'mock-env-hf-token-fallback').client).not.toBeNull();
+  it('should leave the HuggingFace client as null when the key is a placeholder or missing', () => {
+    expect(hasHfClient()).toBe(false);
+    process.env.HF_TOKEN = 'VOTRE_CLE_HF';
+    expect(hasHfClient()).toBe(false);
   });
 
   it('should read transcription mode and redirect write to user directory in Admin plugin', async () => {
@@ -616,50 +573,12 @@ describe('Config Consumers Migration - Adapters, Write Confinement & Resilience 
     expect(targetWritePath).toBe(join(process.env.HIVE_HOME_DIR, 'config', 'models_config.json'));
   });
 
-  function verifyGraphMemoryFallback(): void {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      expect(initGraphMemoryEmbeddings()).not.toBeNull();
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          '[GraphMemory] Impossible de lire credentials.json, repli sur variables d’environnement:',
-        ),
-        expect.any(String),
-      );
-    } finally {
-      warnSpy.mockRestore();
-    }
-  }
-
-  function setupGraphTest(creds?: string, geminiKey?: string) {
-    process.env.HIVE_LEGACY_CONFIG_DIR = env.tempDir;
-    process.env.HIVE_CONFIG_CREDENTIALS_JSON = creds ?? join(env.tempDir, 'missing_creds.json');
-    if (geminiKey) process.env.GEMINI_KEY = geminiKey;
-  }
-
-  it('should initialize embeddings from environment variables when credentials.json is missing in GraphMemory', () => {
-    setupGraphTest(undefined, 'mock-gemini-key-12345');
-    verifyGraphMemoryFallback();
-  });
-
-  it('should handle corrupted credentials.json gracefully and fallback to env in GraphMemory', () => {
-    setupGraphTest(
-      setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'corrupt_graph_creds.json', '{ corrupt json'),
-      'mock-gemini-key-fallback',
-    );
-    verifyGraphMemoryFallback();
-  });
-
-  it('should fallback to env when credentials.json contains a JSON null in GraphMemory', () => {
-    setupGraphTest(
-      setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'null_graph_creds.json', 'null'),
-      'mock-gemini-key-null-file',
-    );
+  it('should initialize GraphMemory embeddings from the environment', () => {
+    process.env.GEMINI_KEY = 'mock-gemini-key-12345';
     expect(initGraphMemoryEmbeddings()).not.toBeNull();
   });
 
-  it('should return null without throwing when neither credentials nor env keys are present in GraphMemory', () => {
-    setupGraphTest();
+  it('should return null without throwing when no key is present in GraphMemory', () => {
     clearEnv('GEMINI_KEY', 'OPENAI_KEY');
     expect(initGraphMemoryEmbeddings()).toBeNull();
   });
@@ -718,11 +637,6 @@ describe('Config Consumers Migration - Path Containment Helpers (#134)', () => {
 });
 
 describe('Supabase Client normalization & dynamic reinitialization', () => {
-  it('should ignore an unreadable credentials file', () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'corrupt_sb.json', '{ corrupt');
-    expect(loadSupabaseCredentials()).toEqual({});
-  });
-
   it('should strip quotes and instantiate client with initSupabaseClient', () => {
     [
       '"https://test.supabase.co"',
@@ -760,35 +674,18 @@ describe('Supabase Client normalization & dynamic reinitialization', () => {
     expect(db.client).toBeNull();
   });
 
-  it('should reinitialize db in ServiceContainer.registerBaseServices when credentials.supabase.url is present', async () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'quoted_sb_creds.json', {
-      supabase: { url: '"https://container-quoted.supabase.co"', key: '"quoted-key"' },
-      familles_ia: { gemini: 'VOTRE_CLE_GEMINI' },
-    });
+  it('should reinitialize db from a quoted environment in ServiceContainer', async () => {
+    setSupabaseEnv('"https://container-quoted.supabase.co"', '"quoted-key"');
     await withMockedAdmin(async () => {
       const container = new ServiceContainer();
       await container.init({ mode: 'minimal' });
       expect(container.get<{ client: unknown }>('supabase').client).not.toBeNull();
     });
   });
-
-  it('should not call db.reinit when credentials.supabase.url is absent in registerBaseServices', async () => {
-    const reinitSpy = jest.spyOn(db, 'reinit');
-    try {
-      await withMockedAdmin(async () => {
-        const container = new ServiceContainer();
-        await registerBaseServices(container, {});
-        expect(reinitSpy).not.toHaveBeenCalled();
-      });
-    } finally {
-      reinitSpy.mockRestore();
-    }
-  });
 });
 
 describe('Container Env & Model Resilience', () => {
-  it('should initialize successfully in pure environment variable deployment without credentials.json', async () => {
-    process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(env.tempDir, 'non_existent_credentials.json');
+  it('should initialize successfully from environment variables alone', async () => {
     process.env.SUPABASE_URL = 'https://pure-env.supabase.co';
     process.env.SUPABASE_KEY = 'pure-env-service-key-xyz';
     process.env.GEMINI_KEY = 'mock-pure-env-gemini-key';
@@ -809,35 +706,31 @@ describe('Container Env & Model Resilience', () => {
     Reflect.deleteProperty(process.env, 'UNUSED');
   });
 
-  it('should use environment variables when credentials.json contains a JSON null in ServiceContainer', () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'null_creds.json', 'null');
-    process.env.SUPABASE_URL = 'https://null-file.supabase.co';
-    process.env.SUPABASE_KEY = 'null-file-key';
-    process.env.GEMINI_KEY = 'null-file-gemini-key';
-
-    const config = loadContainerConfig();
-    expect(config.credentials.supabase).toEqual({
-      url: 'https://null-file.supabase.co',
-      key: 'null-file-key',
-    });
-  });
-
-  it('should resolve placeholder keys like VOTRE_CLE_GEMINI to process.env.GEMINI_KEY in ServiceContainer', () => {
-    setTestConfig('HIVE_CONFIG_CREDENTIALS_JSON', 'placeholder_creds.json', {
-      supabase: { url: 'https://test-placeholder.supabase.co', key: 'service-key-valid-123' },
-      familles_ia: { gemini: 'VOTRE_CLE_GEMINI' },
-    });
-    process.env.GEMINI_KEY = 'real-env-gemini-key-from-environment';
-
-    const config = loadContainerConfig('full');
-    expect(config.credentials.familles_ia?.gemini).toBe('VOTRE_CLE_GEMINI');
-    expect(countConfiguredAiKeys(config.credentials.familles_ia)).toBeGreaterThanOrEqual(1);
-  });
-
   it('should validate secret strings and reject placeholders when isUrl is false', () => {
     expect(isValidCredentialString('VOTRE_CLE_123')).toBe(false);
     expect(isValidCredentialString('YOUR_SECRET_TOKEN')).toBe(false);
     expect(isValidCredentialString('sk-ant-api-key-12345')).toBe(true);
+  });
+
+  it('should hand each service the key found in the environment', async () => {
+    const target = new ServiceContainer();
+    const register = target as unknown as Record<string, (models: unknown) => unknown>;
+    const models = {
+      reglages_generaux: { embeddings: { primary: { model: 'm', dimensions: 8 } } },
+    };
+    process.env.GEMINI_KEY = 'gemini-env-key';
+    process.env.OPENAI_KEY_1 = 'openai-env-key';
+    process.env.MINIMAX_KEY = 'minimax-env-key';
+    process.env.GROQ_KEY_2 = 'groq-env-key';
+    register.registerEmbeddingService(models);
+    await register.registerMinimaxVoice(models);
+    await register.registerGroqSTT(models);
+
+    expect(target.get('embeddings')).toMatchObject({
+      config: { geminiKey: 'gemini-env-key', openaiKey: 'openai-env-key' },
+    });
+    expect(target.get('voiceService')).toMatchObject({ apiKey: 'minimax-env-key' });
+    expect(target.get('transcriptionService')).toMatchObject({ apiKey: 'groq-env-key' });
   });
 
   it('should exercise registerEmbeddingService, registerMinimaxVoice, and registerGroqSTT branches', async () => {
@@ -853,27 +746,29 @@ describe('Container Env & Model Resilience', () => {
     };
 
     const cAny = container as unknown as {
-      registerEmbeddingService: (c: unknown, m: unknown) => void;
-      registerMinimaxVoice: (c: unknown, m: unknown) => Promise<void>;
-      registerGroqSTT: (c: unknown, m: unknown) => Promise<void>;
+      registerEmbeddingService: (m: unknown) => void;
+      registerMinimaxVoice: (m: unknown) => Promise<void>;
+      registerGroqSTT: (m: unknown) => Promise<void>;
       loadConfig: (mode?: string) => unknown;
     };
 
-    cAny.registerEmbeddingService({ familles_ia: { gemini: 'k', openai: 'k' } }, mockModels);
-    cAny.registerEmbeddingService({ familles_ia: {} }, mockModels);
+    // Une passe avec les clés, une passe sans.
+    for (const key of ['k', 'no_key']) {
+      ['GEMINI_KEY', 'OPENAI_KEY', 'MINIMAX_KEY', 'GROQ_KEY'].forEach((name) =>
+        Reflect.set(process.env, name, key),
+      );
+      cAny.registerEmbeddingService(mockModels);
+      await cAny.registerMinimaxVoice(mockModels);
+      await cAny.registerGroqSTT(mockModels);
+    }
     expect(container.has('embeddings')).toBe(true);
-
-    await cAny.registerMinimaxVoice({ familles_ia: { minimax: 'k' } }, mockModels);
-    await cAny.registerMinimaxVoice({ familles_ia: {} }, mockModels);
     expect(container.has('voiceService')).toBe(true);
-
-    await cAny.registerGroqSTT({ familles_ia: { groq: 'k' } }, mockModels);
-    await cAny.registerGroqSTT({ familles_ia: {} }, mockModels);
     expect(container.has('transcriptionService')).toBe(true);
+    clearEnv('GEMINI_KEY', 'OPENAI_KEY', 'MINIMAX_KEY', 'GROQ_KEY');
 
     process.env.HIVE_CONFIG_MODELS_CONFIG_JSON = join(env.tempDir, 'missing_models.json');
-    process.env.HIVE_CONFIG_CREDENTIALS_JSON = join(env.tempDir, 'missing_creds.json');
-    expect(() => cAny.loadConfig('minimal')).toThrow();
+    clearEnv('SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
+    expect(() => cAny.loadConfig('minimal')).toThrow(/Configuration Supabase/);
   });
 });
 
@@ -919,6 +814,19 @@ describe('Supabase Validation & Group Resolution', () => {
     expect(key).toBeTruthy();
     expect(isSupabaseKeyValid(key)).toBe(false);
     expect(isValidCredentialString(key)).toBe(false);
+  });
+
+  it('should reject every example value of .env.example, hyphenated ones included', () => {
+    const example = String(safeReadFileSync(join(process.cwd(), '.env.example'), 'utf-8'));
+    const samples = [...example.matchAll(/^#?[ \t]*\w+(?:_KEY(?:_\d)?|_URL)=(.*your.*?)\r?$/gim)];
+    expect(samples.length).toBeGreaterThan(10);
+    expect(samples.map((m) => m[1]).filter((value) => isValidCredentialString(value))).toEqual([]);
+  });
+
+  it('should leave every optional key of .env.example commented out', () => {
+    const example = String(safeReadFileSync(join(process.cwd(), '.env.example'), 'utf-8'));
+    const active = [...example.matchAll(/^(\w+_KEY(?:_\d)?|REDIS_URL)=/gm)].map((m) => m[1]);
+    expect(active).toEqual(['SUPABASE_KEY']);
   });
 
   it('should resolve environment variables and handle unquoted or missing values', () => {

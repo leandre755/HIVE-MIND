@@ -9,7 +9,7 @@ process.on('warning', (warning: Error) => {
 });
 
 import '../config/loadEnvironment.js';
-import './readableErrors.js';
+import { reportLoadFailure } from './readableErrors.js';
 import { Command } from 'commander';
 import { acquireLock, releaseLock } from '../utils/pidLock.js';
 import { botCore } from '../core/index.js';
@@ -27,6 +27,9 @@ import * as logger from '../utils/logger.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+
+// Les modules sont chargés : la suite a ses propres gestionnaires.
+process.off('uncaughtException', reportLoadFailure);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 

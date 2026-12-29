@@ -139,7 +139,8 @@ export function resolveConfigPath(filename: string): string {
   // 4. Dossier hérité du module src/config/ (fallback de rétro-compatibilité)
   const legacyCandidate = resolveWithinRoot(resolveLegacyConfigDir(), cleanName);
   if (safeExistsSync(legacyCandidate)) {
-    warnLegacyLocation(legacyCandidate);
+    // Ce fichier n'est plus lu : le démarrage le signale, sans le dire « en service ».
+    if (cleanName.toLowerCase() !== 'credentials.json') warnLegacyLocation(legacyCandidate);
     return legacyCandidate;
   }
 

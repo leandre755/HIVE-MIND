@@ -46,6 +46,7 @@ interface SchedulerHandlerInternals {
   ): Promise<boolean>;
   _parseReminderMessage(message: string): { actualMessage: string; cronExpr: string | null };
   _handleReminderCheck(): Promise<void>;
+  _executeBanCommand(chatId: string, actualMessage: string): Promise<void>;
 }
 
 describe('SchedulerHandler cron-parser v5 integration', () => {
@@ -185,6 +186,31 @@ describe('SchedulerHandler cron-parser v5 integration', () => {
       actualMessage: 'Check',
       cronExpr: '0 9 * * *',
     });
+  });
+
+  it('keeps the technical cause of a failed planned ban out of the chat', async () => {
+    const sendTextMock = createTypedMock<[string, string], Promise<void>>().mockResolvedValue(
+      undefined,
+    );
+    const banUserMock = createTypedMock<[string, string], Promise<void>>().mockRejectedValue(
+      new Error('ECONNRESET 10.0.0.4:5432'),
+    );
+    const handler = new SchedulerHandler({
+      sendText: sendTextMock,
+      banUser: banUserMock,
+    } as unknown as ConstructorParameters<
+      typeof SchedulerHandler
+    >[0]) as unknown as SchedulerHandlerInternals;
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      await handler._executeBanCommand('group@g.us', 'COMMAND:BAN_USER:22500@s.whatsapp.net|spam');
+
+      expect(sendTextMock).toHaveBeenCalledWith('group@g.us', '⚠️ Échec du ban planifié.');
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('ECONNRESET'));
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('strips [WS: ...] prefix for non-cron reminders in _handleReminderCheck', async () => {

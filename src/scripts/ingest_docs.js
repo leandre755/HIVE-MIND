@@ -1,6 +1,7 @@
 import '../config/loadEnvironment.js';
 import { createClient } from '@supabase/supabase-js';
 import { EmbeddingsService } from '../services/ai/EmbeddingsService.js';
+import { envResolver } from '../services/envResolver.js';
 import { GLOBAL_CONTEXT_ID } from '../services/memory/constants.js';
 import path from 'node:path';
 import {
@@ -28,14 +29,6 @@ console.log("📚 Démarrage de l'ingestion de documents...");
 
 // 1. Initialisation
 async function init() {
-  // Charger credentials
-  const credPath = resolveConfigPath('credentials.json');
-  if (!safeExistsSync(credPath)) {
-    console.error('❌ Fichier credentials.json introuvable.');
-    process.exit(1);
-  }
-  const creds = JSON.parse(safeReadFileSync(credPath)) ?? {};
-
   // Charger models config
   const modelsConfigPath = resolveConfigPath('models_config.json');
   let modelsConfig = {};
@@ -45,51 +38,23 @@ async function init() {
   const embeddingConfig = modelsConfig.reglages_generaux?.embeddings?.primary || {};
 
   // Supabase
-  let sbUrl = creds.supabase?.url;
-  if (!sbUrl || sbUrl.includes('SUPABASE_') || sbUrl.includes('VOTRE_')) {
-    sbUrl = process.env.SUPABASE_URL;
-  }
-
-  let sbKey = creds.supabase?.service_role_key || creds.supabase?.key;
-  if (!sbKey || sbKey.includes('SUPABASE_') || sbKey.includes('VOTRE_')) {
-    sbKey = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY;
-  }
+  const sbUrl = process.env.SUPABASE_URL;
+  const sbKey =
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!sbUrl || !sbKey) {
-    console.error('❌ Credentials Supabase manquants/invalides.');
-    console.error('   Vérifiez .env (SUPABASE_URL, SUPABASE_KEY) ou credentials.json');
+    console.error('❌ Credentials Supabase manquants : renseignez SUPABASE_URL et SUPABASE_KEY.');
     process.exit(1);
   }
 
   const supabase = createClient(sbUrl, sbKey);
 
-  // Résolution intelligente des clés API (JSON -> ENV)
-  const envKeysByFamily = new Map([
-    ['gemini', ['GEMINI_KEY', 'GEMINI_KEY_1', 'GEMINI_API_KEY']],
-    ['openai', ['OPENAI_API_KEY']],
-  ]);
-
-  function resolveKey(keyName, jsonValue) {
-    const candidateKeys = envKeysByFamily.get(keyName) || [];
-    for (const envKey of candidateKeys) {
-      if (Object.hasOwn(process.env, envKey)) {
-        const envVal = Reflect.get(process.env, envKey);
-        if (envVal) return envVal;
-      }
-    }
-    if (typeof jsonValue === 'string' && jsonValue.startsWith('VOTRE_')) {
-      if (Object.hasOwn(process.env, jsonValue)) {
-        const envValue = Reflect.get(process.env, jsonValue);
-        if (envValue) return envValue;
-      }
-    }
-    return jsonValue;
-  }
-
   // Embeddings
   const embeddings = new EmbeddingsService({
-    geminiKey: resolveKey('gemini', creds.familles_ia?.gemini),
-    openaiKey: resolveKey('openai', creds.familles_ia?.openai),
+    geminiKey: envResolver.resolveProviderKey('gemini') ?? process.env.GEMINI_API_KEY,
+    openaiKey: envResolver.resolveProviderKey('openai') ?? process.env.OPENAI_API_KEY,
     model: embeddingConfig.model,
     dimensions: embeddingConfig.dimensions,
   });

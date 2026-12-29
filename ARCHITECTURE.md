@@ -135,7 +135,7 @@ The HIVE-MIND codebase has been audited and decoupled into **26 autonomous, extr
 
 - `src/bin/`: CLI and daemon entry points (`hive-mind.ts`).
 - `src/cli/`: Interactive startup menu, pairing flow, and auth helpers (`startupMenu.ts`, `whatsappAuthHelper.ts`).
-- `src/config/`: Configuration schemas (Zod), pricing policies, key resolution (`keyResolver.ts`).
+- `src/config/`: Configuration schemas (Zod), pricing policies, config path resolution (`ConfigPathResolver.ts`). Keys come from the environment (`src/services/envResolver.ts`).
 - `src/core/`: ReAct orchestrator loop (`BotCore`), IoC container (`ServiceContainer.ts`), transport interfaces (`src/core/transport/`), `FairnessQueue`, blueprints (`src/core/blueprint/`), and concurrency managers.
 - `src/persona/`: Persona profiles, system prompts, cognitive rules.
 - `src/plugins/`: Modular tool plugins (system, dev tools, dynamic tools).

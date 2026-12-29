@@ -58,9 +58,14 @@ export default {
 
         if (audioPath) {
           // 3. Send as PTT voice note
-          await transport.sendVoiceNote(chatId, audioPath, {
-            caption: '📻 The Daily Pulse',
-          });
+          const { cleanupTempFiles } = await import('../../../utils/audioConverter.js');
+          try {
+            await transport.sendVoiceNote(chatId, audioPath, {
+              caption: '📻 The Daily Pulse',
+            });
+          } finally {
+            cleanupTempFiles(audioPath);
+          }
 
           console.log('[DailyPulse] ✅ Audio sent successfully');
           return { success: true, message: 'Daily Pulse audio sent! 🎙️' };

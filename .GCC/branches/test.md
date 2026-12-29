@@ -1192,3 +1192,12 @@ Status: **VERIFIED WORKING**
 - Bug corrigé : `gemini`, `geminiCli` et `antigravity` renvoyaient les noms de Google, donc 0 jeton et 0 $ ; `GeminiNativeProtocol` oubliait les jetons de raisonnement.
 - Défaut antérieur, non corrigé ici : `BUDGET_EXCEEDED` n'arrête pas la cascade, qui essaie et paie les modèles suivants (`_tryModelAcrossKeys`).
 - Non testé : un vrai appel Gemini.
+
+## 📅 Date: 2026-12-29 (Essai réel du bot, clés dans `.env`, suppression de `credentials.json`)
+
+- Windows, essais sur `master` (`e18e492`), puis repris sur `716f987`, canal TUI seul : avant correction, 3 demandes sur 3 répondent « Oups, j'ai bugué ».
+- Bugs trouvés et corrigés : démarrage acceptant `HF_TOKEN` que le routeur ne lisait pas ; ban programmé envoyant l'erreur brute au groupe ; fausses clés de `.env.example` prises pour vraies ; audio du journal quotidien appelé sans modèle (toujours en échec), puis envoyé en WAV au lieu d'OGG ; `models_config.json` mal écrit affichant son contenu et une pile.
+- Après correction : `166 passed` suites, `2244 passed` tests (le fichier `keyResolver.test.ts` et les tests de lecture du fichier sont supprimés). `build`, `lint:fast`, ESLint et Prettier sans erreur.
+- Essais réels : sans clé, arrêt (code 1) ; avec `HF_TOKEN`, la question part chez Hugging Face, qui répond 400 aux deux modèles configurés ; `ingest_docs.js` et `health-check.ts` tournent sans le fichier, contre une base factice.
+- Non testé : une réponse réussie d'un modèle ; voix, embeddings et audio du journal avec une vraie clé. L'essai a synchronisé un utilisateur d'essai dans Supabase.
+- Relecture indépendante : 4 points à corriger et 6 mineurs ; les défauts venus de ce changement sont corrigés (famille sans modèle comptée au démarrage, exemple masquant `HF_TOKEN`, exemples à tirets acceptés, double avertissement) et l'indexation de médias est remise comme sur `master`. 7 sabotages des correctifs, tous détectés.
