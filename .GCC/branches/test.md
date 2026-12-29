@@ -1053,6 +1053,11 @@ Status: **VERIFIED WORKING**
 - `optimizer.test.ts` : réponses inutilisables, extrait qui tente de sortir de sa zone, limite de cinq agents, une proposition par agent, refus de la base.
 - Non testé : un vrai modèle et une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Suspension d'un agent, PR G4)
+
+- `blocks.test.ts` : silence et refus sans effet, demande unique, délai de 24 h, `system` exclu, base injoignable, `chat()` refusé, message envoyé à l'utilisateur.
+- Non testé : une vraie demande dans un salon WhatsApp et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).
