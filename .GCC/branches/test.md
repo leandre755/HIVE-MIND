@@ -1011,6 +1011,12 @@ Status: **VERIFIED WORKING**
 - Tests ajoutés avec un vrai serveur HTTP local (401, 404, 400) et la vraie commande `status`.
 - Non testé : panne d'un vrai projet Supabase, macOS.
 
+## 📅 Date: 2026-12-29 (Catalogue du routeur, PR R1)
+
+- `catalogue.test.ts` : 25 tests, 100 % des lignes et branches du dossier `routing`.
+- Bug trouvé et corrigé : à midi, un relevé d'exactement 180 jours passait pour périmé.
+- Non testé : de vrais modèles, aucun bloc `routing` n'existe avant la PR R2.
+
 ## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
 
 - Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
