@@ -1,5 +1,14 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-29 (Appels d'outils avec Hugging Face, branche `fix/huggingface-tool-calls`)
+
+- Avant correction : `huggingfaceTools.test.ts` échoue (ni `tools` dans le corps HTTP, ni `toolCalls` en retour). Après : passe, avec `adapterCancellation.test.ts` (19 tests).
+- Bugs trouvés et corrigés : consommation non comptée ; température 0 remplacée par 0,7 ; champs internes des outils (`_zodSchema`) et `thought_signature` envoyés ; clé choisie par le routeur ignorée ; réponse sans message prise pour un succès ; deux modèles configurés plus servis.
+- Essai réel (`providerRouter.chat`, router.huggingface.co) : la requête part avec `tools` ; l'ancien Llama répond 400 `model_not_supported`, les deux remplaçants 402 (compte sans crédit).
+- Essai jetable de la boucle ReAct (réseau simulé) : appel natif exécuté, résultat renvoyé au modèle.
+- `src/tests/unit` : 169 suites et 2283 tests passés. `build`, `lint:fast`, ESLint sans erreur.
+- Non testé : un `tool_calls` venant d'un vrai modèle.
+
 ## 📅 Date: 2026-12-29 (Tables absentes de `supabase_setup.sql`)
 
 - PostgreSQL 19 (PGlite), hors dépôt : base neuve, base créée par l'ancien script, script lancé deux fois, anciennes tables du même nom conservées. Les cinq noms manquaient avant, aucun après.
