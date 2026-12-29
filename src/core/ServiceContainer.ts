@@ -370,7 +370,7 @@ export class ServiceContainer {
 
     if (!isRedisConfigured(parsedCredentials)) {
       console.log(
-        'ℹ️ [ServiceContainer] Redis non configuré : poursuite du démarrage en mode mémoire local (in-memory mock).',
+        'ℹ️ [ServiceContainer] Redis non configuré : poursuite du démarrage en mode mémoire local (in-memory mock). Les budgets du jour et du mois repartiront de zéro à chaque redémarrage.',
       );
     }
 
@@ -507,11 +507,18 @@ export class ServiceContainer {
   }
 
   private async registerRuntimeServices() {
-    const [runtimeModule, contextWindowModule] = await Promise.all([
+    const [runtimeModule, contextWindowModule, budgetModule, storeModule] = await Promise.all([
       import('../services/runtime/RuntimeInfrastructure.js'),
       import('../services/runtime/ContextWindowService.js'),
+      import('../services/runtime/SpendingBudget.js'),
+      import('../services/runtime/redisSpendingStore.js'),
     ]);
-    this.register('runtime', () => new runtimeModule.AIRuntimeInfrastructure(), {
+    const budget = new budgetModule.SpendingBudget(
+      appConfig.app.budget,
+      appConfig.scheduler.timezone,
+      storeModule.redisSpendingStore,
+    );
+    this.register('runtime', () => new runtimeModule.AIRuntimeInfrastructure(budget), {
       singleton: true,
     });
     this.register('contextWindow', () => new contextWindowModule.ContextWindowService(), {

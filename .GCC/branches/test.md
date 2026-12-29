@@ -1121,6 +1121,13 @@ Status: **VERIFIED WORKING**
 - Trois défauts introduits exprès (repli par `chat()`, original envoyé en `enforce`, réponse non masquée) font échouer les tests.
 - Non testé : un vrai fournisseur, une vraie base Supabase, un démarrage réel du bot.
 
+## 📅 Date: 2026-12-29 (Budgets du jour et du mois)
+
+- `spendingBudget.test.ts`, `budgetPause.test.ts` : remise à zéro à minuit et le 1er du mois, heure locale ; dépenses retrouvées après un redémarrage ; panne de Redis rattrapée ; branchement réel du conteneur et du démarrage.
+- Quatre défauts introduits exprès (dépenses non relues, Redis non branché, mois ignoré, minuit UTC) font échouer les tests.
+- Déjà en échec sur `master` : deux tests de `src/tests/e2e/bot.e2e.test.ts` attendent la priorité 1 et reçoivent 3.
+- Non testé : un vrai serveur Redis.
+
 ## 📅 Date: 2026-12-29 (Arrêt de la cascade au dépassement du budget)
 
 - `cascadeBudget.test.ts` : budget épuisé, aucun appel ; budget dépassé par l'appel, un seul appel ; une panne ordinaire passe toujours au modèle suivant. Vérifié sans option, famille conservée, modèle imposé et recette de service.

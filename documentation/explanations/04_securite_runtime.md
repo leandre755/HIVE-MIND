@@ -137,10 +137,10 @@ Les coûts sont calculés à partir du fichier `pricing.json`, résolu dynamique
 - **Chemins de résolution** : `HIVE_CONFIG_PRICING_JSON` $\to$ `./config/pricing.json` (sanctuarisé par l'opt-in `HIVE_TRUST_PROJECT_CONFIG=1` pour empêcher un checkout tiers non approuvé de neutraliser le kill switch avec des tarifs nuls) $\to$ `~/.hivemind/config/pricing.json` $\to$ repli hérité déprécié $\to$ template par défaut embarqué `src/config/defaults/pricing.json`.
 - **Résilience mémoire** : En cas d'absence totale ou d'invalidation syntaxique du fichier, `RuntimeFinOps` bascule sans crash sur les tarifs par défaut intégrés en mémoire ($0.15 / 1M tokens en entrée, $0.60 / 1M tokens en sortie).
 
-**Kill Switch** : Si le budget cumulé de session dépasse `maxSessionBudget` (défaut : $2.00), l'exception `BUDGET_EXCEEDED` est propagée via l'event bus et l'exécution s'arrête immédiatement.
+**Kill Switch** : deux budgets s'appliquent ensemble, réglés dans `config.json` : `budget.daily_usd` (défaut : 2 $), remis à zéro chaque jour à minuit, et `budget.monthly_usd` (défaut : 20 $), remis à zéro le 1er du mois, au fuseau horaire de `scheduler.json`. Dès que l'un des deux est atteint, l'erreur `BUDGET_EXCEEDED` arrête les appels payants jusqu'à sa remise à zéro. Les dépenses sont enregistrées dans Redis et survivent aux redémarrages ; sans Redis, elles repartent de zéro à chaque démarrage.
 
 **KKT Throttling** : Le multiplicateur lagrangien est calculé :
-$$\lambda = \left(\frac{\text{coût session}}{\text{budget max}}\right)^4$$
+$$\lambda = \max\left(\frac{\text{coût du jour}}{\text{budget du jour}}, \frac{\text{coût du mois}}{\text{budget du mois}}\right)^4$$
 
 - Si $\lambda > 0.05$ : le routeur réduit `max_tokens` proportionnellement : $\max(200, \lfloor \text{max\_tokens} \times (1 - \lambda) \rfloor)$.
 - Si $\lambda > 0.8$ : les balises `<kkt_emergency>CRITICAL</kkt_emergency>` et `<kkt_directive>` sont injectées dans le prompt système via `src/core/context/TieredContextLoader.ts`, ordonnant à l'agent de clore la tâche immédiatement.

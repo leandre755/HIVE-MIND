@@ -145,7 +145,7 @@ La résolution suit trois niveaux :
 
 - **Circuit Breaker par famille** : Après des échecs répétés, une famille IA (ex. `groq`) entre en cooldown progressif (1 min → 5 min → 15 min max). Tout succès réinitialise le circuit.
 - **Reliability Scoring par modèle** : Les pénalités s'accumulent sur les modèles subissant des erreurs fonctionnelles (parsing, timeout) et décroissent selon une demi-vie de 30 minutes. `_sortModelsByReliability()` classe les candidats en conséquence.
-- **KKT Throttling** : Si le multiplicateur lagrangien $\lambda = (\text{coût\_session} / \text{budget\_max})^4 > 0.05$, le routeur réduit proportionnellement `max_tokens` : $\text{max\_tokens} \times (1 - \lambda)$. Si $\lambda > 0.8$, des directives d'urgence `<kkt_emergency>` sont injectées dans le prompt système via `src/core/context/TieredContextLoader.ts`.
+- **KKT Throttling** : Si le multiplicateur lagrangien $\lambda = (\text{coût} / \text{budget})^4 > 0.05$ (jour ou mois, le plus entamé des deux), le routeur réduit proportionnellement `max_tokens` : $\text{max\_tokens} \times (1 - \lambda)$. Si $\lambda > 0.8$, des directives d'urgence `<kkt_emergency>` sont injectées dans le prompt système via `src/core/context/TieredContextLoader.ts`.
 
 ---
 

@@ -54,12 +54,22 @@ Run the dedicated test suite to verify that your safety policies pass:
 NODE_ENV=test SUPABASE_URL=http://localhost:54321 SUPABASE_KEY=dummy REDIS_URL=redis://localhost:6379 NODE_OPTIONS='--experimental-vm-modules --no-warnings' npx jest src/tests/unit/runtime/RuntimeSentinel.test.ts
 ```
 
-## 3. Configuring Session Budget & FinOps Multiplier
+## 3. Configuring Daily and Monthly Budgets
+
+Set both limits in `config.json`, in US dollars:
+
+```json
+{
+  "budget": { "daily_usd": 2, "monthly_usd": 20 }
+}
+```
+
+The daily amount resets at midnight and the monthly amount on the 1st, in the `timezone` of `scheduler.json`. The first limit reached pauses paid calls until it resets. Spending is stored in Redis, so it survives a restart. Without Redis, it starts again from zero on each start.
 
 In `pricing.json` (resolved via `ConfigPathResolver` at `~/.hivemind/config/pricing.json`, `./config/pricing.json` with `HIVE_TRUST_PROJECT_CONFIG=1`, or embedded defaults in `src/config/defaults/pricing.json`):
 
 > [!IMPORTANT]
-> Rates in `pricing.json` are specified in **USD per million tokens ($/1M tokens)**. `RuntimeFinOps` calculates token cost using `(tokens * rate) / 1_000_000`. Supplying raw single-token fractions (such as `0.000001`) would artificially deflate calculated spending by a factor of 1,000,000 and render the session budget ineffective.
+> Rates in `pricing.json` are specified in **USD per million tokens ($/1M tokens)**. `RuntimeFinOps` calculates token cost using `(tokens * rate) / 1_000_000`. Supplying raw single-token fractions (such as `0.000001`) would artificially deflate calculated spending by a factor of 1,000,000 and render the budgets ineffective.
 
 ```json
 {
@@ -71,13 +81,14 @@ In `pricing.json` (resolved via `ConfigPathResolver` at `~/.hivemind/config/pric
 }
 ```
 
-Monitor session spending via `AIRuntimeInfrastructure` and `RuntimeFinOps`:
+Monitor spending via `AIRuntimeInfrastructure` and `RuntimeFinOps`:
 
 ```typescript
 import { AIRuntimeInfrastructure } from '../../src/services/runtime/RuntimeInfrastructure.js';
+import { SpendingBudget } from '../../src/services/runtime/SpendingBudget.js';
 
-const maxBudget = 2.0;
-const runtime = new AIRuntimeInfrastructure(maxBudget);
+const runtime = new AIRuntimeInfrastructure(new SpendingBudget({ daily_usd: 2, monthly_usd: 20 }));
+const { day, month } = runtime.finOps.getSpending();
 const lambda = runtime.finOps.calculateLambda();
 if (lambda > 1.0) {
   console.warn(

@@ -73,7 +73,7 @@ describe('adaptateur gemini — comptage des jetons', () => {
 });
 
 describe('cascade — coût d’un appel Gemini', () => {
-  it('inscrit un coût non nul au budget de session', async () => {
+  it('inscrit un coût non nul aux budgets du jour et du mois', async () => {
     mockGeminiResponse(FULL_USAGE);
     const finOps = new RuntimeFinOps();
     const recordUsage = jest.spyOn(finOps, 'recordUsage');
@@ -96,7 +96,7 @@ describe('cascade — coût d’un appel Gemini', () => {
 
     expect(recordUsage).toHaveBeenCalledWith(MODEL, 1000, 500);
     expect(response.costUsd).toBeGreaterThan(0);
-    expect(finOps.getSessionCost()).toBe(response.costUsd);
+    expect(finOps.getSpending().day).toBeCloseTo(response.costUsd ?? 0, 9);
     expect(recordQuota).toHaveBeenCalledWith('gemini', MODEL, 1500, 1);
   });
 });
