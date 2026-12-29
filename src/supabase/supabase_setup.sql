@@ -555,7 +555,84 @@ ALTER TABLE public.bot_tools ADD COLUMN IF NOT EXISTS embedding vector(1024);
 ALTER TABLE public.bot_tools ADD COLUMN IF NOT EXISTS updated_at timestamp with time zone DEFAULT now();
 
 -- ============================================================================
--- SECTION 5: RPC FUNCTIONS
+-- SECTION 5: MONITORING & REPORTING
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.system_alerts (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  type text NOT NULL,
+  severity text NOT NULL,
+  message text NOT NULL,
+  metadata jsonb DEFAULT '{}'::jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT system_alerts_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS type text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS severity text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS message text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS metadata jsonb DEFAULT '{}'::jsonb;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+CREATE TABLE IF NOT EXISTS public.db_health_reports (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  "timestamp" timestamp with time zone NOT NULL DEFAULT now(),
+  report_data jsonb NOT NULL,
+  summary jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT db_health_reports_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS "timestamp" timestamp with time zone DEFAULT now();
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS report_data jsonb;
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS summary jsonb;
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+-- Lue par le résumé du jour (daily_pulse). Aucun code ne la remplit encore.
+CREATE TABLE IF NOT EXISTS public.messages (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  chat_id text NOT NULL,
+  sender text NOT NULL,
+  content text NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT messages_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS chat_id text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS sender text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS content text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+-- Liste des conversations que la tâche memoryCleanup doit nettoyer. Aucun code ne la remplit encore.
+-- Ne pas en faire une vue sur `memories` : la tâche supprimerait chaque nuit, définitivement, tous
+-- les souvenirs au-delà des 100 derniers de chaque conversation.
+CREATE TABLE IF NOT EXISTS public.semantic_memory (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  chat_id text NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT semantic_memory_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.semantic_memory ADD COLUMN IF NOT EXISTS chat_id text;
+
+-- Moyenne des notes par outil, calculée à la lecture. Une table du même nom est laissée en place.
+DO $$
+BEGIN
+  IF to_regclass('public.tool_performance') IS NULL THEN
+    CREATE VIEW public.tool_performance AS
+    SELECT tool, AVG(final_score)::double precision AS avg_score, COUNT(*) AS total_uses
+    FROM public.action_scores
+    GROUP BY tool;
+
+    -- La vue respecte ainsi les droits de celui qui la lit. Option absente avant PostgreSQL 15.
+    IF current_setting('server_version_num')::integer >= 150000 THEN
+      ALTER VIEW public.tool_performance SET (security_invoker = true);
+    END IF;
+  END IF;
+END $$;
+
+-- ============================================================================
+-- SECTION 6: RPC FUNCTIONS
 -- ============================================================================
 
 -- Function to match memories using pgvector

@@ -54,7 +54,16 @@ import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
 import { resolveTempDir } from '../config/ConfigPathResolver.js';
 import { historyCharLimit, splitForCompaction } from './context/historyWindow.js';
+import { describeStoppedWork, STEP_LIMIT_INSTRUCTION } from './stepLimit.js';
+import {
+  limitToolResult,
+  NO_RESULT_LIMIT,
+  referenceOriginalText,
+  resultLimitPerCall,
+} from '../services/toolResults/limitToolResult.js';
 import { groupToolCalls, InvalidCallCounter, toolOutcome } from './toolCalls.js';
+
+const PLAN_STEP_SUMMARY_CHARS = 2_000;
 
 const redisStatus = (isInMemory = false): string =>
   isInMemory ? "mémoire locale, effacée à l'arrêt" : 'connected';
@@ -364,14 +373,14 @@ export class BotCore {
             wakeAtMs: sleep.wakeAtMs,
           };
         }
-        return ptcResult;
+        return limitToolResult(name, ptcResult);
       } catch (error: unknown) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
       }
     }
 
     return this._safeExecuteTool(
-      { id: `live_${Date.now()}`, function: { name, arguments: JSON.stringify(args || {}) } },
+      { id: `live_${Date.now()}`, function: { name, arguments: validation.args } },
       {
         chatId: message.chatId,
         message,
@@ -1531,6 +1540,8 @@ RULES:
           authority: fullContext.authority as
             { isSuperUser?: boolean; isGlobalAdmin?: boolean; level?: number } | undefined,
           blueprint: activeBlueprint,
+          // L'étape suivante peut réutiliser ce résultat, par exemple pour écrire un fichier.
+          resultLimit: NO_RESULT_LIMIT,
         })) as unknown as { success: boolean; result?: unknown; error?: boolean; message?: string };
       },
       tools: relevantTools as unknown as ToolInfo[],
@@ -1571,7 +1582,10 @@ RULES:
         const result = execResults[String(s.id)];
         let resultSummary = 'not executed';
         if (result) {
-          resultSummary = result.error ? `❌ ${result.message}` : `✅ ${result.message || 'OK'}`;
+          const details = String(
+            limitToolResult('planner_step', result.message || 'OK', PLAN_STEP_SUMMARY_CHARS),
+          );
+          resultSummary = `${result.error ? '❌' : '✅'} ${details}`;
         }
         return `  • Step ${s.id} (${s.action}): ${status} — ${resultSummary}`;
       })
@@ -1607,11 +1621,11 @@ RULES:
     relevantTools: ToolDef[],
     toolRetryCount: InvalidCallCounter,
     MAX_TOOL_RETRIES: number,
-  ): { invalid: boolean; errorResponse?: string } {
+  ): { invalid: boolean; args: string; errorResponse?: string } {
     const validation = validateToolArgs(toolName, rawArgs || '{}', relevantTools);
     if (validation.valid) {
       toolRetryCount.reset(toolName);
-      return { invalid: false };
+      return { invalid: false, args: validation.args };
     }
 
     // L'identifiant de l'appel change à chaque essai : seul le nom de l'outil permet de compter.
@@ -1623,7 +1637,11 @@ RULES:
       failures > MAX_TOOL_RETRIES
         ? `\nThis tool was called ${failures} times in a row with invalid arguments. Do not call it the same way again: use another approach, or tell the user what blocks you.`
         : '';
-    return { invalid: true, errorResponse: `${validation.formattedError}${stopRetrying}` };
+    return {
+      invalid: true,
+      args: validation.args,
+      errorResponse: `${validation.formattedError}${stopRetrying}`,
+    };
   }
 
   private async _validateAndExecuteSingleTool(
@@ -1637,6 +1655,7 @@ RULES:
     activeBlueprint: string,
     history: Record<string, unknown>[],
     toolsUsedThisTurn: Array<{ name: string; args_summary: string; result_summary: string }>,
+    resultLimit?: number,
   ): Promise<{ role: 'tool'; tool_call_id: string; name: string; content: string }> {
     const toolName = toolCall.function.name;
     try {
@@ -1647,6 +1666,8 @@ RULES:
         toolRetryCount,
         MAX_TOOL_RETRIES,
       );
+      // Cet appel est aussi dans l'historique : un JSON illisible y ferait échouer la requête suivante.
+      toolCall.function.arguments = valCheck.args;
       if (valCheck.invalid) {
         return {
           role: 'tool' as const,
@@ -1663,6 +1684,7 @@ RULES:
           { isSuperUser?: boolean; isGlobalAdmin?: boolean; level?: number } | undefined,
         blueprint: activeBlueprint,
         history,
+        resultLimit,
       })) as { userOutput?: unknown; llmOutput?: unknown };
 
       if (toolResult && toolResult.userOutput && message.sourceChannel === 'cli') {
@@ -1995,6 +2017,12 @@ RULES:
     return { response, newFamily: currentFamily, budgetExhausted: false };
   }
 
+  /** Un appel illisible est transmis tel quel : le contrôle le refuse et explique pourquoi. */
+  private _readTextArguments(rawArguments: string): string {
+    const parsed = parseToolArguments(rawArguments);
+    return parsed ? JSON.stringify(parsed) : rawArguments;
+  }
+
   private _extractTextToolCalls(
     responseContent: string,
   ):
@@ -2003,14 +2031,12 @@ RULES:
     if (extractedCalls.length === 0) return undefined;
 
     console.log(`[Core] 🛠️ ${extractedCalls.length} tool calls extraits du texte`);
-    return extractedCalls.map((call: { name: string; arguments: unknown }) => ({
+    return extractedCalls.map((call) => ({
       id: randomInt(100000000, 999999999).toString(36),
       type: 'function',
       function: {
         name: call.name,
-        arguments: JSON.stringify(
-          parseToolArguments(call.arguments as string | null | undefined) || {},
-        ),
+        arguments: this._readTextArguments(call.arguments),
       },
     }));
   }
@@ -2038,6 +2064,7 @@ RULES:
     history.push(historyEntry);
 
     toolRetryCount.startResponse();
+    const resultLimit = resultLimitPerCall(this._historyCharLimit(), toolCalls.length);
     const executeAndRecord = (tc: { id: string; function: { name: string; arguments?: string } }) =>
       this._validateAndExecuteSingleTool(
         tc,
@@ -2050,6 +2077,7 @@ RULES:
         activeBlueprint,
         history,
         toolsUsedThisTurn,
+        resultLimit,
       );
 
     for (const batch of groupToolCalls(toolCalls)) {
@@ -2159,6 +2187,36 @@ RULES:
     }
   }
 
+  /** Dernier appel au modèle, sans exécuter d'outil : ce qui est fait et ce qui reste. */
+  private async _summarizeAtStepLimit(
+    history: Record<string, unknown>[],
+    chatId: string,
+    userContent: unknown,
+    relevantTools: ToolDef[],
+    usedFamily: string | null,
+  ): Promise<string | null> {
+    try {
+      await this._optimizeReActHistory(history, chatId, userContent);
+      // Les outils restent déclarés : certains fournisseurs l'exigent si l'historique en contient.
+      const { response } = await this._chatWithProviderRouter(
+        [...history, { role: 'user', content: STEP_LIMIT_INSTRUCTION }],
+        relevantTools,
+        usedFamily,
+      );
+      // Le texte qui accompagne un appel annonce une action qui n'aura pas lieu.
+      if (response?.toolCalls?.length) return null;
+      const { cleaned } = this._extractThoughtsAndStripTags(response?.content ?? '');
+      const toolNames = relevantTools.map((tool) => tool.function?.name);
+      const isTextToolCall = extractToolCallsFromText(cleaned).some(({ name }) =>
+        toolNames.includes(name),
+      );
+      return isTextToolCall ? null : cleaned || null;
+    } catch (error: unknown) {
+      console.error('[Agent] ❌ Bilan de fin impossible :', error);
+      return null;
+    }
+  }
+
   private async _runReActLoop(
     userContent: string | Record<string, unknown>[],
     text: string,
@@ -2259,10 +2317,16 @@ RULES:
       }
     }
 
-    if (!finalResponse && iterations >= MAX_ITERATIONS) {
-      finalResponse =
-        "J'ai trop réfléchi et je me suis perdu en chemin... (Boucle infinie détectée)";
+    if (!finalResponse && keepThinking && iterations >= MAX_ITERATIONS) {
       console.warn('[Agent] ⚠️ MAX_ITERATIONS reached');
+      const summary = await this._summarizeAtStepLimit(
+        history,
+        chatId,
+        userContent,
+        relevantTools,
+        usedFamily,
+      );
+      finalResponse = summary ?? describeStoppedWork(MAX_ITERATIONS, toolsUsedThisTurn);
     }
 
     if (!finalResponse && iterations > 0) {
@@ -2778,6 +2842,8 @@ RULES:
       isGlobalAdmin?: boolean;
       level?: number;
       history?: Record<string, unknown>[];
+      /** Taille maximale du résultat transmis au modèle. */
+      resultLimit?: number;
     },
   ): Promise<unknown> {
     const { db } = this;
@@ -2807,7 +2873,7 @@ RULES:
       if (toolName === 'code_execution') {
         console.log('[PTC] ⚡ Exécution programmatique via Planner path (_safeExecuteTool)');
         const relevantToolDefs = pluginLoader.getToolDefinitions();
-        return await this._executePtcCode(
+        const ptcResult = await this._executePtcCode(
           toolCall,
           message ?? ({} as MessageData),
           chatId || '',
@@ -2824,11 +2890,13 @@ RULES:
             sourceChannel: message?.sourceChannel,
           },
         );
+        return limitToolResult(toolName, ptcResult, context.resultLimit);
       }
 
       const toolResult = await this._executeTool(
         toolCall as unknown as ToolDef,
         (message || {}) as MessageData,
+        context.resultLimit,
       );
 
       try {
@@ -2837,12 +2905,13 @@ RULES:
         // Malformed JSON
       }
 
+      const loggedResult = limitToolResult(toolName, toolResult) as typeof toolResult;
       const { status, reason } = toolOutcome(toolResult);
       const actionLog = (await db.logAction(
         chatId || '',
         toolName,
         parsedParams,
-        toolResult,
+        loggedResult,
         status === 'success',
         reason,
       )) as unknown as { id?: string } | null;
@@ -2854,7 +2923,7 @@ RULES:
             id: actionLog.id,
             tool: toolName,
             params: parsedParams,
-            result: toolResult,
+            result: loggedResult,
             error: null,
             duration_ms: 0,
             chatId: chatId || '',
@@ -2923,7 +2992,7 @@ RULES:
         id: toolCall.id || `ptc_fallback_${Date.now()}`,
         function: {
           name: extractedTool,
-          arguments: extractedArgs,
+          arguments: validation.args,
         },
       };
       console.log(`[PTC→Native] 🛡️ Routing ${extractedTool} through _safeExecuteTool`);
@@ -3185,6 +3254,12 @@ ${textToCompress}`,
     );
   }
 
+  /** Un fichier lu peut être relu ; tout autre résultat coupé est gardé dans un fichier. */
+  private _whereToReadAgain({ name, content }: { name?: string; content?: string }): string {
+    if (name === 'read_file') return ' Use read_file again to see the rest.';
+    return ` ${referenceOriginalText(name ?? 'tool', content ?? '')}.`;
+  }
+
   /**
    * Gère intelligemment la fenêtre de contexte pour éviter l'explosion (Amnésie Progressive)
    */
@@ -3203,18 +3278,27 @@ ${textToCompress}`,
 
     const optimizedHistory = [...history];
     const safeZoneStart = 2;
-    const safeZoneEnd = optimizedHistory.length - 3;
+    // Le modèle n'a pas encore lu les résultats de sa dernière réponse.
+    const lastCallIndex = optimizedHistory.map((msg) => Boolean(msg.tool_calls)).lastIndexOf(true);
+    const recentStart = optimizedHistory.length - 3;
+    const safeZoneEnd = lastCallIndex === -1 ? recentStart : Math.min(recentStart, lastCallIndex);
     let trimmedCount = 0;
 
     for (let i = safeZoneStart; i < safeZoneEnd; i++) {
       const msg = Reflect.get(optimizedHistory, i) as
-        { role?: string; content?: string } | undefined;
+        { role?: string; name?: string; content?: string } | undefined;
 
-      if (msg && msg.role === 'tool' && msg.content && msg.content.length > TOOL_OUTPUT_LIMIT) {
+      const isAlreadyCut = msg?.content?.includes('\n... [TRONQUÉ: ', TOOL_OUTPUT_LIMIT);
+      if (
+        msg?.role === 'tool' &&
+        msg.content &&
+        msg.content.length > TOOL_OUTPUT_LIMIT &&
+        !isAlreadyCut
+      ) {
         const originalLen = msg.content.length;
         msg.content =
           msg.content.substring(0, TOOL_OUTPUT_LIMIT) +
-          `\n... [TRONQUÉ: ${originalLen - TOOL_OUTPUT_LIMIT} chars masqués]`;
+          `\n... [TRONQUÉ: ${originalLen - TOOL_OUTPUT_LIMIT} chars masqués]${this._whereToReadAgain(msg)}`;
         trimmedCount++;
 
         currentSize = JSON.stringify(optimizedHistory).length;
@@ -3299,12 +3383,43 @@ ${textToCompress}`,
     }
   }
 
+  /** Exécute l'outil et garde son résultat dans la mémoire épisodique, toujours sous forme courte. */
+  private async _runAndLogTool(
+    name: string,
+    args: Record<string, unknown>,
+    context: Record<string, unknown>,
+    chatId: string,
+    resultLimit?: number,
+  ) {
+    const fullResult = await pluginLoader.execute(name, args, context);
+    const isForProgram = resultLimit === NO_RESULT_LIMIT;
+    const result = limitToolResult(
+      name,
+      fullResult,
+      isForProgram ? undefined : resultLimit,
+      args,
+    ) as typeof fullResult;
+
+    // [AGENTIC] Log dans la mémoire épisodique
+    const { status, reason } = toolOutcome(result);
+    await this.agentMemory.logAction(
+      chatId,
+      name,
+      args,
+      typeof result === 'object' ? result : { response: result },
+      status,
+      reason,
+    );
+
+    return isForProgram && status !== 'error' ? fullResult : result;
+  }
+
   /**
    * Exécute un outil avec Graceful Degradation et Mémoire Épisodique
    * Les erreurs sont capturées et retournées à l'IA au lieu de faire crasher le flow
    * Toutes les actions sont loguées pour apprentissage (Episodic Memory)
    */
-  async _executeTool(toolCall: ToolDef, message: MessageData) {
+  async _executeTool(toolCall: ToolDef, message: MessageData, resultLimit?: number) {
     const { agentMemory } = this;
     const fn = (toolCall as unknown as { function: { name: string; arguments: string } }).function;
     const { name, arguments: argsJson } = fn;
@@ -3365,20 +3480,7 @@ ${textToCompress}`,
     }
 
     try {
-      const result = await pluginLoader.execute(name, args, context);
-
-      // [AGENTIC] Log dans la mémoire épisodique
-      const { status, reason } = toolOutcome(result);
-      await agentMemory.logAction(
-        message.chatId,
-        name,
-        args,
-        typeof result === 'object' ? result : { response: result },
-        status,
-        reason,
-      );
-
-      return result;
+      return await this._runAndLogTool(name, args, context, message.chatId, resultLimit);
     } catch (execErr: unknown) {
       const errMessage = execErr instanceof Error ? execErr.message : String(execErr);
       console.error('[Core] ⚠️ Graceful Degradation - Outil "%s" a échoué:', name, errMessage);

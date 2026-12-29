@@ -26,6 +26,13 @@ export const AppConfigSchema = z.object({
     .optional(),
 });
 
+/** Routeur automatique. Sans ce bloc, il est éteint. */
+const AutoRouterSchema = z.object({
+  mode: z.enum(['off', 'shadow', 'on']),
+  /** Meilleur index Artificial Analysis connu à la date de relevé du catalogue. */
+  intelligence_reference: z.number().positive(),
+});
+
 // === Models Config Schema (models_config.json) ===
 export const ModelsConfigSchema = z
   .object({
@@ -68,6 +75,7 @@ export const ModelsConfigSchema = z
       service_recipes: z.record(z.string(), z.any()).optional(),
       chat_recipes: z.record(z.string(), z.any()).optional(),
       model_capabilities: z.record(z.string(), z.any()).optional(),
+      auto_router: AutoRouterSchema.optional(),
     }),
     familles: z.record(z.string(), z.any()),
     voice_provider: z.record(z.string(), z.any()).optional(),

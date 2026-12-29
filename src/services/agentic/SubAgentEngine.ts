@@ -12,9 +12,13 @@ import {
 import { providerRouter, type ChatResponse } from '../../providers/index.js';
 import { pluginLoader } from '../../plugins/loader.js';
 import { blueprintManager, type AgentBlueprint } from '../../core/blueprint/AgentBlueprint.js';
-import { validateToolArgs } from '../../utils/toolValidator.js';
+import { validateToolArgs, type ArgsValidation } from '../../utils/toolValidator.js';
+import { limitToolResult, resultLimitPerCall } from '../toolResults/limitToolResult.js';
+
 import { extractErrorMessage } from '../../utils/errorMessages.js';
 import { runAsAgent } from '../evaluation/agentContext.js';
+
+const MAX_BATCH_CHARS = 100_000;
 
 interface SubAgentContext {
   readonly blueprint?: AgentBlueprint;
@@ -43,8 +47,13 @@ interface SubAgentToolCall {
   readonly type: string;
   readonly function: {
     readonly name: string;
-    readonly arguments: string;
+    arguments: string;
   };
+}
+
+interface CheckedToolCall {
+  readonly toolCall: SubAgentToolCall;
+  readonly validation: ArgsValidation;
 }
 
 interface SubAgentResult {
@@ -76,14 +85,6 @@ function buildFreshHistory(config: SubAgentConfig, task: string): SubAgentMessag
       content: `Mission: ${task}`,
     },
   ];
-}
-
-function parseToolArgs(rawArgs: string): Record<string, unknown> {
-  try {
-    return JSON.parse(rawArgs) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
 }
 
 function buildAssistantMsg(response: ChatResponse): SubAgentMessage {
@@ -224,10 +225,15 @@ export class SubAgentEngine {
           break;
         }
 
+        const calls = this.checkToolCalls(response.toolCalls, allowedToolsDefs);
         if (iterations >= this.config.maxIterations!) {
           console.warn(
             `[SubAgentEngine:${this.config.name}] ⚠️ Max itérations atteint, forçage d'une conclusion.`,
           );
+          // Un fournisseur refuse un appel d'outil laissé sans résultat.
+          for (const { toolCall } of calls) {
+            subAgentHistory.push(buildToolResultMsg(toolCall, 'Not executed: step limit reached.'));
+          }
           subAgentHistory.push({
             role: 'user',
             content:
@@ -244,7 +250,7 @@ export class SubAgentEngine {
           break;
         }
 
-        await this.executeToolCalls(response, subAgentHistory, allowedToolsDefs, subContext);
+        await this.executeToolCalls(calls, subAgentHistory, subContext);
       } catch (error: unknown) {
         const errorMessage = extractErrorMessage(error);
         console.error(
@@ -273,16 +279,26 @@ export class SubAgentEngine {
     };
   }
 
-  private async executeToolCalls(
-    response: ChatResponse,
-    subAgentHistory: SubAgentMessage[],
+  /** L'historique partagé avec le modèle garde des arguments lisibles : ceux réellement utilisés. */
+  private checkToolCalls(
+    toolCalls: unknown[],
     allowedToolsDefs: { function: { name: string } }[],
+  ): CheckedToolCall[] {
+    return (toolCalls as SubAgentToolCall[]).map((toolCall) => {
+      const { name, arguments: rawArguments } = toolCall.function;
+      const validation = validateToolArgs(name, rawArguments || '{}', allowedToolsDefs);
+      toolCall.function.arguments = validation.args;
+      return { toolCall, validation };
+    });
+  }
+
+  private async executeToolCalls(
+    calls: CheckedToolCall[],
+    subAgentHistory: SubAgentMessage[],
     subContext: SubAgentContext,
   ): Promise<void> {
-    for (const call of response.toolCalls!) {
-      const toolCall = call as SubAgentToolCall;
-      const toolArgs = parseToolArgs(toolCall.function.arguments);
-
+    const resultLimit = resultLimitPerCall(MAX_BATCH_CHARS, calls.length);
+    for (const { toolCall, validation } of calls) {
       if (!this.config.allowedTools.includes(toolCall.function.name)) {
         subAgentHistory.push({
           role: 'tool',
@@ -295,11 +311,6 @@ export class SubAgentEngine {
         continue;
       }
 
-      const validation = validateToolArgs(
-        toolCall.function.name,
-        JSON.stringify(toolArgs),
-        allowedToolsDefs,
-      );
       if (!validation.valid) {
         console.warn(
           `[SubAgentEngine:${this.config.name}] ⚠️ Validation failed for "${toolCall.function.name}": ${validation.formattedError}`,
@@ -313,12 +324,18 @@ export class SubAgentEngine {
         continue;
       }
 
+      const toolArgs = JSON.parse(validation.args) as Record<string, unknown>;
       const result = await pluginLoader.execute(
         toolCall.function.name,
         toolArgs,
         subContext as unknown as Record<string, unknown>,
       );
-      subAgentHistory.push(buildToolResultMsg(toolCall, result));
+      subAgentHistory.push(
+        buildToolResultMsg(
+          toolCall,
+          limitToolResult(toolCall.function.name, result, resultLimit, toolArgs),
+        ),
+      );
     }
   }
 }
