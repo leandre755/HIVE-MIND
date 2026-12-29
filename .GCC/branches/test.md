@@ -1033,3 +1033,13 @@ Status: **VERIFIED WORKING**
 - Linux, `npm run test:unit` : `123 passed` suites, `1367 passed` tests.
 - Contre-épreuve : sans `runAsAgent` dans le cœur, et avec un identifiant horodaté dans `SubAgentEngine`, les deux tests concernés échouent.
 - Non testé : bot en marche avec un vrai modèle et un vrai canal.
+
+## 📅 Date: 2026-12-29 (Résultats, arguments et fin de tour)
+
+- Windows, unitaires et intégration : `1 failed, 1535 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
+- Contre-épreuve : 9 corrections retirées une par une, un test échoue à chaque fois.
+- Essai avec les vrais outils : une commande de 20 000 lignes est coupée, puis relue avec `read_file`, `grep_search` et bash.
+- Bug trouvé par cet essai et corrigé : `read_file` bloquait tout le bot au-delà de 519 lignes (`AnchorStateManager`, boucle sans fin).
+- Relecture indépendante : 20 remarques, 19 corrigées, dont un blocage sur un JSON coupé après une barre oblique inverse.
+- À traiter plus tard : `userOutput` n'est pas limité pour la voix ni les sous-agents (aucun outil n'en renvoie un long aujourd'hui).
+- Non testé : macOS, un vrai modèle, un vrai appel vocal.

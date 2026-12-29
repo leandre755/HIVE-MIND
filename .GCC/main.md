@@ -586,6 +586,13 @@ Finaliser la livraison de la branche `docs/tui-decoupling-and-readme-rework` (PR
 - **Arrêt synchrone** : il bloque le bot un court instant, mais c'est la seule façon de finir le travail quand le bot s'arrête.
 - **Coupe des anciens résultats** : au-delà de la moitié de la fenêtre du modèle, entre 25 000 et 100 000 caractères. Avant : 25 000 dans tous les cas.
 
+### [2026-12-29] Résultats, arguments et fin de tour (PR 2 du plan OpenCode)
+- **Résultats longs** : une seule règle, `limitToolResult`, pour la boucle principale, la voix, `code_execution` et les sous-agents. Début et fin gardés, texte complet dans `<bac à sable>/hive_tool_results` (3 jours, 100 Mo, 1 000 fichiers). Écarté : une coupe dans chaque outil.
+- **Accès** : ce dossier n'est ni listé ni parcouru par les outils de lecture ; seul le chemin exact ouvre un résultat. Limite : une commande bash peut encore le lister. Écarté : un dossier par conversation, que bash contourne aussi.
+- **Plans** : une étape reçoit le résultat entier de la précédente, pour ne pas écrire un fichier incomplet.
+- **Arguments** : corrigés seulement si une seule lecture est possible. Un JSON interrompu est toujours refusé.
+- **Dernière étape** : un dernier appel au modèle, sans exécuter d'outil, puis un texte factuel s'il échoue.
+
 ## 🌿 Active Branches / Plans
 
 - `plan_issue_134_config_consumers` : [Migration des consommateurs de configuration sur ConfigPathResolver (#134)](branches/plan_issue_134_config_consumers.md)
