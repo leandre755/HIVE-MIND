@@ -52,6 +52,8 @@ export interface SmartExecuteResult {
   usedModel: string;
   usedProvider: string;
   attemptsCount: number;
+  /** Estimated by FinOps. */
+  costUsd?: number;
 }
 
 /** Below this output limit, thinking would leave no room for the answer. */
@@ -281,7 +283,7 @@ export class SmartLayer {
     }
 
     this.healthRegistry.recordSuccess(modelId, Date.now() - reqStartTime, family);
-    const isWithinBudget = await this.spendingControl.record({
+    const { isWithinBudget, costUsd } = await this.spendingControl.record({
       modelId,
       provider: family,
       keyIndex: creds.keyIndex,
@@ -290,7 +292,7 @@ export class SmartLayer {
       usage: result.usage,
     });
     if (!isWithinBudget) throw new BudgetExceededError();
-    return { result, usedModel: modelId, usedProvider: family, attemptsCount };
+    return { result, usedModel: modelId, usedProvider: family, attemptsCount, costUsd };
   }
 
   private isAttemptEligible(modelId: string): boolean {
