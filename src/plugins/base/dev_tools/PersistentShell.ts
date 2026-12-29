@@ -1,13 +1,11 @@
 // plugins/dev_tools/PersistentShell.ts
-import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import type { ChildProcessWithoutNullStreams } from 'child_process';
 import { EventEmitter } from 'events';
 import { resolveSandboxDir } from '../../../config/ConfigPathResolver.js';
 import { safeExistsSync, safeMkdirSync } from '../../../utils/safeFs.js';
-import { resolveBash } from './resolveBash.js';
+import { startShell } from './shellProcess.js';
 
 const IS_WINDOWS = process.platform === 'win32';
-// Sous Windows, `-i` ajouterait l'invite de Git Bash à chaque résultat.
-const BASH_ARGS = IS_WINDOWS ? [] : ['-i'];
 // `pwd` seul y renverrait `/c/...`, que Node ne sait pas résoudre.
 const PRINT_CWD = IS_WINDOWS ? 'pwd -W' : 'pwd';
 
@@ -18,6 +16,7 @@ const PRINT_CWD = IS_WINDOWS ? 'pwd -W' : 'pwd';
 export class PersistentShell extends EventEmitter {
   private static readonly SENTINEL_PATTERN = /__HIVE_MIND_SHELL_DONE__(\d+)\|([^\n\r]+)/;
   private shell: ChildProcessWithoutNullStreams | null = null;
+  private stopShell: () => boolean = () => true;
   private outputBuffer: string = '';
   private currentCwd: string = resolveSandboxDir();
   private sentinel: string = '__HIVE_MIND_SHELL_DONE__';
@@ -36,25 +35,23 @@ export class PersistentShell extends EventEmitter {
   }
 
   private _initShell() {
-    this.shell = spawn(resolveBash(), BASH_ARGS, {
-      env: { ...process.env, PS1: '' },
-      cwd: this.currentCwd,
-      shell: false,
-    });
-
-    this.shell.stdout.on('data', (data) => {
-      const chunk = data.toString();
-      this.outputBuffer += chunk;
+    // Une commande a pu supprimer le dossier où se trouvait le shell précédent.
+    if (!safeExistsSync(this.currentCwd)) {
+      this.currentCwd = resolveSandboxDir();
+      safeMkdirSync(this.currentCwd, { recursive: true });
+    }
+    // Un shell remplacé peut encore écrire ou se terminer : il ne doit plus rien changer ici.
+    const isCurrent = () => this.shell === child;
+    const { child, stop } = startShell(this.currentCwd, (text) => {
+      if (!isCurrent()) return;
+      this.outputBuffer += text;
       this._checkSentinel();
     });
+    this.shell = child;
+    this.stopShell = stop;
 
-    this.shell.stderr.on('data', (data) => {
-      const chunk = data.toString();
-      this.outputBuffer += chunk;
-      this._checkSentinel();
-    });
-
-    this.shell.on('error', (error) => {
+    child.on('error', (error) => {
+      if (!isCurrent()) return;
       this.shell = null;
       this.isExecuting = false;
       this.outputBuffer = '';
@@ -62,8 +59,8 @@ export class PersistentShell extends EventEmitter {
       this.executionPromise = null;
     });
 
-    this.shell.on('exit', (code) => {
-      if (this.isDisposed) return;
+    child.on('exit', (code) => {
+      if (this.isDisposed || !isCurrent()) return;
       if (this.executionPromise) {
         const pending = this.executionPromise;
         this.executionPromise = null;
@@ -71,9 +68,35 @@ export class PersistentShell extends EventEmitter {
       }
       this.isExecuting = false;
       this.outputBuffer = '';
+      // Ses commandes en arrière-plan lui survivraient sans que plus rien ne puisse les arrêter.
+      stop();
       console.log(`[PersistentShell] Shell exited with code ${code}. Restarting...`);
       this._initShell();
     });
+  }
+
+  /** Le shell a son propre groupe de processus : l'arrêt du bot ne l'atteint pas tout seul. */
+  private readonly stopOnExit = () => {
+    this.stopShell();
+  };
+
+  /** Abandonne le shell bloqué ; la commande suivante en démarre un neuf dans le même dossier. */
+  private _stopTimedOutCommand(command: string, timeoutMs: number) {
+    const pending = this.executionPromise;
+    if (!pending) return;
+    this.executionPromise = null;
+    this.shell = null;
+    this.outputBuffer = '';
+    const outcome = this.stopShell()
+      ? 'was stopped'
+      : 'could not be fully stopped, some of its processes may still be running';
+    if (!safeExistsSync(this.currentCwd)) this.currentCwd = resolveSandboxDir();
+    this.isExecuting = false;
+    pending.reject(
+      new Error(
+        `Command timed out after ${timeoutMs}ms and ${outcome}: ${command}\nThe shell was restarted in ${this.currentCwd}. Its variables are lost and its background commands were stopped too.`,
+      ),
+    );
   }
 
   private _checkSentinel() {
@@ -127,25 +150,14 @@ export class PersistentShell extends EventEmitter {
     }
     // Démarré à la première commande : le bot doit pouvoir se lancer sans bash.
     if (!this.shell) this._initShell();
+    process.off('exit', this.stopOnExit).once('exit', this.stopOnExit);
 
     this.isExecuting = true;
     this.outputBuffer = '';
 
     return new Promise<{ stdout: string; exitCode: number }>((resolve, reject) => {
       const timeout = setTimeout(() => {
-        if (this.isExecuting) {
-          // Send Ctrl+C (0x03) to interrupt the foreground command in bash
-          try {
-            this.shell?.stdin.write('\x03');
-          } catch {
-            // stdin may be closed if shell crashed
-          }
-          // Reset buffer to prevent stale sentinel from corrupting next command
-          this.outputBuffer = '';
-          this.isExecuting = false;
-          this.executionPromise = null;
-          reject(new Error(`Command timed out after ${timeoutMs}ms: ${command}`));
-        }
+        this._stopTimedOutCommand(command, timeoutMs);
       }, timeoutMs);
 
       if (timeout && typeof timeout.unref === 'function') {
@@ -180,7 +192,8 @@ export class PersistentShell extends EventEmitter {
       this.executionPromise = null;
       this.isExecuting = false;
     }
-    this.shell?.kill('SIGKILL');
+    process.off('exit', this.stopOnExit);
+    if (this.shell) this.stopShell();
     this.shell = null;
   }
 }

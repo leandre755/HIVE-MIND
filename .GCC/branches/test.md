@@ -1000,3 +1000,12 @@ Status: **VERIFIED WORKING**
 - Windows, unitaires et intégration : `1 failed, 1339 passed, 1340 total`, 4 suites en échec (`permissionManager` et les trois suites média), contre 6 avant.
 - Linux (WSL Parrot, Node 22.12) : même essai de démarrage réussi, tâches planifiées lancées, arrêt propre. Suites liées à ces corrections : 166/166.
 - Non testé : bot en marche avec un vrai Supabase et WhatsApp, macOS.
+
+## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
+
+- Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
+- Linux (WSL, Node 22.24, code compilé) : 8 formes de commande arrêtées sur 8 (tube, arrière-plan, `timeout`, `setsid`, `set -m`, signaux ignorés, sous-processus de Node, simple), et arrêt du bot pendant une commande.
+- Relecture indépendante : 9 défauts trouvés et corrigés, dont les commandes qui survivaient à l'arrêt du bot sous Windows et `timeout` qui échappait à l'arrêt.
+- Bug trouvé sous Linux et corrigé : le premier résultat d'un shell neuf contenait des messages de bash et la commande elle-même.
+- À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
+- Non testé : macOS, un vrai modèle, une vraie base Supabase.

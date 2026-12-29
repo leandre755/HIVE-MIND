@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { defineZodTool } from '../../../utils/toolExecution.js';
 
 const MAX_OUTPUT_LENGTH = 30000;
+const MAX_REASON_LENGTH = 300;
 
 function extractErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -91,6 +92,10 @@ export default {
 
           return {
             success: isSuccess,
+            // Pour le journal des actions ; le modèle reçoit `llmOutput`.
+            message: isSuccess
+              ? undefined
+              : `Exit code ${exitCode}: ${stdout.slice(-MAX_REASON_LENGTH)}`,
             llmOutput: {
               stdout: finalOutput || (isSuccess ? 'No output (success)' : 'No output (error)'),
               exitCode,
