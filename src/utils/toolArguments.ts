@@ -1,13 +1,7 @@
 type Fields = Record<string, unknown>;
 
 export type ParsedArguments =
-  | {
-      readonly value: Fields;
-      /** Vrai si un nombre a pu perdre son écriture d'origine : il ne doit pas devenir un texte. */
-      readonly hasReformattedNumber?: boolean;
-      readonly error?: undefined;
-    }
-  | { readonly error: string };
+  { readonly value: Fields; readonly error?: undefined } | { readonly error: string };
 
 interface Schema {
   readonly type?: unknown;
@@ -16,16 +10,33 @@ interface Schema {
 }
 
 const CODE_FENCE = '```';
-// `2.0` devient 2 et `1e3` devient 1000 : une version ou un identifiant changerait en texte.
-const REFORMATTED_NUMBER = /\d(?:\.\d|e)/i;
+/**
+ * Champs dont le nombre a perdu son écriture d'origine, par objet : `2.0` devient 2 et `1e3`
+ * devient 1000. En faire un texte changerait une version ou un identifiant sans prévenir.
+ */
+const reformattedNumbers = new WeakMap<object, Set<string>>();
 
 function isFields(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function recordReformattedNumber(
+  this: object,
+  key: string,
+  value: unknown,
+  // Absent des types de TypeScript, présent dans toutes les versions de Node acceptées.
+  context?: { readonly source?: string },
+): unknown {
+  if (typeof value === 'number' && context?.source !== String(value)) {
+    const keys = reformattedNumbers.get(this) ?? new Set();
+    reformattedNumbers.set(this, keys.add(key));
+  }
+  return value;
+}
+
 function tryParse(text: string): { value: unknown } | null {
   try {
-    return { value: JSON.parse(text) };
+    return { value: JSON.parse(text, recordReformattedNumber) };
   } catch {
     return null;
   }
@@ -113,9 +124,7 @@ export function readToolArguments(rawArguments: string): ParsedArguments {
   // Objet encodé deux fois : "{\"path\":\"a\"}"
   if (typeof parsed?.value === 'string') parsed = tryParse(parsed.value) ?? parsed;
 
-  if (parsed && isFields(parsed.value)) {
-    return { value: parsed.value, hasReformattedNumber: REFORMATTED_NUMBER.test(unfenced) };
-  }
+  if (parsed && isFields(parsed.value)) return { value: parsed.value };
   if (parsed) {
     return { error: `Expected a JSON object, received ${describeValue(parsed.value)}.` };
   }
@@ -145,27 +154,23 @@ function repairText(text: string, type: unknown): unknown {
 }
 
 /** Corrige le type d'une valeur quand une seule lecture est possible : `"5"` pour un entier. */
-export function repairValue(
-  value: unknown,
-  schema: unknown,
-  hasReformattedNumber = false,
-): unknown {
+export function repairValue(value: unknown, schema: unknown): unknown {
   if (!isFields(schema)) return value;
   const { type, properties, items } = schema as Schema;
-  if (type === 'string' && !hasReformattedNumber && Number.isSafeInteger(value)) {
-    return String(value);
-  }
+  if (type === 'string' && Number.isSafeInteger(value)) return String(value);
 
   const repaired = typeof value === 'string' ? repairText(value, type) : value;
-  if (Array.isArray(repaired))
-    return repaired.map((item) => repairValue(item, items, hasReformattedNumber));
-  if (!isFields(repaired) || !properties) return repaired;
-  const schemas = new Map(Object.entries(properties));
+  if (typeof repaired !== 'object' || repaired === null) return repaired;
+  const reformatted = reformattedNumbers.get(repaired);
+  const repairItem = (key: string, item: unknown, itemSchema: unknown): unknown =>
+    reformatted?.has(key) ? item : repairValue(item, itemSchema);
+
+  if (Array.isArray(repaired)) {
+    return repaired.map((item, index) => repairItem(String(index), item, items));
+  }
+  const schemas = new Map(Object.entries(properties ?? {}));
   return Object.fromEntries(
-    Object.entries(repaired).map(([key, item]) => [
-      key,
-      repairValue(item, schemas.get(key), hasReformattedNumber),
-    ]),
+    Object.entries(repaired).map(([key, item]) => [key, repairItem(key, item, schemas.get(key))]),
   );
 }
 

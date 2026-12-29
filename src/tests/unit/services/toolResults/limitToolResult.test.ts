@@ -108,6 +108,12 @@ describe('limitToolResult', () => {
     expect(safeReadFileSync(savedPath(referenceOriginalText('web', page)))).toBe(page);
   });
 
+  it.each(['tool', 'read_file'])('counts the notice of %s in the limit', (name) => {
+    for (const limit of [400, 640, 5_000]) {
+      expect(String(limitToolResult(name, LINES, limit)).length).toBeLessThanOrEqual(limit);
+    }
+  });
+
   it('returns the whole result to the program', () => {
     expect(limitToolResult('tool', LINES, NO_RESULT_LIMIT)).toBe(LINES);
   });
@@ -152,7 +158,8 @@ describe('limitToolResult', () => {
     expect(resultLimitPerCall(100_000, 1)).toBe(30_000);
     expect(resultLimitPerCall(100_000, 10)).toBe(10_000);
     expect(resultLimitPerCall(25_000, 1)).toBe(25_000);
-    expect(resultLimitPerCall(25_000, 100)).toBe(2_000);
+    expect(resultLimitPerCall(64_000, 100)).toBe(640);
+    expect(resultLimitPerCall(25_000, 1_000)).toBe(400);
   });
 
   describe('saved files', () => {

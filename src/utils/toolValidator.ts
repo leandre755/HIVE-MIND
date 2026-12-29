@@ -153,7 +153,7 @@ export function validateToolArgs(
   // Des arguments déjà valides ne sont jamais modifiés.
   let args = parsed.value;
   if (!validate(args)) {
-    args = repairValue(args, parameters, parsed.hasReformattedNumber) as Record<string, unknown>;
+    args = repairValue(args, parameters) as Record<string, unknown>;
     if (!validate(args)) {
       args = withoutRejectedBlanks(args, (validate.errors ?? []) as SchemaError[]);
       validate(args);

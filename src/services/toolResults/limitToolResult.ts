@@ -1,12 +1,14 @@
 import { isSavedResult, saveFullText } from './toolResultStore.js';
 
 export const MAX_RESULT_CHARS = 30_000;
-const MIN_RESULT_CHARS = 2_000;
+// La place de l'avis qui dit où lire la suite : en dessous, couper n'économise plus rien.
+const MIN_RESULT_CHARS = 400;
 // Appelés souvent et peu denses : une limite plus basse évite de remplir le contexte.
 const TOOL_LIMITS = new Map([
   ['browser_snapshot', 12_000],
   ['grep_search', 12_000],
 ]);
+const FILE_NOTICE_CHARS = 160;
 const FULL_TEXT_REFERENCE = /Full text in <([^<>\n]+)>/g;
 // Un code d'erreur ou un message court reste à côté du texte coupé.
 const SHORT_FIELD_CHARS = 500;
@@ -46,10 +48,13 @@ function describePath(path: string | null): string {
 
 /** Garde le début et la fin : une erreur se trouve souvent dans les dernières lignes. */
 function cutMiddle(toolName: string, text: string, limit: number): string {
-  const headEnd = safeCutIndex(text, Math.ceil(limit / 2));
-  const tailStart = safeCutIndex(text, text.length - Math.floor(limit / 2));
   const reference = describePath(saveFullText(toolName, text));
-  return `${text.slice(0, headEnd)}\n\n... [${tailStart - headEnd} characters truncated. ${reference}] ...\n\n${text.slice(tailStart)}`;
+  const describeCut = (count: number) =>
+    `\n\n... [${count} characters truncated. ${reference}] ...\n\n`;
+  const room = Math.max(0, limit - describeCut(text.length).length);
+  const headEnd = safeCutIndex(text, Math.ceil(room / 2));
+  const tailStart = safeCutIndex(text, text.length - Math.floor(room / 2));
+  return `${text.slice(0, headEnd)}${describeCut(tailStart - headEnd)}${text.slice(tailStart)}`;
 }
 
 /** Le fichier lu existe déjà : on s'arrête à une ligne entière et on dit où reprendre. */
@@ -59,9 +64,10 @@ function cutFile(args: Fields, text: string, limit: number): string {
   if (typeof offset === 'number') firstLine = Math.max(0, offset) + 1;
   else if (typeof startLine === 'number') firstLine = Math.max(1, startLine);
 
-  const end = text.lastIndexOf('\n', limit);
+  const room = Math.max(0, limit - FILE_NOTICE_CHARS);
+  const end = text.lastIndexOf('\n', room);
   if (end <= 0) {
-    const shown = text.slice(0, safeCutIndex(text, limit));
+    const shown = text.slice(0, safeCutIndex(text, room));
     return `${shown}\n\n... [Line ${firstLine} is too long to be shown whole. Read the rest with execute_bash_command, for example with cut -c]`;
   }
   const head = text.slice(0, end);

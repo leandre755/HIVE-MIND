@@ -116,14 +116,18 @@ describe('tool results in the reasoning loop', () => {
     persistentShell.shutdown();
   }, 60_000);
 
-  it('keeps ten results read together within the history limit', async () => {
+  it.each([
+    [10, 100_000],
+    [100, 64_000],
+  ])('keeps %d results read together within the limit', async (count, limit) => {
     mockExecution({ success: true, llmOutput: 'x'.repeat(50_000) });
-    jest.spyOn(bot, '_historyCharLimit').mockReturnValue(100_000 as never);
+    jest.spyOn(bot, '_historyCharLimit').mockReturnValue(limit as never);
     const history: Message[] = [];
-    const calls = Array.from({ length: 10 }, (_, index) => call(`c${index}`));
+    const calls = Array.from({ length: count }, (_, index) => call(`c${index}`));
     await dispatch(calls, history);
-    expect(history).toHaveLength(11);
-    expect(JSON.stringify(history).length).toBeLessThan(110_000);
+    expect(history).toHaveLength(count + 1);
+    const results = history.slice(1).map(({ content }) => String(content).length);
+    expect(results.reduce((total, length) => total + length)).toBeLessThanOrEqual(limit);
   });
 
   it('runs repaired arguments and shows them in the history', async () => {

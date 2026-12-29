@@ -49,6 +49,16 @@ describe('tool arguments', () => {
     expect(accepted(args)).toEqual(expected);
   });
 
+  it('repairs a number next to another one written differently', () => {
+    expect(accepted('{"path":42,"ratio":1.50,"tags":"[1, 7]"}')).toEqual({
+      path: '42',
+      ratio: 1.5,
+      tags: ['1', '7'],
+    });
+    expect(accepted('{"path":42,"tags":[1, 2.0]}')).toContain("'tags.1'");
+    expect(accepted('{"path":1e3,"ratio":"1.5"}')).toContain('received number 1000');
+  });
+
   it('keeps an empty text while another field is repaired', () => {
     expect(accepted('{"path":"","limit":"5","files":null}')).toEqual({ path: '', limit: 5 });
     const edit = {
