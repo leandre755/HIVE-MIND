@@ -17,15 +17,10 @@
 //
 // ============================================================================
 
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
-
 import { redis } from '../redisClient.js';
 import { supabase } from '../supabase.js';
 import { extractNumericId } from '../../utils/jidHelper.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 /**
  * Service de mapping d'identité WhatsApp

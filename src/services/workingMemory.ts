@@ -3,6 +3,7 @@
 // Utilise le client Redis partagé pour éviter les connexions multiples
 
 import { redis, ensureConnected, checkHealth as redisCheckHealth } from './redisClient.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface WorkingMemoryMessage {
   role: 'user' | 'assistant';
@@ -76,11 +77,6 @@ interface ActionHistoryEntry {
 }
 
 type AudioPermission = 'all' | 'admins_only' | 'none';
-
-const extractErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return String(error);
-};
 
 export const workingMemory = {
   async addMessage(

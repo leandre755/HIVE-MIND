@@ -64,6 +64,16 @@ describe('StartupDisplay', () => {
     expect(printed.join('\n').includes('Système actif')).toBe(succeeds);
   });
 
+  it('explains failures and lists the disabled services', () => {
+    display.showLogo();
+    display.error('supabase', 'connect ECONNREFUSED 127.0.0.1:9');
+    display.degraded('Navigateur', 'absent');
+    display.complete('Bot');
+    const output = printed.join('\n');
+    expect(output).toContain('Supabase DB: Le service est injoignable');
+    expect(output).toContain('Navigateur (désactivé): absent');
+  });
+
   it('gives the console back after an aborted start', () => {
     const before = console.log;
     display.showLogo();

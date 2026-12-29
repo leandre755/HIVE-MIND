@@ -40,6 +40,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-28] **Erreurs lisibles par défaut, brutes avec `HIVE_DEBUG=1`** : `describeError` (`src/utils/errorMessages.ts`) traduit les pannes connues, `installReadableConsole` l'applique à toute la console dès le lancement. `extractErrorMessage` n'existe plus qu'en un exemplaire (57 copies retirées, source des `[object Object]`).
+  - **Écarté** : modifier les 630 appels à `console.error` / `console.warn` un par un ; traduire aussi les erreurs rendues au modèle (il a besoin du message d'origine).
+- [2026-12-28] **Services facultatifs** : voix, MiniMax, transcription, audio en direct, rêve et navigateur. Leur panne n'arrête plus le démarrage (`ServiceContainer.registerOptional`). Mémoire, base, quotas et routeur de modèles restent indispensables.
 - [2026-12-29] **`domutils` forcé en 4.1 et `cheerio` retiré** : l'audit npm bloquait tous les push (9 alertes hautes). `cheerio` n'était importé nulle part et apportait `parse5`. `telegram` charge `domutils` 4 (ESM seul) par `require()`, permis dès Node 22.12 ; Jest ne le sait qu'à partir de Node 24.9, donc `jest.config.js` convertit ce paquet.
   - **Écarté** : garder `cheerio` avec les versions corrigées (il plante : `adapter.isTag is not a function`) ; `npm audit fix --force` (`telegram` 1.6.5 et `cheerio` 0.22).
 - [2026-12-29] **Identité de l'agent et trace portées par `AsyncLocalStorage`** (`src/services/evaluation/agentContext.ts`) : une trace par message, partagée par l'agent du groupe et ses sous-agents. Un sous-agent s'identifie par son nom, sans horodatage, pour que ses mesures s'additionnent. La conversation n'apparaît que sous forme de HMAC (`EVALUATION_HASH_KEY`), ou pas du tout sans clé.
@@ -576,6 +579,12 @@ Finaliser la livraison de la branche `docs/tui-decoupling-and-readme-rework` (PR
 - **Flow**: `Plugin → _executeTool (classify) → _safeExecuteTool (catch global) → _executeToolWithValidation (format role:tool) → Provider adapter`
 - **Validation Zod**: `ValidationRetryError` formatée en XML `<tool_use_error>` pour retry loop
 - **Constat**: Système fonctionnel mais le format wire (`role: 'tool'`) est incompatible Anthropic. Même bug que ci-dessus.
+
+### [2026-12-29] Fiabilité des appels d'outils
+- **Origine** : comparaison avec OpenCode 2.6.7. 8 défauts trouvés et corrigés, un test pour chacun.
+- **Arrêt d'une commande trop longue** : le shell et tous ses descendants sont arrêtés, puis un shell neuf démarre dans le même dossier. Écarté : écrire Ctrl+C dans le tube (sans effet) et `taskkill /T` seul (Git Bash casse le lien de parenté).
+- **Arrêt synchrone** : il bloque le bot un court instant, mais c'est la seule façon de finir le travail quand le bot s'arrête.
+- **Coupe des anciens résultats** : au-delà de la moitié de la fenêtre du modèle, entre 25 000 et 100 000 caractères. Avant : 25 000 dans tous les cas.
 
 ## 🌿 Active Branches / Plans
 

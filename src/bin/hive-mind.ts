@@ -9,6 +9,7 @@ process.on('warning', (warning: Error) => {
 });
 
 import '../config/loadEnvironment.js';
+import './readableErrors.js';
 import { Command } from 'commander';
 import { acquireLock, releaseLock } from '../utils/pidLock.js';
 import { botCore } from '../core/index.js';
@@ -17,6 +18,7 @@ import { eventBus, BotEvents } from '../core/events.js';
 import { StateManager } from '../services/state/StateManager.js';
 import { container, MissingConfigurationError } from '../core/ServiceContainer.js';
 import { startupDisplay } from '../utils/startup.js';
+import { isErrorDebugEnabled } from '../utils/errorMessages.js';
 import { baileysTransport } from '../core/transport/baileys.js';
 import { actionEvaluator } from '../services/agentic/ActionEvaluator.js';
 import * as logger from '../utils/logger.js';
@@ -27,6 +29,16 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const program = new Command();
+
+function exitWithError(error: unknown): never {
+  startupDisplay.abort();
+  if (error instanceof MissingConfigurationError && !isErrorDebugEnabled()) {
+    console.error(`\n❌ ${error.message}\n`);
+  } else {
+    console.error('❌ Erreur fatale:', error);
+  }
+  process.exit(1);
+}
 
 program.name('hive-mind').description('HIVE-MIND Omni-channel Agent & CLI').version('2.0.0');
 
@@ -107,6 +119,8 @@ program
 
     process.on('SIGINT', () => shutdown('SIGINT'));
     process.on('SIGTERM', () => shutdown('SIGTERM'));
+    // Terminal fermé : sans cela, Node s'arrête sans arrêter les commandes bash en cours.
+    process.on('SIGHUP', () => shutdown('SIGHUP'));
 
     // Conflit de session WhatsApp (erreur 440) : arrêt gracieux du process
     eventBus.subscribe(BotEvents.FATAL_TRANSPORT_CONFLICT, (error: unknown) => {
@@ -131,13 +145,7 @@ program
       }, 30000);
       syncInterval.unref();
     } catch (error) {
-      startupDisplay.abort();
-      if (error instanceof MissingConfigurationError) {
-        console.error(`\n❌ ${error.message}\n`);
-      } else {
-        console.error('❌ Erreur fatale:', error);
-      }
-      process.exit(1);
+      exitWithError(error);
     }
   });
 
@@ -462,4 +470,4 @@ program
     process.exit(0);
   });
 
-program.parse(process.argv);
+program.parseAsync(process.argv).catch(exitWithError);

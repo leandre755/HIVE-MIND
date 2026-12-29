@@ -24,20 +24,29 @@ export interface ToolDef {
   };
 }
 
-function cleanupEmptyArgs(args: Record<string, unknown>): void {
+/** Un texte vide est une vraie valeur pour un champ texte obligatoire, comme un contenu à vider. */
+function acceptsEmptyText(key: string, { required, properties }: ToolDefParameter): boolean {
+  const property = Reflect.get(properties ?? {}, key) as { type?: unknown } | undefined;
+  return property?.type === 'string' && required?.includes(key) === true;
+}
+
+function cleanupEmptyArgs(args: Record<string, unknown>, parameters: ToolDefParameter): void {
   for (const key of Object.keys(args)) {
     const val = Reflect.get(args, key);
-    if (val === '' || val === null) {
+    if (val === null || (val === '' && !acceptsEmptyText(key, parameters))) {
       Reflect.deleteProperty(args, key);
     }
   }
 }
 
-function parseAndCleanupArgs(toolArgs: string): Record<string, unknown> | null {
+function parseAndCleanupArgs(
+  toolArgs: string,
+  parameters: ToolDefParameter,
+): Record<string, unknown> | null {
   if (!toolArgs || toolArgs.trim() === '') return {};
   try {
     const parsed = JSON.parse(toolArgs) as Record<string, unknown>;
-    cleanupEmptyArgs(parsed);
+    cleanupEmptyArgs(parsed, parameters);
     return parsed;
   } catch {
     return null;
@@ -111,7 +120,7 @@ export function validateToolArgs(
   const toolDef = toolDefs.find((t) => t.function?.name === toolName);
   if (!toolDef?.function?.parameters) return { valid: true, missing: [], schema: null };
 
-  const parsedArgs = parseAndCleanupArgs(toolArgs);
+  const parsedArgs = parseAndCleanupArgs(toolArgs, toolDef.function.parameters);
   if (!parsedArgs) {
     return {
       valid: false,

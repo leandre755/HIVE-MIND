@@ -8,6 +8,7 @@ import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { fileState } from './FileState.js';
 import { AnchorStateManager, extractId, hashLines } from '../../../services/anchor/index.js';
 import { fileStateCache } from '../../../utils/fileStateCache.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 // --- Type helpers ---
 
@@ -59,12 +60,6 @@ interface ResolvedEdit {
   startIdx: number;
   endIdx: number;
   text: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function isFileStale(absolutePath: string): boolean {
@@ -466,7 +461,7 @@ async function executeLegacyMode(
       };
     }
 
-    const newContent = content.replace(old_string, new_string);
+    const newContent = content.replace(old_string, () => new_string);
     safeWriteFileSync(absolutePath, newContent, 'utf8');
 
     fileState.recordRead(absolutePath);

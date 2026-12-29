@@ -6,6 +6,7 @@ import {
   findSymbolReferences,
   getFunction,
 } from '../../../services/ast/index.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 // --- Type helpers ---
 
@@ -40,12 +41,6 @@ interface LspSymbolRef {
 interface LspFuncDetails {
   content: string;
   startLine: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function scanDirectoryFiles(targetPath: string): string[] {

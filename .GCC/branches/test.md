@@ -1001,6 +1001,25 @@ Status: **VERIFIED WORKING**
 - Linux (WSL Parrot, Node 22.12) : même essai de démarrage réussi, tâches planifiées lancées, arrêt propre. Suites liées à ces corrections : 166/166.
 - Non testé : bot en marche avec un vrai Supabase et WhatsApp, macOS.
 
+## 📅 Date: 2026-12-28 (Erreurs lisibles, branche `feat/readable-errors`)
+
+- Démarrage réel sous Windows, Supabase et Redis injoignables : le bot continue, 0 pile d'appels et 0 `[object Object]`. Avec `HIVE_DEBUG=1` : 30 lignes de pile.
+- Bug trouvé : Redis injoignable affiché « connected » alors que le bot utilise la mémoire locale. Corrigé, l'écran l'indique.
+- Bug trouvé : `AdminService` réessayait toutes les 5 s sans fin. Le délai double maintenant à chaque échec, jusqu'à 10 min.
+- Relecture indépendante : 8 défauts trouvés et corrigés. Les principaux : clé Supabase refusée affichée « Unknown error » (`checkHealth` sans corps de réponse), adresse ou table masquée par l'explication, commandes d'administration qui affichaient encore la pile, sortie des scripts réécrite par erreur.
+- Bug trouvé par un test : un `credentials.json` mal écrit affichait un extrait de son contenu, donc parfois une clé. Corrigé.
+- Tests ajoutés avec un vrai serveur HTTP local (401, 404, 400) et la vraie commande `status`.
+- Non testé : panne d'un vrai projet Supabase, macOS.
+
+## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
+
+- Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
+- Linux (WSL, Node 22.24, code compilé) : 8 formes de commande arrêtées sur 8 (tube, arrière-plan, `timeout`, `setsid`, `set -m`, signaux ignorés, sous-processus de Node, simple), et arrêt du bot pendant une commande.
+- Relecture indépendante : 9 défauts trouvés et corrigés, dont les commandes qui survivaient à l'arrêt du bot sous Windows et `timeout` qui échappait à l'arrêt.
+- Bug trouvé sous Linux et corrigé : le premier résultat d'un shell neuf contenait des messages de bash et la commande elle-même.
+- À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
+- Non testé : macOS, un vrai modèle, une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

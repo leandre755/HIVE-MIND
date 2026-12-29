@@ -6,6 +6,7 @@ import { resolveApiKey } from '../config/keyResolver.js';
 import { EmbeddingsService, EmbeddingConfig } from '../services/ai/EmbeddingsService.js';
 import { SemanticMemory, SemanticMemoryDependencies } from '../services/memory/SemanticMemory.js';
 import { logger } from '../utils/logger.js';
+import { describeError } from '../utils/errorMessages.js';
 import { db } from '../services/supabase.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CredentialsSchema, Credentials } from '../config/credentials.schema.js';
@@ -293,6 +294,8 @@ export class ServiceContainer {
   private initialized: boolean = false;
   private mode: 'full' | 'minimal' = 'full';
   private initPromise: Promise<void> | null = null;
+  /** Services facultatifs en panne : le bot tourne sans eux. */
+  public readonly degradedServices: { service: string; reason: string }[] = [];
 
   public init(options: ContainerInitOptions = DEFAULT_CONTAINER_OPTIONS): Promise<void> {
     if (this.initPromise) return this.initPromise;
@@ -317,12 +320,22 @@ export class ServiceContainer {
     }
 
     await this.registerCoreMemoriesAndConsciousness();
-    await this.registerVoiceServices(credentials, modelsConfig);
+    await this.registerQuotaManager();
+    await this.registerOptional('Synthèse vocale', () => this.registerVoiceProvider(modelsConfig));
+    await this.registerOptional('Voix MiniMax', () =>
+      this.registerMinimaxVoice(credentials, modelsConfig),
+    );
+    await this.registerOptional('Transcription audio', () =>
+      this.registerGroqSTT(credentials, modelsConfig),
+    );
     await this.registerMemoryServices();
 
     const geminiKey = resolveKeyForProvider('gemini', credentials.familles_ia?.gemini);
-    await this.registerLiveAndDreamServices(geminiKey);
-    await this.registerBrowserAndProviderRouter();
+    await this.registerOptional('Audio en direct', () => this.registerGeminiLive(geminiKey));
+    await this.registerOptional('Rêve', () => this.registerDream());
+    await this.registerRuntimeServices();
+    await this.registerOptional('Navigateur', () => this.registerBrowser());
+    await this.registerProviderRouter();
 
     this.initialized = true;
   }
@@ -422,21 +435,29 @@ export class ServiceContainer {
     this.register('embeddings', () => new EmbeddingsService(embeddingConfig), { singleton: true });
   }
 
-  private async registerVoiceServices(credentials: Credentials, modelsConfig: ModelsConfig) {
+  private async registerOptional(service: string, register: () => Promise<void>): Promise<void> {
+    try {
+      await register();
+    } catch (error: unknown) {
+      this.degradedServices.push({ service, reason: describeError(error) });
+      console.warn('[ServiceContainer] %s désactivé :', service, error);
+    }
+  }
+
+  private async registerQuotaManager() {
     const { quotaManager } = await import('../services/quotaManager.js');
     await quotaManager.init();
     this.register('quotaManager', quotaManager);
+  }
 
+  private async registerVoiceProvider(modelsConfig: ModelsConfig) {
     const { VoiceProvider } = await import('../services/voice/voiceProvider.js');
     const voiceProviderConfig = modelsConfig.voice_provider || {};
     const voiceProvider = new VoiceProvider(
       voiceProviderConfig,
-      quotaManager as unknown as ConstructorParameters<typeof VoiceProvider>[1],
+      this.get('quotaManager') as unknown as ConstructorParameters<typeof VoiceProvider>[1],
     );
     this.register('voiceProvider', voiceProvider);
-
-    await this.registerMinimaxVoice(credentials, modelsConfig);
-    await this.registerGroqSTT(credentials, modelsConfig);
   }
 
   private async registerMinimaxVoice(credentials: Credentials, modelsConfig: ModelsConfig) {
@@ -475,16 +496,21 @@ export class ServiceContainer {
     this.register('consolidationService', consolidationService);
   }
 
-  private async registerLiveAndDreamServices(geminiKey: string | null) {
+  private async registerGeminiLive(geminiKey: string | null) {
     const { GeminiLiveProvider } = await import('../services/audio/geminiLiveProvider.js');
     this.register('geminiLiveProvider', new GeminiLiveProvider({ apiKey: geminiKey || '' }));
+  }
 
-    const [dreamModule, runtimeModule, contextWindowModule] = await Promise.all([
-      import('../services/dreamService.js'),
+  private async registerDream() {
+    const { dreamService } = await import('../services/dreamService.js');
+    this.register('dream', dreamService);
+  }
+
+  private async registerRuntimeServices() {
+    const [runtimeModule, contextWindowModule] = await Promise.all([
       import('../services/runtime/RuntimeInfrastructure.js'),
       import('../services/runtime/ContextWindowService.js'),
     ]);
-    this.register('dream', dreamModule.dreamService);
     this.register('runtime', () => new runtimeModule.AIRuntimeInfrastructure(), {
       singleton: true,
     });
@@ -497,10 +523,12 @@ export class ServiceContainer {
     this.register('workspace', workspaceMemory);
   }
 
-  private async registerBrowserAndProviderRouter() {
+  private async registerBrowser() {
     const { browserService } = await import('../services/browser/BrowserService.js');
     this.register('browser', browserService);
+  }
 
+  private async registerProviderRouter() {
     const providerModule = await import('../providers/index.js');
     if (typeof providerModule.loadAdapters === 'function') {
       await providerModule.loadAdapters();

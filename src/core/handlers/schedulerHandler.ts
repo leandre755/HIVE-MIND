@@ -13,6 +13,7 @@ import { hiveWakeSystem } from '../../services/ptc/WakeSystem.js';
 import { redis } from '../../services/redisClient.js';
 import { CronExpressionParser } from 'cron-parser';
 import type { BotEvent, MessageData } from '../types/BotTypes.js';
+import { extractErrorMessage as getErrorMessage } from '../../utils/errorMessages.js';
 
 export interface SchedulerTransport {
   sendText(chatId: string, text: string, options?: unknown): Promise<unknown>;
@@ -67,19 +68,6 @@ export type SchedulerMessageHandler = ((event: BotEvent) => Promise<unknown>) | 
 
 function getRandomFloat(): number {
   return randomBytes(4).readUInt32BE(0) / 0xffffffff;
-}
-
-function getErrorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (
-    typeof err === 'object' &&
-    err !== null &&
-    'message' in err &&
-    typeof err.message === 'string'
-  ) {
-    return err.message;
-  }
-  return String(err);
 }
 
 function escapeWsKey(key: string): string {

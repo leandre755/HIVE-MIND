@@ -6,6 +6,7 @@ import { readOptionalJson } from '../utils/readOptionalJson.js';
 import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import ws from 'ws';
+import { describeError, extractErrorMessage } from '../utils/errorMessages.js';
 
 interface SupabaseCredentials {
   project_url?: string;
@@ -28,12 +29,6 @@ interface HealthCheckResult {
   error?: string;
   latency?: string;
   userCount?: number | null;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 export function isSupabaseUrlValid(url?: string): boolean {
@@ -607,12 +602,19 @@ export const db = {
     }
     try {
       const start = Date.now();
-      const { count, error } = await supabase
+      // Pas de `head: true` : sans corps de réponse, une clé refusée n'a pas de message
+      // et une table absente passe pour une réussite.
+      const { count, error, status } = await supabase
         .from('users')
-        .select('*', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
         .limit(1);
 
-      if (error) throw error;
+      if (error) {
+        return {
+          status: 'error',
+          error: describeError({ ...error, message: error.message || `HTTP ${status}`, status }),
+        };
+      }
       return { status: 'connected', latency: `${Date.now() - start}ms`, userCount: count };
     } catch (error: unknown) {
       return { status: 'error', error: extractErrorMessage(error) };

@@ -13,6 +13,7 @@ import { providerRouter, type ChatResponse } from '../../providers/index.js';
 import { pluginLoader } from '../../plugins/loader.js';
 import { blueprintManager, type AgentBlueprint } from '../../core/blueprint/AgentBlueprint.js';
 import { validateToolArgs } from '../../utils/toolValidator.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 import { runAsAgent } from '../evaluation/agentContext.js';
 
 interface SubAgentContext {
@@ -49,12 +50,6 @@ interface SubAgentToolCall {
 interface SubAgentResult {
   success: boolean;
   message: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 function buildForkHistory(config: SubAgentConfig, task: string): SubAgentMessage {

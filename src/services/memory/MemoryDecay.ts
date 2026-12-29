@@ -5,6 +5,7 @@
  */
 
 import { supabase } from '../supabase.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 export interface MemoryRecord {
   id: string;
@@ -36,16 +37,6 @@ interface ScoreComponents {
   recency: number;
   frequency: number;
   importance: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === 'string') {
-    return error;
-  }
-  return 'Unknown error';
 }
 
 export class MemoryDecaySystem {

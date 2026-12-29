@@ -11,6 +11,7 @@ import {
 } from '../../../utils/safeFs.js';
 import { join, dirname } from 'path';
 import { resolveDataDir } from '../../../config/ConfigPathResolver.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const CONTEXT_FILE = join(resolveDataDir('google_ai_search'), 'conversation_context.json');
 
@@ -56,12 +57,6 @@ interface SerpApiResponse {
   subsequent_request_token?: string;
   text_blocks?: SerpApiTextBlock[];
   references?: SerpApiReference[];
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 /**

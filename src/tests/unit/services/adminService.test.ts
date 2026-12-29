@@ -50,6 +50,18 @@ describe('adminService lifecycle', () => {
     expect(mockRefresh).toHaveBeenCalledTimes(2);
   });
 
+  it('doubles the delay after each failed attempt', async () => {
+    mockRefresh.mockClear();
+    mockRefresh.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    await adminService.init();
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(9999);
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockRefresh).toHaveBeenCalledTimes(3);
+  });
+
   it('clears pending retry timeout on destroy if retry was scheduled', async () => {
     mockRefresh.mockResolvedValueOnce(false);
     await adminService.init();

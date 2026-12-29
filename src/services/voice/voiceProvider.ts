@@ -11,12 +11,7 @@ import { MinimaxTTSAdapter } from '../../providers/adapters/minimaxTTS.js';
 import { GeminiTTSAdapter } from '../../providers/adapters/geminiTTS.js';
 import { GttsTTSAdapter } from '../../providers/adapters/gttsTTS.js';
 import { GeminiLiveAdapter } from '../../providers/adapters/geminiLive.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 interface TTSModelConfig {
   provider: string;

@@ -2,10 +2,7 @@
 // Persistent fact memorization plugin (Option C)
 // Allows the AI to memorize, recall, and list information about users
 
-const extractErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return String(error);
-};
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 // Helper de services chargés dynamiquement
 const getServices = async () => {
