@@ -9,6 +9,7 @@ export interface EvaluationCallRecord {
   readonly agent_id: string;
   readonly trace_id: string;
   readonly chat_ref: string | null;
+  readonly kind: 'chat' | 'embedding' | 'media' | 'transcription' | 'speech';
   readonly family: string | null;
   readonly model: string | null;
   readonly status: 'success' | 'failure' | 'blocked';
@@ -100,11 +101,14 @@ export class EvaluationRepository {
     private readonly timeoutMs: number = DEFAULT_TIMEOUT_MS,
   ) {}
 
-  /** Une clé publique n'a aucun droit sur ces tables : mieux vaut le savoir avant le premier appel. */
+  /**
+   * Une clé publique n'a aucun droit sur ces tables, et un script SQL ancien n'a pas `kind` :
+   * mieux vaut le savoir avant le premier appel.
+   */
   async verifyAccess(): Promise<void> {
     const { error, status } = await this.client
       .from(CALLS_TABLE)
-      .select('id')
+      .select('id, kind')
       .limit(1)
       .retry(false)
       .abortSignal(AbortSignal.timeout(this.timeoutMs));
@@ -177,6 +181,7 @@ export class EvaluationRepository {
     const calls = this.client
       .from(CALLS_TABLE)
       .select('status, model, quality_issues, request_delta, response')
+      .eq('kind', 'chat')
       .or('status.eq.failure,quality_issues.neq.{}');
     const events = this.client
       .from(EVENTS_TABLE)

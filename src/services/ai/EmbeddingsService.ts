@@ -3,6 +3,8 @@
  * Generates vector embeddings using Gemini or OpenAI fallback.
  */
 
+import { auditEgress } from '../evaluation/auditEgress.js';
+
 export interface EmbeddingConfig {
   geminiKey?: string;
   openaiKey?: string;
@@ -13,6 +15,8 @@ export interface EmbeddingConfig {
 export interface IEmbeddingsService {
   embed(text: string, taskType?: string): Promise<number[] | null>;
 }
+
+const OPENAI_MODEL = 'text-embedding-3-small';
 
 export class EmbeddingsService implements IEmbeddingsService {
   private readonly config: EmbeddingConfig;
@@ -59,6 +63,16 @@ export class EmbeddingsService implements IEmbeddingsService {
 
     console.log(`[Embeddings] Using Model: ${this.model}, Dims: ${this.dimensions}`);
 
+    return auditEgress({ kind: 'embedding', family: 'gemini', model: this.model }, (mask) =>
+      this._requestGemini(apiKey, mask(text), taskType),
+    );
+  }
+
+  private async _requestGemini(
+    apiKey: string,
+    text: string,
+    taskType?: string,
+  ): Promise<number[] | null> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:embedContent?key=${apiKey}`;
 
     const bodyPayload: Record<string, unknown> = {
@@ -97,6 +111,12 @@ export class EmbeddingsService implements IEmbeddingsService {
       return null;
     }
 
+    return auditEgress({ kind: 'embedding', family: 'openai', model: OPENAI_MODEL }, (mask) =>
+      this._requestOpenAI(apiKey, mask(text)),
+    );
+  }
+
+  private async _requestOpenAI(apiKey: string, text: string): Promise<number[] | null> {
     const url = 'https://api.openai.com/v1/embeddings';
 
     const response = await fetch(url, {
@@ -106,7 +126,7 @@ export class EmbeddingsService implements IEmbeddingsService {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'text-embedding-3-small',
+        model: OPENAI_MODEL,
         input: text,
         dimensions: this.dimensions,
         encoding_format: 'float',

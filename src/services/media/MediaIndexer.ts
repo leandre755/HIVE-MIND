@@ -14,6 +14,7 @@ import {
   type MediaModality,
 } from '../ai/MultimodalEmbeddingService.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { auditEgress } from '../evaluation/auditEgress.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
@@ -23,6 +24,10 @@ export interface IndexingResult {
   modality: MediaModality;
   success: boolean;
   error?: string;
+}
+
+interface GeminiSummaryResponse {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
 }
 
 // ─── Constants ──────────────────────────────────────────────────────────
@@ -188,38 +193,13 @@ export class MediaIndexer {
 
     try {
       const { readFileSync } = await import('fs');
-      const buffer = readFileSync(filePath);
-      const base64 = buffer.toString('base64');
+      const base64 = readFileSync(filePath).toString('base64');
       const mimeType = detectMimeType(filePath);
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${SUMMARY_MODEL}:generateContent?key=${this.geminiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: 'Describe this image concisely in 1-2 sentences. Focus on the main subject and context.',
-                  },
-                  { inlineData: { mimeType, data: base64 } },
-                ],
-              },
-            ],
-          }),
-        },
+      const text = await auditEgress(
+        { kind: 'media', family: 'gemini', model: SUMMARY_MODEL },
+        () => this._requestSummary(mimeType, base64),
       );
-
-      if (!response.ok) return;
-
-      const data = (await response.json()) as Record<string, unknown>;
-      const candidates = data.candidates as Array<Record<string, unknown>> | undefined;
-      const firstCandidate = candidates?.[0];
-      const content = firstCandidate?.content as Record<string, unknown> | undefined;
-      const parts = content?.parts as Array<Record<string, unknown>> | undefined;
-      const text = (parts?.[0] as Record<string, unknown> | undefined)?.text as string | undefined;
 
       if (text) {
         this.embeddingService.updateEntrySummary(fileId, text.trim());
@@ -231,6 +211,33 @@ export class MediaIndexer {
     } catch {
       // Summary extraction is best-effort — never crash
     }
+  }
+
+  private async _requestSummary(mimeType: string, base64: string): Promise<string | undefined> {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${SUMMARY_MODEL}:generateContent?key=${this.geminiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: 'Describe this image concisely in 1-2 sentences. Focus on the main subject and context.',
+                },
+                { inlineData: { mimeType, data: base64 } },
+              ],
+            },
+          ],
+        }),
+      },
+    );
+
+    if (!response.ok) return undefined;
+
+    const data = (await response.json()) as GeminiSummaryResponse;
+    return data.candidates?.[0]?.content?.parts?.[0]?.text;
   }
 
   // ── Private ────────────────────────────────────────────────────────

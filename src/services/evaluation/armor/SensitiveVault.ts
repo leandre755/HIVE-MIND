@@ -69,6 +69,14 @@ export class SensitiveVault {
     });
   }
 
+  /**
+   * Jetons sans numéro, pour un texte à vectoriser : la même phrase garde le même vecteur, quel
+   * que soit le rang de la donnée. Rien n'est réinséré, un vecteur ne contient pas de texte.
+   */
+  scrubByKind(text: string): string {
+    return this.scrub(text).replace(PLACEHOLDER, '[[HM_$1]]');
+  }
+
   /** Texte destiné à un humain : un secret n'y est jamais réinséré. */
   restoreText(text: string): string {
     return text.replace(PLACEHOLDER, (token, kind: string) =>

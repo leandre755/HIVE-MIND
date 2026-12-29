@@ -823,6 +823,8 @@ CREATE TABLE IF NOT EXISTS public.evaluation_calls (
   agent_id text NOT NULL,
   trace_id uuid NOT NULL,
   chat_ref text,
+  kind text NOT NULL DEFAULT 'chat'
+    CHECK (kind IN ('chat', 'embedding', 'media', 'transcription', 'speech')),
   family text,
   model text,
   status text NOT NULL CHECK (status IN ('success', 'failure', 'blocked')),
@@ -839,6 +841,9 @@ CREATE TABLE IF NOT EXISTS public.evaluation_calls (
   response jsonb,
   is_truncated boolean NOT NULL DEFAULT false
 );
+-- Table créée par une version antérieure du script.
+ALTER TABLE public.evaluation_calls ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'chat'
+  CHECK (kind IN ('chat', 'embedding', 'media', 'transcription', 'speech'));
 CREATE INDEX IF NOT EXISTS evaluation_calls_agent_time_idx
   ON public.evaluation_calls (agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS evaluation_calls_time_idx ON public.evaluation_calls (created_at);
@@ -970,7 +975,8 @@ AS $$
              && ARRAY['empty_response', 'invalid_tool_json', 'unknown_tool']) AS rejected_responses,
            count(*) FILTER (WHERE 'secret_leak' = ANY (c.quality_issues)) AS secret_leaks
       FROM public.evaluation_calls c
-     WHERE c.created_at >= window_start AND c.created_at < window_end
+     -- Les autres envois ne disent rien de la qualité de l'agent et dilueraient ses échecs.
+     WHERE c.kind = 'chat' AND c.created_at >= window_start AND c.created_at < window_end
      GROUP BY c.agent_id
   ), tool_stats AS (
     SELECT e.agent_id,

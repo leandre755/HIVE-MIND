@@ -40,6 +40,7 @@ describe('describeError', () => {
       /injoignable/,
     ],
     ['a full disk', withFields('write', { code: 'ENOSPC' }), /disque est plein/],
+    ['a missing column', { code: '42703', message: 'x' }, /Rejouez .*supabase_setup\.sql/],
     ['a missing table', { code: 'PGRST205', message: 'x' }, /supabase_setup\.sql/],
     ['a refused key', 'Invalid API key', /clé est refusée/],
     ['a certificate problem', fetchError('SELF_SIGNED_CERT_IN_CHAIN'), /connexion sécurisée/],
