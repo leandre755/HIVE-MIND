@@ -9,6 +9,8 @@ export interface AgentContext {
   readonly trace_id: string;
   /** Empreinte de la conversation, jamais l'identifiant brut. */
   readonly chat_ref: string | null;
+  /** Outils permis à l'agent ; absent quand ils ne sont pas connus. */
+  readonly allowed_tools?: readonly string[];
 }
 
 const storage = new AsyncLocalStorage<AgentContext>();
@@ -28,8 +30,13 @@ export function runInNewTrace<T>(
 }
 
 /** Change d'agent sans changer de trace : agent d'un groupe, ou sous-agent. */
-export function runAsAgent<T>(agentId: string, action: () => Promise<T>): Promise<T> {
-  return storage.run({ ...currentAgentContext(), agent_id: agentId }, action);
+export function runAsAgent<T>(
+  agentId: string,
+  action: () => Promise<T>,
+  allowedTools?: readonly string[],
+): Promise<T> {
+  const context = { ...currentAgentContext(), agent_id: agentId, allowed_tools: allowedTools };
+  return storage.run(context, action);
 }
 
 /**

@@ -866,4 +866,58 @@ REVOKE ALL ON FUNCTION public.purge_evaluation_data(integer, integer)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.purge_evaluation_data(integer, integer) TO service_role;
 
+-- Agrégé par la base : l'API ne renvoie que 1 000 lignes par requête, un calcul côté client
+-- serait faux sans le dire. `evaluation_optimizer` juge les autres agents : il n'est pas noté.
+CREATE OR REPLACE FUNCTION public.evaluation_agent_stats(
+  window_start timestamptz,
+  window_end timestamptz
+) RETURNS TABLE (
+  agent_id text,
+  calls integer,
+  failed_calls integer,
+  rejected_responses integer,
+  secret_leaks integer,
+  tool_runs integer,
+  failed_tool_runs integer,
+  out_of_topology_tools integer
+)
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  WITH call_stats AS (
+    SELECT c.agent_id,
+           count(*) FILTER (WHERE c.status <> 'blocked') AS calls,
+           count(*) FILTER (WHERE c.status = 'failure') AS failed_calls,
+           count(*) FILTER (WHERE c.quality_issues
+             && ARRAY['empty_response', 'invalid_tool_json', 'unknown_tool']) AS rejected_responses,
+           count(*) FILTER (WHERE 'secret_leak' = ANY (c.quality_issues)) AS secret_leaks
+      FROM public.evaluation_calls c
+     WHERE c.created_at >= window_start AND c.created_at < window_end
+     GROUP BY c.agent_id
+  ), tool_stats AS (
+    SELECT e.agent_id,
+           count(*) FILTER (WHERE e.kind IN ('tool_success', 'tool_failure')) AS tool_runs,
+           count(*) FILTER (WHERE e.kind = 'tool_failure') AS failed_tool_runs,
+           count(*) FILTER (WHERE e.kind = 'out_of_topology_tool') AS out_of_topology_tools
+      FROM public.evaluation_events e
+     WHERE e.created_at >= window_start AND e.created_at < window_end
+     GROUP BY e.agent_id
+  )
+  SELECT COALESCE(c.agent_id, t.agent_id),
+         COALESCE(c.calls, 0)::integer,
+         COALESCE(c.failed_calls, 0)::integer,
+         COALESCE(c.rejected_responses, 0)::integer,
+         COALESCE(c.secret_leaks, 0)::integer,
+         COALESCE(t.tool_runs, 0)::integer,
+         COALESCE(t.failed_tool_runs, 0)::integer,
+         COALESCE(t.out_of_topology_tools, 0)::integer
+    FROM call_stats c
+    FULL JOIN tool_stats t ON t.agent_id = c.agent_id
+   WHERE COALESCE(c.agent_id, t.agent_id) <> 'evaluation_optimizer';
+$$;
+REVOKE ALL ON FUNCTION public.evaluation_agent_stats(timestamptz, timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.evaluation_agent_stats(timestamptz, timestamptz) TO service_role;
+
 COMMIT;

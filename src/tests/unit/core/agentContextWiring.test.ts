@@ -70,12 +70,13 @@ describe('Identité de l’agent pendant un tour', () => {
   });
 
   it("attribue la boucle et l'envoi à l'agent du blueprint chargé, sur une seule trace", async () => {
-    const seen = recordTurn({ metadata: { id: 'group_agent' } });
+    const allowed_tools = ['send_message'];
+    const seen = recordTurn({ metadata: { id: 'group_agent' }, action_space: { allowed_tools } });
     await steps._handleMessage(MESSAGE);
 
     const prepare = seen.get('prepare');
     expect(prepare?.agent_id).toBe(botCore.currentBlueprint.metadata.id);
-    const groupContext = { ...prepare, agent_id: 'group_agent' };
+    const groupContext = { ...prepare, agent_id: 'group_agent', allowed_tools };
     expect(seen.get('loop')).toEqual(groupContext);
     expect(seen.get('send')).toEqual(groupContext);
     expect(currentAgentContext().agent_id).toBe('system');
@@ -104,6 +105,23 @@ describe('Identité de l’agent pendant un tour', () => {
     await steps._handleMessage(MESSAGE);
     expect(seen.has('prepare')).toBe(true);
     expect(seen.has('send')).toBe(false);
+  });
+
+  it.each([
+    ["AGENT_BLOCKED: l'agent hive_main est suspendu", 'suspendu par l’administrateur'],
+    ['BUDGET_EXCEEDED: dépassé', 'Budget de session épuisé'],
+    ['autre panne', 'j’ai bugué'],
+  ])('explique à l’utilisateur un tour arrêté par « %s »', async (failure, expected) => {
+    recordTurn(undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(botCore.transport, 'setPresence').mockResolvedValue(undefined);
+    const send = jest
+      .spyOn(botCore.transport, 'sendUniversalResponse')
+      .mockResolvedValue(undefined);
+    jest.spyOn(steps, '_runReActLoop').mockRejectedValue(new Error(failure));
+    await steps._handleMessage(MESSAGE);
+    const { markdown } = (send.mock.calls[0]?.[1] ?? {}) as { markdown: string };
+    expect(markdown.replaceAll("'", '’')).toContain(expected);
   });
 
   it("n'envoie pas de texte après une réponse vocale", async () => {

@@ -188,7 +188,7 @@ describe('AuditTrail', () => {
   let logError: jest.SpiedFunction<typeof console.error>;
   const insertCalls = jest.fn<(records: readonly EvaluationCallRecord[]) => Promise<void>>();
   const verifyAccess = jest.fn<() => Promise<void>>();
-  const repository = { insertCalls, verifyAccess };
+  const repository = { insertCalls, verifyAccess, insertEvents: async () => undefined };
   const written = () => insertCalls.mock.calls.flatMap(([records]) => records);
 
   beforeEach(() => {
