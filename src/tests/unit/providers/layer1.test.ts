@@ -5,8 +5,6 @@ import {
   ModelHealthRegistry,
   WINDOW_MS,
   BUCKET_COUNT,
-  FAILURE_RATIO_THRESHOLD,
-  MINIMUM_THROUGHPUT,
   COOLDOWN_STEPS_MS,
 } from '../../../providers/layer1/ModelHealthRegistry.js';
 import { CredentialProvider } from '../../../providers/layer1/CredentialProvider.js';
@@ -25,8 +23,6 @@ describe('Layer 1 - ModelHealthRegistry', () => {
   it('exports required constants correctly', () => {
     expect(WINDOW_MS).toBe(60000);
     expect(BUCKET_COUNT).toBe(6);
-    expect(FAILURE_RATIO_THRESHOLD).toBe(0.5);
-    expect(MINIMUM_THROUGHPUT).toBe(3);
     expect(COOLDOWN_STEPS_MS).toEqual([30000, 120000, 600000]);
   });
 

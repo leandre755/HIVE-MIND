@@ -8,14 +8,17 @@
 
 import { NetworkError, ServerError } from '../layer0/errors.js';
 import { ModelRegistry } from '../layer0/ModelRegistry.js';
+import { ServiceRegistry, type ReliabilityDefaults } from './ServiceRegistry.js';
 
 export const WINDOW_MS = 60000;
 export const BUCKET_COUNT = 6;
 export const BUCKET_SIZE_MS = 10000;
-export const FAILURE_RATIO_THRESHOLD = 0.5;
-// 3 requests minimum before circuit breaker opens (down from 10 for faster cold-start failover)
-export const MINIMUM_THROUGHPUT = 3;
 export const COOLDOWN_STEPS_MS = [30000, 120000, 600000] as const;
+
+export type CircuitThresholds = Pick<
+  ReliabilityDefaults,
+  'minimum_throughput' | 'failure_ratio_threshold'
+>;
 
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
@@ -62,7 +65,9 @@ export class ModelHealthRegistry {
   private circuitMap: Map<string, CircuitBreakerInfo> = new Map();
   private modelToFamilyMap: Map<string, string> = new Map();
 
-  constructor() {
+  constructor(
+    private readonly thresholds: CircuitThresholds = ServiceRegistry.getInstance().getReliabilityDefaults(),
+  ) {
     this.initModelToFamilyMapping();
   }
 
@@ -221,7 +226,8 @@ export class ModelHealthRegistry {
     const throughput = totalSuccesses + totalFailures;
     const failRatio = throughput > 0 ? totalFailures / throughput : 0;
 
-    if (throughput >= MINIMUM_THROUGHPUT && failRatio >= FAILURE_RATIO_THRESHOLD) {
+    const { minimum_throughput, failure_ratio_threshold } = this.thresholds;
+    if (throughput >= minimum_throughput && failRatio >= failure_ratio_threshold) {
       cb.state = 'OPEN';
       cb.openedAt = now;
       cb.cooldownStepIndex = 0;

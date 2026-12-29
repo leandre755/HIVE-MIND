@@ -1020,6 +1020,12 @@ Status: **VERIFIED WORKING**
 - À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
 - Non testé : macOS, un vrai modèle, une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Candidats de SmartLayer, PR M2)
+
+- `smartLayerCandidates.test.ts` : ordre imposé, nombre d'essais, délai, température, seuils du circuit.
+- Bug trouvé et corrigé : un essai lancé juste avant le délai global pouvait le dépasser de 45 s.
+- Non testé : un appel réel. `SmartLayer` ne reçoit encore aucun trafic.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

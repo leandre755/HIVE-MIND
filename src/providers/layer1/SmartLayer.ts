@@ -2,7 +2,7 @@
  * Layer 1 Smart Layer
  *
  * Implements a flat, sequential, deterministic fallback loop (zero recursion),
- * dual bounds (MAX_ATTEMPTS = 4, deadlineMs = 120000ms),
+ * dual bounds (attempts and deadline, read from the recipe),
  * and an SSE stream lock (streamStarted) that prevents fallback once chunk output has begun.
  */
 
@@ -13,24 +13,29 @@ import {
   setupAbortController,
 } from '../layer0/ExecutionLayer.js';
 import { getModelConfig } from '../layer0/ModelRegistry.js';
-import { adaptParamsForTargetModel, toWireParams } from '../GenerationParams.js';
+import {
+  adaptParamsForTargetModel,
+  toWireParams,
+  type GenerationParams,
+} from '../GenerationParams.js';
 import geminiAdapter from '../adapters/gemini.js';
 import { RateLimitError } from '../layer0/errors.js';
 import { AdapterChatResult } from '../types.js';
 import { CredentialProvider, CredentialResolution } from './CredentialProvider.js';
 import { ModelHealthRegistry } from './ModelHealthRegistry.js';
-import { ServiceRegistry } from './ServiceRegistry.js';
-
-export const MAX_ATTEMPTS = 4;
-export const DEFAULT_DEADLINE_MS = 120000;
+import { ServiceRegistry, type ResolvedRecipe } from './ServiceRegistry.js';
 
 export interface SmartExecutionRequest extends ExecutionRequest {
   serviceOrCategory?: string;
   modelId?: string;
+  /** Tried in this exact order, instead of the recipe models sorted by health. */
+  candidateModels?: readonly string[];
 }
 
 export interface SmartExecutionOptions {
+  /** Can only tighten the recipe deadline. */
   deadlineMs?: number;
+  /** Can only tighten the recipe attempt count. */
   maxAttempts?: number;
   signal?: AbortSignal;
   effectiveMaxTokens?: number;
@@ -41,6 +46,29 @@ export interface SmartExecuteResult {
   usedModel: string;
   usedProvider: string;
   attemptsCount: number;
+}
+
+interface ExecutionBudget {
+  startTime: number;
+  deadlineMs: number;
+  maxAttempts: number;
+  targetName: string;
+  sortedModels: string[];
+  recipe: ResolvedRecipe;
+}
+
+/**
+ * The recipe temperature is only a default. It is not added to a request that thinks:
+ * Anthropic rejects a modified temperature while thinking is on.
+ */
+function withRecipeTemperature(
+  request: SmartExecutionRequest,
+  { temperature }: ResolvedRecipe,
+): SmartExecutionRequest {
+  const params: GenerationParams = request.params ?? {};
+  const isThinking = params.thinking !== undefined && params.thinking.mode !== 'off';
+  if (temperature === undefined || params.temperature !== undefined || isThinking) return request;
+  return { ...request, params: { ...params, temperature } };
 }
 
 export class SmartLayer {
@@ -74,13 +102,14 @@ export class SmartLayer {
     SmartLayer.instance = null;
   }
 
-  private resolveCandidateModels(request: SmartExecutionRequest): {
-    targetName: string;
-    sortedModels: string[];
-    recipe: ReturnType<ServiceRegistry['getRecipe']>;
-  } {
+  private resolveCandidateModels(
+    request: SmartExecutionRequest,
+  ): Pick<ExecutionBudget, 'targetName' | 'sortedModels' | 'recipe'> {
     const targetName = request.serviceOrCategory || request.modelId || 'EXECUTOR';
     const recipe = this.serviceRegistry.getRecipe(targetName);
+    if (request.candidateModels) {
+      return { targetName, sortedModels: [...new Set(request.candidateModels)], recipe };
+    }
     const candidateModels = recipe.models.length > 0 ? recipe.models : [targetName];
     const sortedModels = this.healthRegistry.sortByPreference(candidateModels);
     return { targetName, sortedModels, recipe };
@@ -121,7 +150,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
     attemptsCount: number,
@@ -183,26 +212,27 @@ export class SmartLayer {
     }
   }
 
-  private prepareExecutionBudget(request: SmartExecutionRequest, options?: SmartExecutionOptions) {
-    const startTime = Date.now();
-    const deadlineMs = Math.min(options?.deadlineMs ?? DEFAULT_DEADLINE_MS, DEFAULT_DEADLINE_MS);
-    const maxAttempts = Math.min(options?.maxAttempts ?? MAX_ATTEMPTS, MAX_ATTEMPTS);
-    const candidateInfo = this.resolveCandidateModels(request);
+  private prepareExecutionBudget(
+    request: SmartExecutionRequest,
+    options?: SmartExecutionOptions,
+  ): ExecutionBudget {
+    const candidates = this.resolveCandidateModels(request);
+    const { deadlineMs, maxAttempts } = candidates.recipe;
     return {
-      startTime,
-      deadlineMs,
-      maxAttempts,
-      ...candidateInfo,
+      startTime: Date.now(),
+      deadlineMs: Math.min(options?.deadlineMs ?? deadlineMs, deadlineMs),
+      maxAttempts: Math.min(options?.maxAttempts ?? maxAttempts, maxAttempts),
+      ...candidates,
     };
   }
 
-  private async *iterateEligibleCandidates(budget: {
-    startTime: number;
-    deadlineMs: number;
-    maxAttempts: number;
-    sortedModels: string[];
-    recipe: ReturnType<ServiceRegistry['getRecipe']>;
-  }): AsyncIterable<{
+  /** An attempt started just before the deadline must not outlive it. */
+  private recipeForNextAttempt({ recipe, startTime, deadlineMs }: ExecutionBudget): ResolvedRecipe {
+    const remainingMs = Math.max(1, startTime + deadlineMs - Date.now());
+    return { ...recipe, timeoutMs: Math.min(recipe.timeoutMs, remainingMs) };
+  }
+
+  private async *iterateEligibleCandidates(budget: ExecutionBudget): AsyncIterable<{
     modelId: string;
     family: string;
     creds: CredentialResolution;
@@ -247,6 +277,7 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): Promise<SmartExecuteResult> {
     const budget = this.prepareExecutionBudget(request, options);
+    const effectiveRequest = withRecipeTemperature(request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
@@ -255,9 +286,9 @@ export class SmartLayer {
       try {
         return await this.executeAttempt(
           candidate.modelId,
-          request,
+          effectiveRequest,
           options,
-          budget.recipe,
+          this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,
           attemptsCount,
@@ -288,7 +319,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
     modelConfig: ReturnType<typeof getModelConfig>,
@@ -328,7 +359,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<
@@ -351,7 +382,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<
@@ -399,7 +430,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
@@ -444,6 +475,7 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
     const budget = this.prepareExecutionBudget(request, options);
+    const effectiveRequest = withRecipeTemperature(request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
@@ -452,9 +484,9 @@ export class SmartLayer {
       try {
         yield* this.streamAttempt(
           candidate.modelId,
-          request,
+          effectiveRequest,
           options,
-          budget.recipe,
+          this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,
         );

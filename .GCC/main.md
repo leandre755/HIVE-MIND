@@ -55,6 +55,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
   - **Écarté** : `cross-env` (dépendance de plus pour un besoin couvert par Node et Jest).
 - [2026-12-27] **Session WhatsApp reconnue par `account` ou `registered` (#215)** : Baileys 6.7.24 ne passe `registered` à true que pour un code de couplage (`messages-recv.js:435`), jamais après un scan QR. `isPairedWithPhone` (`src/utils/whatsappCreds.ts`) sert à la connexion, au menu et au transport.
   - **Écarté** : reconnecter seulement sur 515, comme proposé dans l'issue (la connexion échoue quand même, contre-épreuve faite) ; se fier à `me` (rempli dès la demande du code, avant validation).
+- [2026-12-29] **SmartLayer lit ses limites dans la recette** : nombre d'essais, délai et température viennent de `services_config.json`, l'appelant ne peut que les resserrer. `candidateModels` impose l'ordre d'essai. `minimum_throughput` passe à 3 dans le fichier, valeur déjà appliquée par le code.
+  - **Écarté** : lire la valeur 10 du fichier telle quelle, qui retardait l'ouverture du circuit ; laisser un essai dépasser le délai global.
 - [2026-12-27] **Image PNG du QR code sans nouvelle dépendance (#216)** : matrice de `qrcode-terminal` (fichiers internes `vendor/QRCode`), PNG écrit avec `node:zlib`.
   - **Écarté** : paquet `qrcode` (présent seulement via `discord.js-selfbot-v13`) et `sharp` (présent seulement via Baileys 6).
 - [2026-12-27] **Espaces de l'agent hors du dossier courant (#135)** : bac à sable dans `~/.sandbox1`, temporaires dans `~/.hivemind/tmp`, données dans `~/.hivemind/data` (`src/config/workspacePaths.ts`).
