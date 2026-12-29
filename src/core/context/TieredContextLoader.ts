@@ -27,6 +27,7 @@ import {
   ERROR_HANDLING_RULES,
   FEW_SHOT_EXAMPLES,
 } from '../../constants/systemPromptSections.js';
+import { sensitiveDataRules } from '../../services/evaluation/sensitiveDataRules.js';
 import { learningEngine } from '../../services/learning/LearningEngine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -635,6 +636,7 @@ ${steps || 'None yet'}
       '\n### 🤫 SILENCE TOKEN\nWhen you have called HIVE.sleepAndWake() or have NOTHING to say to the user, reply ONLY with: `__HIVE_SILENT_7f3a__`\nThis must be your ONLY text.\n';
     block += '</execution_engine>\n';
 
+    block += sensitiveDataRules();
     block += `\n${TOOL_USE_GUIDELINES}\n`;
     block += `\n${ERROR_HANDLING_RULES}\n`;
     block += `\n${FEW_SHOT_EXAMPLES}\n`;

@@ -1,5 +1,6 @@
 import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { persistentShell } from './PersistentShell.js';
+import { releasedSecrets } from '../../../services/evaluation/armor/releasedSecrets.js';
 import { z } from 'zod';
 import { defineZodTool } from '../../../utils/toolExecution.js';
 import { extractErrorMessage } from '../../../utils/errorMessages.js';
@@ -33,6 +34,7 @@ export default {
           onProgress?: (msg: string) => void;
         };
         const { chatId, sourceChannel } = ctx;
+        const shownCommand = releasedSecrets.hideIn(command);
 
         // 1. Security Validation (Sandbox)
         const validation = permissionManager.validateBashCommand(command, persistentShell.getCwd());
@@ -47,7 +49,7 @@ export default {
         if (validation.requiresPermission) {
           const permResult = await permissionManager.askPermission(
             chatId,
-            `Execute Bash (Non-Sandboxed): ${command}`,
+            `Execute Bash (Non-Sandboxed): ${shownCommand}`,
             sourceChannel,
             ctx.message?.sender || 'system',
           );
@@ -68,9 +70,9 @@ export default {
 
         // 2. Exécution dans le shell persistant
         try {
-          console.log(`[BashTool] 🐚 Executing: ${command}`);
+          console.log(`[BashTool] 🐚 Executing: ${shownCommand}`);
 
-          if (ctx.onProgress) ctx.onProgress(`Executing: ${command}`);
+          if (ctx.onProgress) ctx.onProgress(`Executing: ${shownCommand}`);
 
           const { stdout, exitCode } = await persistentShell.execute(command);
 
@@ -88,14 +90,14 @@ export default {
               stdout: stdout || (isSuccess ? 'No output (success)' : 'No output (error)'),
               exitCode,
             },
-            userOutput: `🐚 *Bash Execution*:\n\`\`\`bash\n${command}\n\`\`\`\nStatus: ${isSuccess ? '✅ Success' : '❌ Failed (Code ' + exitCode + ')'}`,
+            userOutput: `🐚 *Bash Execution*:\n\`\`\`bash\n${shownCommand}\n\`\`\`\nStatus: ${isSuccess ? '✅ Success' : '❌ Failed (Code ' + exitCode + ')'}`,
           };
         } catch (error: unknown) {
           const errorMsg = extractErrorMessage(error);
           return {
             success: false,
             llmOutput: `Fatal execution error: ${errorMsg}`,
-            userOutput: `❌ *Bash Error* during execution of \`${command}\`\n_${errorMsg}_`,
+            userOutput: `❌ *Bash Error* during execution of \`${shownCommand}\`\n_${errorMsg}_`,
           };
         }
       },

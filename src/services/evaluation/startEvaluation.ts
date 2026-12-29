@@ -18,7 +18,9 @@ export async function startEvaluation(): Promise<void> {
   if (!(await auditTrail.start(new EvaluationRepository(db.client)))) return;
 
   if (hashChatId('') === null) {
-    console.warn('[Audit] EVALUATION_HASH_KEY absente : les lignes ne citent pas la conversation.');
+    console.warn(
+      '[Audit] EVALUATION_HASH_KEY absente : conversation non citée, jetons oubliés après chaque appel.',
+    );
   }
   const kept = new Set(allowlist);
   new EventRegistry({

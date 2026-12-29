@@ -1,7 +1,9 @@
 import type { AdapterChatResult } from '../../providers/types.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
 import { currentAgentContext } from './agentContext.js';
+import { conversationVaults, type OpenVault } from './armor/ConversationVaults.js';
 import { scrubMessages } from './armor/scrubMessages.js';
+import { mayReceiveSecrets, toolsReceivingSecrets } from './armor/secretTools.js';
 import { SensitiveVault } from './armor/SensitiveVault.js';
 import { auditTrail } from './audit/AuditTrail.js';
 import type { AuditedCall } from './audit/buildCallRecord.js';
@@ -25,6 +27,7 @@ export interface InterceptorDependencies {
   readonly assertAllowed: () => Promise<void>;
   /** N'attend pas l'écriture et ne lève jamais. */
   readonly record: (call: AuditedCall) => void;
+  readonly openVault: (messages: unknown[], settings: EvaluationSettings) => Promise<OpenVault>;
 }
 
 type CallOutcome = Omit<AuditedCall, 'context' | 'startedAt' | 'durationMs'>;
@@ -46,7 +49,8 @@ export class EvaluationInterceptor {
     requested: RequestedModel,
     route: (messages: unknown[]) => Promise<R>,
   ): Promise<R> {
-    const { mode, allowlist } = this.dependencies.settings();
+    const settings = this.dependencies.settings();
+    const { mode, allowlist } = settings;
     if (mode === 'off') {
       await this.dependencies.assertAllowed();
       return route(messages);
@@ -55,11 +59,14 @@ export class EvaluationInterceptor {
     const audit = this.startAudit(requested);
     await this.refuseSuspendedAgent(audit);
 
-    const vault = new SensitiveVault(new Set(allowlist));
+    const isEnforced = mode === 'enforce';
+    const { vault, keep } = isEnforced
+      ? await this.dependencies.openVault(messages, settings)
+      : { vault: new SensitiveVault(new Set(allowlist)), keep: undefined };
     const masking = maskMessages(messages, vault);
     if ('error' in masking) {
       console.error(`[Model Armor] Masquage impossible : ${extractErrorMessage(masking.error)}`);
-      if (mode === 'enforce') {
+      if (isEnforced) {
         audit({ status: 'failure', qualityIssues: ['masking_failed'] });
         throw new MaskingFailedError(masking.error);
       }
@@ -67,7 +74,7 @@ export class EvaluationInterceptor {
     }
 
     const { maskedMessages } = masking;
-    const isEnforced = mode === 'enforce';
+    await keep?.();
     let response: R;
     try {
       response = await route(isEnforced ? maskedMessages : messages);
@@ -77,7 +84,9 @@ export class EvaluationInterceptor {
       throw error;
     }
 
-    const served = isEnforced ? restoreResponse(response, vault) : response;
+    const served = isEnforced
+      ? restoreResponse(response, vault, toolsReceivingSecrets(settings.secret_tools))
+      : response;
     const maskedResponse = maskResponse(served, vault);
     audit({ ...successOf(served), maskedMessages, maskedResponse, redactions: vault.counts() });
     return served;
@@ -143,7 +152,11 @@ function maskMessages(
 }
 
 /** Le raisonnement du modèle garde ses jetons : il n'est ni affiché ni exécuté. */
-function restoreResponse<R extends RoutedResponse>(response: R, vault: SensitiveVault): R {
+function restoreResponse<R extends RoutedResponse>(
+  response: R,
+  vault: SensitiveVault,
+  secretTools: readonly string[],
+): R {
   return {
     ...response,
     content: response.content && vault.restoreText(response.content),
@@ -154,7 +167,15 @@ function restoreResponse<R extends RoutedResponse>(response: R, vault: Sensitive
         function: {
           ...call.function,
           // Un modèle peut omettre les arguments d'un outil qui n'en a pas.
-          arguments: call.function.arguments && vault.restoreToolArguments(call.function.arguments),
+          arguments:
+            call.function.arguments &&
+            vault.restoreToolArguments(call.function.arguments, {
+              withSecrets: mayReceiveSecrets(
+                call.function.name,
+                call.function.arguments,
+                secretTools,
+              ),
+            }),
         },
       })),
   };
@@ -176,4 +197,5 @@ export const evaluationInterceptor = new EvaluationInterceptor({
   settings: evaluationSettings,
   assertAllowed: () => agentBlockGate.assertCurrentAgentAllowed(),
   record: (call) => auditTrail.record(call),
+  openVault: (messages, settings) => conversationVaults.open(messages, settings),
 });

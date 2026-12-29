@@ -16,9 +16,11 @@
     "monthly_usd": 20
   },
   "evaluation": {
-    "_INSTRUCTIONS_": "Mode: 'off' = éteint | 'observe' = audite une copie masquée des appels | 'enforce' = le fournisseur ne reçoit que la copie masquée. allowlist: valeurs à ne jamais masquer.",
+    "_INSTRUCTIONS_": "Mode: 'off' = éteint | 'observe' = audite une copie masquée des appels | 'enforce' = le fournisseur ne reçoit que la copie masquée. allowlist: valeurs à ne jamais masquer. secret_tools: outils qui reçoivent la vraie valeur d'un secret, jamais un outil d'envoi. placeholder_ttl_days: jours de conservation chiffrée d'une donnée après sa dernière utilisation.",
     "mode": "off",
     "allowlist": [],
+    "secret_tools": ["execute_bash_command", "edit_file"],
+    "placeholder_ttl_days": 7,
     "retention": { "content_days": 30, "metadata_days": 365 }
   }
 }

@@ -7,6 +7,7 @@ import {
   MaskingFailedError,
   type RoutedResponse,
 } from '../../../services/evaluation/EvaluationInterceptor.js';
+import { SensitiveVault } from '../../../services/evaluation/armor/SensitiveVault.js';
 import type { EvaluationSettings } from '../../../services/evaluation/evaluationSettings.js';
 
 const EMAIL = 'awa.diop@example.com';
@@ -17,7 +18,7 @@ const MASKED_TEXT = 'Écris à [[HM_EMAIL_1]] avec [[HM_SECRET_1]]';
 const toolCall = (args: string): ToolCall => ({
   id: 'appel-1',
   type: 'function',
-  function: { name: 'send_mail', arguments: args },
+  function: { name: 'login', arguments: args },
 });
 
 describe('EvaluationInterceptor', () => {
@@ -30,6 +31,11 @@ describe('EvaluationInterceptor', () => {
     settings: () => settings,
     assertAllowed,
     record: (call) => recorded.push(call),
+    openVault: (_messages, { allowlist }) =>
+      Promise.resolve({
+        vault: new SensitiveVault(new Set(allowlist)),
+        keep: () => Promise.resolve(),
+      }),
   });
   const run = (mode: EvaluationSettings['mode'], messages: unknown[] = MESSAGES) => {
     settings = { ...settings, mode };
@@ -38,7 +44,7 @@ describe('EvaluationInterceptor', () => {
 
   beforeEach(() => {
     recorded.length = 0;
-    settings = { mode: 'off', allowlist: [] };
+    settings = { mode: 'off', allowlist: [], secret_tools: ['login'] };
     assertAllowed.mockReset().mockResolvedValue(undefined);
     route.mockReset().mockResolvedValue({ content: 'ok' });
     logError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
