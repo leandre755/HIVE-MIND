@@ -1020,6 +1020,12 @@ Status: **VERIFIED WORKING**
 - À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
 - Non testé : macOS, un vrai modèle, une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Schéma et dépôt d'évaluation, PR A3)
+
+- `repository.test.ts` : 9 tests contre un vrai serveur HTTP local, dont un délai dépassé et la comparaison des champs avec les colonnes SQL.
+- Section 6 de `supabase_setup.sql` jouée deux fois sur un PostgreSQL jetable, avec les droits par défaut de Supabase : `anon` et `authenticated` sont refusés partout ; la purge vide le contenu après 30 jours et supprime après 365.
+- Non testé : le script entier (pgvector absent de ce poste) et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).
