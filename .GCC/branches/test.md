@@ -1017,6 +1017,11 @@ Status: **VERIFIED WORKING**
 - Bug trouvé et corrigé : à midi, un relevé d'exactement 180 jours passait pour périmé.
 - Non testé : de vrais modèles, aucun bloc `routing` n'existe avant la PR R2.
 
+## 📅 Date: 2026-12-29 (Lexique du routeur, PR R3)
+
+- `lexicon.test.ts` : 68 tests. Chaque liste est vérifiée : termes normalisés, uniques, aucun contenu dans un autre.
+- Défauts de la spec trouvés et corrigés : pluriel ignoré dans les expressions, « maximum » et « depend » comptés deux fois, « 3,5 » compté comme une énumération.
+
 ## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
 
 - Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
