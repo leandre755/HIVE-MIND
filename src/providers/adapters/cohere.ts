@@ -95,7 +95,7 @@ export default {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]),
       });
 
       clearTimeout(timeoutId);
@@ -128,7 +128,7 @@ export default {
       };
     } catch (err: unknown) {
       clearTimeout(timeoutId);
-      if (err instanceof Error && err.name === 'AbortError') {
+      if (err instanceof Error && controller.signal.aborted) {
         throw new Error('[Cohere] Timeout (60s)', { cause: err });
       }
       throw err;

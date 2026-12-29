@@ -90,12 +90,15 @@ export class HuggingFaceAdapter {
     }
 
     try {
-      const completion = await client.chat.completions.create({
-        model: requireModel(options.model, 'HuggingFace Adapter'),
-        messages: messages as OpenAI.ChatCompletionMessageParam[],
-        ...(typeof options.max_tokens === 'number' && { max_tokens: options.max_tokens }),
-        temperature: options.temperature || 0.7,
-      });
+      const completion = await client.chat.completions.create(
+        {
+          model: requireModel(options.model, 'HuggingFace Adapter'),
+          messages: messages as OpenAI.ChatCompletionMessageParam[],
+          ...(typeof options.max_tokens === 'number' && { max_tokens: options.max_tokens }),
+          temperature: options.temperature || 0.7,
+        },
+        { signal: options.signal },
+      );
 
       return {
         content: completion.choices[0].message.content,

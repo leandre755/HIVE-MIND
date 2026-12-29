@@ -12,14 +12,14 @@ import {
   StreamChunk,
   setupAbortController,
 } from '../layer0/ExecutionLayer.js';
-import { getModelConfig } from '../layer0/ModelRegistry.js';
+import { getModelConfig, type ResolvedModelConfig } from '../layer0/ModelRegistry.js';
 import {
   adaptParamsForTargetModel,
   toWireParams,
   type GenerationParams,
 } from '../GenerationParams.js';
-import geminiAdapter from '../adapters/gemini.js';
-import { AdapterChatResult } from '../types.js';
+import { adapterRegistry } from '../adapters/registry.js';
+import type { AdapterChatOptions, AdapterChatResult, ProviderAdapter } from '../types.js';
 import { CredentialProvider, CredentialResolution } from './CredentialProvider.js';
 import { ModelHealthRegistry } from './ModelHealthRegistry.js';
 import { isRateLimit, waitSecondsOf } from './rateLimit.js';
@@ -90,6 +90,18 @@ function hasStreamStarted(error: unknown): boolean {
   );
 }
 
+/** Adapter to call directly, or `undefined` when Layer 0 speaks the protocol of the model. */
+function dedicatedAdapterFor(modelConfig: ResolvedModelConfig): ProviderAdapter | undefined {
+  if (modelConfig.protocol_family === 'gemini-native') return adapterRegistry.gemini;
+  const name = modelConfig.native_adapter;
+  if (name === undefined) return undefined;
+  const adapter = Object.hasOwn(adapterRegistry, name)
+    ? (Reflect.get(adapterRegistry, name) as ProviderAdapter)
+    : undefined;
+  if (!adapter) throw new Error(`SmartLayer: no adapter registered for "${name}"`);
+  return adapter;
+}
+
 export class SmartLayer {
   private static instance: SmartLayer | null = null;
 
@@ -134,15 +146,27 @@ export class SmartLayer {
     return { targetName, sortedModels, recipe };
   }
 
-  private buildGeminiChatOptions(
+  private buildAdapterChatOptions(
     modelId: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
     apiKey: string,
     signal: AbortSignal,
-  ) {
+  ): AdapterChatOptions {
     const adaptedParams = adaptParamsForTargetModel(request.params ?? {}, modelConfig.capabilities);
+    const common = {
+      model: modelId,
+      apiKey,
+      familyConfig: modelConfig.familyConfig,
+      tools: request.tools,
+      tool_choice: request.tool_choice,
+      temperature: adaptedParams.temperature,
+    };
+    if (modelConfig.native_adapter !== undefined) {
+      const maxTokens = adaptedParams.maxTokens ?? options?.effectiveMaxTokens;
+      return { ...common, max_tokens: maxTokens, ...request.options, signal };
+    }
     const wireParams = toWireParams(
       modelConfig.protocol_family,
       adaptedParams,
@@ -150,12 +174,7 @@ export class SmartLayer {
       options?.effectiveMaxTokens,
     );
     return {
-      model: modelId,
-      apiKey,
-      familyConfig: modelConfig.familyConfig,
-      tools: request.tools,
-      tool_choice: request.tool_choice,
-      temperature: adaptedParams.temperature,
+      ...common,
       wireParams: {
         ...wireParams,
         ...request.wireParams,
@@ -179,13 +198,14 @@ export class SmartLayer {
 
     const modelConfig = getModelConfig(modelId);
 
-    if (modelConfig.protocol_family === 'gemini-native') {
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
       const { controller, cleanup } = setupAbortController(recipe.timeoutMs, options?.signal);
 
       try {
-        result = await geminiAdapter.chat(
+        result = await adapter.chat(
           request.messages,
-          this.buildGeminiChatOptions(
+          this.buildAdapterChatOptions(
             modelId,
             modelConfig,
             request,
@@ -329,23 +349,24 @@ export class SmartLayer {
     );
   }
 
-  private async *streamGeminiFallback(
+  private async *streamDedicatedAdapter(
+    adapter: ProviderAdapter,
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
     recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
   ): AsyncIterable<
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const { controller, cleanup } = setupAbortController(recipe?.timeoutMs, options?.signal);
 
     try {
-      const result = await geminiAdapter.chat(
+      const result = await adapter.chat(
         request.messages,
-        this.buildGeminiChatOptions(
+        this.buildAdapterChatOptions(
           modelId,
           modelConfig,
           request,
@@ -403,8 +424,10 @@ export class SmartLayer {
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const modelConfig = getModelConfig(modelId);
-    if (modelConfig.protocol_family === 'gemini-native') {
-      return this.streamGeminiFallback(
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
+      return this.streamDedicatedAdapter(
+        adapter,
         modelId,
         request,
         options,
