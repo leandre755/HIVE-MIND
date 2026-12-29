@@ -32,6 +32,9 @@ jest.unstable_mockModule('../../../plugins/loader.js', () => ({
   },
 }));
 
+const { currentAgentContext, runInNewTrace } =
+  await import('../../../services/evaluation/agentContext.js');
+const { providerRouter } = await import('../../../providers/index.js');
 const { SubAgentEngine } = await import('../../../services/agentic/SubAgentEngine.js');
 const SpawnSubAgentTool = (await import('../../../plugins/base/dev_tools/SpawnSubAgentTool.js'))
   .default;
@@ -103,5 +106,28 @@ describe('SubAgentEngine Fork & Caching', () => {
     expect(sentHistory).toHaveLength(2); // 1 parent message + 1 fork mission
     expect(sentHistory[0].content).toBe('Parent conversation message');
     expect(sentHistory[1].content).toContain('[FORK MISSION - DelegatedHelper]');
+  });
+
+  it("garde la trace du parent et porte un identifiant d'agent stable", async () => {
+    const seen: ReturnType<typeof currentAgentContext>[] = [];
+    const chat = providerRouter.chat as jest.MockedFunction<typeof providerRouter.chat>;
+    const recordContext = async (): ReturnType<typeof providerRouter.chat> => {
+      seen.push(currentAgentContext());
+      return { content: 'ok', toolCalls: [] } as unknown as Awaited<
+        ReturnType<typeof providerRouter.chat>
+      >;
+    };
+    chat.mockImplementationOnce(recordContext).mockImplementationOnce(recordContext);
+    const engine = new SubAgentEngine({ name: 'Scout', systemPrompt: '', allowedTools: [] });
+
+    const parent = await runInNewTrace('hive_main', 'chat', async () => {
+      await engine.run('Mission 1', {});
+      await engine.run('Mission 2', {});
+      return currentAgentContext();
+    });
+
+    const expected = { ...parent, agent_id: 'sub_agent_scout' };
+    expect(parent.agent_id).toBe('hive_main');
+    expect(seen).toEqual([expected, expected]);
   });
 });

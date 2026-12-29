@@ -1027,3 +1027,9 @@ Status: **VERIFIED WORKING**
 - Bug évité : sous Node 22, Jest ne pouvait plus charger `telegram`. Reproduit sous Node 24 en masquant les fonctions absentes de Node 22, puis suite unitaire complète réussie dans cette condition.
 - Bug trouvé en revue et corrigé : la clé `transform` de Jest ne reconnaissait pas les chemins Windows. Motif vérifié sur des chemins Windows et Linux.
 - Non testé : vraie connexion Telegram, Node 22 en local, Windows.
+
+## 📅 Date: 2026-12-29 (Identité de l'agent et trace, PR A1)
+
+- Linux, `npm run test:unit` : `123 passed` suites, `1367 passed` tests.
+- Contre-épreuve : sans `runAsAgent` dans le cœur, et avec un identifiant horodaté dans `SubAgentEngine`, les deux tests concernés échouent.
+- Non testé : bot en marche avec un vrai modèle et un vrai canal.

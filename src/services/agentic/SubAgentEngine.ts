@@ -14,6 +14,7 @@ import { pluginLoader } from '../../plugins/loader.js';
 import { blueprintManager, type AgentBlueprint } from '../../core/blueprint/AgentBlueprint.js';
 import { validateToolArgs } from '../../utils/toolValidator.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { runAsAgent } from '../evaluation/agentContext.js';
 
 interface SubAgentContext {
   readonly blueprint?: AgentBlueprint;
@@ -122,7 +123,8 @@ export class SubAgentEngine {
       `[SubAgentEngine:${this.config.name}] 🚀 Lancement de la mission: "${task.substring(0, 50)}..."`,
     );
 
-    const blueprintId = `sub_agent_${this.config.name.toLowerCase()}_${Date.now()}`;
+    const agentId = `sub_agent_${this.config.name.toLowerCase()}`;
+    const blueprintId = `${agentId}_${Date.now()}`;
     const parentReadOnlyFs = context?.blueprint?.constraints?.read_only_fs ?? false;
 
     const subBlueprint: AgentBlueprint = {
@@ -165,7 +167,10 @@ export class SubAgentEngine {
 
       const subAgentHistory = this.buildInitialHistory(task);
 
-      return await this.executeLoop(subAgentHistory, allowedToolsDefs, subContext);
+      // Identifiant sans horodatage : les mesures d'un même sous-agent doivent s'additionner.
+      return await runAsAgent(agentId, () =>
+        this.executeLoop(subAgentHistory, allowedToolsDefs, subContext),
+      );
     } finally {
       blueprintManager.cleanupEphemeral(blueprintId);
     }

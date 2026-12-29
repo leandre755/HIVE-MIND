@@ -48,6 +48,7 @@ import { SchedulerHandler, GroupHandler } from './handlers/index.js';
 import { tieredContextLoader } from './context/TieredContextLoader.js';
 import type { ToolInfo } from '../services/agentic/Planner.js';
 import { permissionManager } from './security/PermissionManager.js';
+import { runAsAgent, runInNewTrace } from '../services/evaluation/agentContext.js';
 import { blueprintManager, AgentBlueprint } from './blueprint/AgentBlueprint.js';
 import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
@@ -1770,7 +1771,9 @@ RULES:
       if (message.useNativeAudio && (await this._handleNativeAudioFlow(message, chatId))) {
         return;
       }
-      await this._executeReActLoopAndResponse(message, check.mentionsBot, check.isContextualReply);
+      await runInNewTrace(this.currentBlueprint.metadata.id, chatId, () =>
+        this._executeReActLoopAndResponse(message, check.mentionsBot, check.isContextualReply),
+      );
     } catch (e: unknown) {
       const eMsg = e instanceof Error ? e.message : String(e);
       console.error('[Core] ❌ Erreur _handleMessage:', eMsg);
@@ -2347,6 +2350,7 @@ RULES:
       history?: Record<string, unknown>[];
     };
     activeBlueprint: string;
+    agentId: string;
     history: Record<string, unknown>[];
     relevantTools: ToolDef[];
   }> {
@@ -2385,6 +2389,9 @@ RULES:
     );
     const rawBP = fullContextRes.blueprint || this.currentBlueprint;
     const activeBlueprint = typeof rawBP === 'string' ? rawBP : JSON.stringify(rawBP);
+    const parsedBlueprint = (typeof rawBP === 'object' && rawBP !== null ? rawBP : undefined) as
+      AgentBlueprint | undefined;
+    const agentId = parsedBlueprint?.metadata.id ?? this.currentBlueprint.metadata.id;
     const systemPrompt = fullContextRes.systemPrompt || '';
     const fullContext = {
       authority: fullContextRes.authority,
@@ -2401,11 +2408,9 @@ RULES:
     let relevantTools = await pluginLoader.getRelevantTools(text, 5, 10);
 
     if (this.runtime?.sentinel) {
-      const bpForSentinel = (typeof rawBP === 'object' && rawBP !== null ? rawBP : undefined) as
-        AgentBlueprint | undefined;
       relevantTools = this.runtime.sentinel.projectActionSpace(
         relevantTools as unknown as Parameters<typeof this.runtime.sentinel.projectActionSpace>[0],
-        bpForSentinel,
+        parsedBlueprint,
       ) as unknown as Awaited<ReturnType<typeof pluginLoader.getRelevantTools>>;
     }
 
@@ -2420,6 +2425,7 @@ RULES:
       replyOptions,
       fullContext,
       activeBlueprint,
+      agentId,
       history,
       relevantTools: relevantTools as unknown as ToolDef[],
     };
@@ -2515,7 +2521,7 @@ RULES:
     mentionsBot: boolean,
     isContextualReply: boolean,
   ): Promise<void> {
-    const { chatId, sender, senderName, text, isGroup } = message;
+    const { chatId, senderName, text, isGroup } = message;
 
     try {
       const prep = await this._buildHistoryAndToolsForReAct(
@@ -2528,51 +2534,7 @@ RULES:
         isContextualReply,
       );
 
-      const loopResult = await this._runReActLoop(
-        prep.userContent,
-        text,
-        chatId,
-        message,
-        prep.history,
-        prep.relevantTools,
-        prep.fullContext,
-        prep.activeBlueprint,
-      );
-
-      let finalResponse = loopResult.finalResponse;
-      if (finalResponse) {
-        finalResponse = await this._tryTextCommandFallback(finalResponse, message, chatId, sender);
-      }
-
-      await this._naturalDelay();
-
-      if (finalResponse) {
-        const sentVoice = await this._handleVoiceResponseOrFallback(
-          finalResponse,
-          message,
-          chatId,
-          text,
-        );
-        if (sentVoice) return;
-      }
-
-      if (!finalResponse || typeof finalResponse !== 'string' || finalResponse.trim() === '') {
-        console.warn('[Core] ⚠️ Réponse vide ou invalide (non-string), annulation envoi');
-        return;
-      }
-
-      const cleanRes = this._cleanThoughtsAndSanitize(finalResponse, loopResult.iterations);
-      if (!cleanRes.cleaned) return;
-
-      await this._sendFinalResponseAndRecord(
-        cleanRes.cleaned,
-        message,
-        chatId,
-        sender,
-        isGroup,
-        prep.replyOptions,
-        loopResult.toolsUsedThisTurn,
-      );
+      await runAsAgent(prep.agentId, () => this._runPreparedTurnAndRespond(message, prep));
     } catch (error: unknown) {
       console.error('[Core] Erreur traitement:', error);
       const errObj = error as { message?: string };
@@ -2588,6 +2550,67 @@ RULES:
       );
       await this.transport.setPresence(chatId, 'paused', message.sourceChannel);
     }
+  }
+
+  private async _runPreparedTurnAndRespond(
+    message: MessageData & {
+      quotedMsg?: { sender?: string; text?: string; hasImage?: boolean; hasVideo?: boolean };
+      raw?: {
+        key?: unknown;
+        message?: { documentMessage?: { fileName?: string; title?: string } };
+      };
+      isTranscribed?: boolean;
+      useNativeAudio?: unknown;
+    },
+    prep: Awaited<ReturnType<BotCore['_buildHistoryAndToolsForReAct']>>,
+  ): Promise<void> {
+    const { chatId, sender, text, isGroup } = message;
+
+    const loopResult = await this._runReActLoop(
+      prep.userContent,
+      text,
+      chatId,
+      message,
+      prep.history,
+      prep.relevantTools,
+      prep.fullContext,
+      prep.activeBlueprint,
+    );
+
+    let finalResponse = loopResult.finalResponse;
+    if (finalResponse) {
+      finalResponse = await this._tryTextCommandFallback(finalResponse, message, chatId, sender);
+    }
+
+    await this._naturalDelay();
+
+    if (finalResponse) {
+      const sentVoice = await this._handleVoiceResponseOrFallback(
+        finalResponse,
+        message,
+        chatId,
+        text,
+      );
+      if (sentVoice) return;
+    }
+
+    if (!finalResponse || typeof finalResponse !== 'string' || finalResponse.trim() === '') {
+      console.warn('[Core] ⚠️ Réponse vide ou invalide (non-string), annulation envoi');
+      return;
+    }
+
+    const cleanRes = this._cleanThoughtsAndSanitize(finalResponse, loopResult.iterations);
+    if (!cleanRes.cleaned) return;
+
+    await this._sendFinalResponseAndRecord(
+      cleanRes.cleaned,
+      message,
+      chatId,
+      sender,
+      isGroup,
+      prep.replyOptions,
+      loopResult.toolsUsedThisTurn,
+    );
   }
 
   private async _sendFinalResponseAndRecord(
