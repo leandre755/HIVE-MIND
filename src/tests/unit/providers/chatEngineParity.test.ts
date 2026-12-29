@@ -115,26 +115,10 @@ async function observe(engine: Engine, options: ChatOptions) {
   };
 }
 
-/**
- * Gemini annonce ses jetons sous d'autres noms, que la cascade ignore : elle compte 0. `SmartLayer`
- * les estime. Seul ce montant est écarté de la comparaison, pour ces appels-là.
- */
-function withoutGeminiTokens({ outcome }: Awaited<ReturnType<typeof observe>>) {
-  return {
-    ...outcome,
-    cost: outcome.cost.map(([model, ...tokens]) =>
-      providerRouter.parseModelString(model)?.family === 'gemini' ? [model] : [model, ...tokens],
-    ),
-    quota: outcome.quota.map(([family, model, tokens, key]) =>
-      family === 'gemini' ? [family, model, key] : [family, model, tokens, key],
-    ),
-  };
-}
-
 async function expectParity(options: ChatOptions) {
   const legacy = await observe('legacy', options);
   const smart = await observe('smart', options);
-  expect(withoutGeminiTokens(smart)).toEqual(withoutGeminiTokens(legacy));
+  expect(smart.outcome).toEqual(legacy.outcome);
   return smart.outcome;
 }
 
@@ -216,8 +200,9 @@ describe('mêmes scénarios, même modèle, même usage', () => {
   });
 
   it('famille conservée d’un tour à l’autre', async () => {
-    const { response } = await expectParity({ family: 'gemini' });
+    const { response, cost } = await expectParity({ family: 'gemini' });
     expect(response?.usedFamily).toBe('gemini');
+    expect(cost).toEqual([[response?.usedModel, 30, 12]]);
   });
 
   it('panne du modèle principal : le modèle de secours répond', async () => {
@@ -253,13 +238,6 @@ describe('moteur smart : écarts voulus avec la cascade', () => {
     const { error, outcome } = await observe('smart', { family: 'mistral', model: MISTRAL_MODEL });
     expect(String(error)).toMatch(/BudgetExceededError: BUDGET_EXCEEDED/);
     expect(outcome.sent).toHaveLength(1);
-  });
-
-  it('Gemini : les jetons sont estimés au lieu d’être comptés à zéro', async () => {
-    const [[, prompt = 0, completion = 0] = []] = (await observe('smart', { family: 'gemini' }))
-      .outcome.cost;
-    expect(prompt).toBeGreaterThan(0);
-    expect(completion).toBeGreaterThan(0);
   });
 
   it('demande annulée : aucun repli', async () => {

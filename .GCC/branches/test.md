@@ -1175,6 +1175,7 @@ Status: **VERIFIED WORKING**
 ## 📅 Date: 2026-12-29 (Comptage des jetons Gemini)
 
 - Linux, `src/tests/unit` : `162 passed` suites, `2201 passed` tests.
+- Après la fusion de la PR M5 : `src/tests/unit/providers`, `506 passed`. La parité des deux moteurs compare maintenant aussi les jetons Gemini.
 - Contre-épreuve : sans la conversion, 6 tests échouent, dont celui du coût inscrit au budget de session.
 - Bug corrigé : `gemini`, `geminiCli` et `antigravity` renvoyaient les noms de Google, donc 0 jeton et 0 $ ; `GeminiNativeProtocol` oubliait les jetons de raisonnement.
 - Défaut antérieur, non corrigé ici : `BUDGET_EXCEEDED` n'arrête pas la cascade, qui essaie et paie les modèles suivants (`_tryModelAcrossKeys`).
