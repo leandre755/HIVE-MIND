@@ -31,6 +31,7 @@ function useContextWindow(usage?: { percentage: number }) {
   }
   jest.spyOn(container, 'has').mockReturnValue(true);
   jest.spyOn(container, 'get').mockReturnValue(contextWindow as never);
+  return contextWindow;
 }
 
 describe('tool reliability', () => {
@@ -96,11 +97,20 @@ describe('tool reliability', () => {
       expect(optimize.mock.calls[0]).toContain(request);
     });
 
+    it('keeps the smallest limit for a model whose window is unknown', async () => {
+      const contextWindow = useContextWindow({ percentage: 0.1 });
+      contextWindow.setActiveModel('moonshot-v1-8k');
+      const messages = history();
+      messages[4].content = 'x'.repeat(30_000);
+      await bot._optimizeReActHistory(messages, 'chat', request);
+      expect(messages[4].content).toContain('[TRONQUÉ:');
+    });
+
     it.each([
-      [0, 25_000],
+      [undefined, 25_000],
       [32_768, 65_536],
       [1_048_576, 100_000],
-    ])('for a window of %i tokens, cuts above %i characters', (tokens, limit) => {
+    ])('for a window of %s tokens, cuts above %i characters', (tokens, limit) => {
       expect(historyCharLimit(tokens)).toBe(limit);
     });
   });

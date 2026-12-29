@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { safeReadFileSync, safeReaddirSync } from '../../../utils/safeFs.js';
 import { resolveBash } from './resolveBash.js';
 
 const STOP_TIMEOUT_MS = 10_000;
@@ -90,21 +91,56 @@ function kill(target: number): void {
   }
 }
 
+/** Une ligne « pid parent groupe état » par processus, ou `null` si `ps` manque ou refuse. */
+export function usablePsTable(result: { status: number | null; stdout: string }): string | null {
+  return result.status === 0 && result.stdout !== '' ? result.stdout : null;
+}
+
+function readPsTable(): string | null {
+  const result = spawnSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,stat='], {
+    encoding: 'utf-8',
+    timeout: STOP_TIMEOUT_MS,
+  });
+  return usablePsTable(result);
+}
+
+/** Même tableau, lu dans `/proc` : certaines images Linux minimales n'ont pas `ps`. */
+export function readProcTable(root = '/proc'): string | null {
+  try {
+    const lines = safeReaddirSync(root)
+      .filter((name) => /^\d+$/.test(name))
+      .map((pid) => describeProcess(root, pid));
+    return lines.length > 0 ? lines.join('\n') : null;
+  } catch {
+    return null;
+  }
+}
+
+function describeProcess(root: string, pid: string): string {
+  try {
+    const stat = safeReadFileSync(`${root}/${pid}/stat`, 'utf-8') as string;
+    // Le nom du programme, entre parenthèses, peut contenir des espaces et des parenthèses.
+    const [state, parent, group] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return `${pid} ${parent} ${group} ${state}`;
+  } catch {
+    // Le processus s'est terminé entre-temps.
+    return '';
+  }
+}
+
 function stopPosixTree(shellPid: number): boolean {
-  let members: number[] = [];
+  let allStopped = false;
   for (let attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
-    const { stdout } = spawnSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,stat='], {
-      encoding: 'utf-8',
-      timeout: STOP_TIMEOUT_MS,
-    });
-    members = findShellProcesses(shellPid, stdout ?? '');
-    // Le groupe reste visé directement : certaines images Linux minimales n'ont pas `ps`.
+    const table = readPsTable() ?? readProcTable();
+    const members = findShellProcesses(shellPid, table ?? '');
     kill(-shellPid);
-    if (members.length === 0) break;
+    // Sans liste des processus, rien ne prouve que tout est arrêté.
+    allStopped = table !== null && members.length === 0;
+    if (allStopped) break;
     members.forEach(kill);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_DELAY_MS);
   }
-  return members.length === 0;
+  return allStopped;
 }
 
 /** Lance bash dans son propre groupe de processus et transmet la sortie des commandes. */

@@ -6,9 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { findShellProcesses, startShell } from '../../../plugins/base/dev_tools/shellProcess.js';
+import {
+  findShellProcesses,
+  readProcTable,
+  readPsTable,
+  startShell,
+} from '../../../plugins/base/dev_tools/shellProcess.js';
 import {
   safeExistsSync,
+  safeMkdirSync,
   safeMkdtempSync,
   safeRemoveDirectorySync,
   safeWriteFileSync,
@@ -78,6 +84,27 @@ setTimeout(() => process.exit(0), 1500);`,
     expect(safeExistsSync(join(root, 'late'))).toBe(false);
     safeRemoveDirectorySync(root);
   }, 60_000);
+});
+
+describe('process table', () => {
+  it('reports a missing ps instead of an empty list', () => {
+    expect(readPsTable('/bin/hive-missing-ps')).toBeNull();
+  });
+
+  it('reads the same information from /proc', () => {
+    const root = safeMkdtempSync(join(tmpdir(), 'hive-proc-'));
+    const add = (pid: string, stat: string) => {
+      safeMkdirSync(join(root, pid));
+      safeWriteFileSync(join(root, pid, 'stat'), stat);
+    };
+    add('60', '60 (bash) S 1 60 60 0');
+    add('70', '70 (odd ) name) R 60 70 60 0');
+    safeMkdirSync(join(root, '80')); // terminé pendant la lecture
+    safeMkdirSync(join(root, 'self'));
+    expect(findShellProcesses(60, readProcTable(root)!).sort()).toEqual([60, 70]);
+    safeRemoveDirectorySync(root);
+    expect(readProcTable(root)).toBeNull();
+  });
 });
 
 describe('findShellProcesses', () => {

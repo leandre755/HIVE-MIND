@@ -291,8 +291,13 @@ export class TransportManager {
     );
   }
 
+  /** Simple indicateur pour l'utilisateur : son échec ne doit pas interrompre le travail en cours. */
   async setPresence(channelId: string, presence: string, sourceChannel?: string) {
-    return this._requireTransport(sourceChannel).setPresence(channelId, presence);
+    try {
+      await this._requireTransport(sourceChannel).setPresence(channelId, presence);
+    } catch (error: unknown) {
+      console.warn('[TransportManager] Présence non envoyée :', error);
+    }
   }
 
   async sendReaction(channelId: string, key: unknown, emoji: string, sourceChannel?: string) {

@@ -3138,7 +3138,7 @@ ${textToCompress}`,
 
   private _historyCharLimit(): number {
     return historyCharLimit(
-      container.has('contextWindow') ? container.get('contextWindow').getLimit() : 0,
+      container.has('contextWindow') ? container.get('contextWindow').getKnownLimit() : undefined,
     );
   }
 

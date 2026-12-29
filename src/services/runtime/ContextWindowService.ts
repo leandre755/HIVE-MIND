@@ -57,6 +57,11 @@ export class ContextWindowService {
     return 131072; // Default to 128k
   }
 
+  /** Limit of the last active model, or undefined when the model is not in the table. */
+  public getKnownLimit(): number | undefined {
+    return Object.hasOwn(MODEL_CONTEXT_LIMITS, this.lastActiveModel) ? this.getLimit() : undefined;
+  }
+
   /**
    * Set the last active model name.
    */

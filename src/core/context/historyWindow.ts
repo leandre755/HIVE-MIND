@@ -9,9 +9,10 @@ const RECENT_MESSAGES = 2;
 
 /**
  * Taille d'historique au-delà de laquelle les anciens résultats d'outils sont coupés : la moitié
- * de la fenêtre du modèle, plafonnée pour borner le coût de chaque appel.
+ * de la fenêtre du modèle, plafonnée pour borner le coût de chaque appel. Un modèle à la fenêtre
+ * inconnue peut être très petit : il garde le minimum.
  */
-export function historyCharLimit(windowTokens: number): number {
+export function historyCharLimit(windowTokens = 0): number {
   const halfWindow = (windowTokens * CHARS_PER_TOKEN) / 2;
   return Math.min(MAX_CHARS, Math.max(MIN_CHARS, halfWindow));
 }
