@@ -12,16 +12,18 @@ import {
   StreamChunk,
   setupAbortController,
 } from '../layer0/ExecutionLayer.js';
-import { getModelConfig } from '../layer0/ModelRegistry.js';
+import { getModelConfig, type ResolvedModelConfig } from '../layer0/ModelRegistry.js';
 import {
   adaptParamsForTargetModel,
   toWireParams,
   type GenerationParams,
 } from '../GenerationParams.js';
-import geminiAdapter from '../adapters/gemini.js';
-import { AdapterChatResult } from '../types.js';
+import { adapterRegistry } from '../adapters/registry.js';
+import type { AdapterChatOptions, AdapterChatResult, ProviderAdapter } from '../types.js';
+import { BudgetExceededError } from '../tokenBudget.js';
 import { CredentialProvider, CredentialResolution } from './CredentialProvider.js';
 import { ModelHealthRegistry } from './ModelHealthRegistry.js';
+import { SpendingControl } from './SpendingControl.js';
 import { isRateLimit, waitSecondsOf } from './rateLimit.js';
 import { ServiceRegistry, type ResolvedRecipe } from './ServiceRegistry.js';
 
@@ -30,6 +32,10 @@ export interface SmartExecutionRequest extends ExecutionRequest {
   modelId?: string;
   /** Tried in this exact order, instead of the recipe models sorted by health. */
   candidateModels?: readonly string[];
+  /** Only the models of this family are tried. */
+  requiredFamily?: string;
+  /** The models of this family are tried first. The others keep their order. */
+  preferredFamily?: string;
 }
 
 export interface SmartExecutionOptions {
@@ -47,6 +53,9 @@ export interface SmartExecuteResult {
   usedProvider: string;
   attemptsCount: number;
 }
+
+/** Below this output limit, thinking would leave no room for the answer. */
+const MIN_MAX_TOKENS_FOR_THINKING = 2048;
 
 /** Safety bound: the quota manager stops offering keys well before. */
 const MAX_KEYS_PER_MODEL = 20;
@@ -90,6 +99,18 @@ function hasStreamStarted(error: unknown): boolean {
   );
 }
 
+/** Adapter to call directly, or `undefined` when Layer 0 speaks the protocol of the model. */
+function dedicatedAdapterFor(modelConfig: ResolvedModelConfig): ProviderAdapter | undefined {
+  if (modelConfig.protocol_family === 'gemini-native') return adapterRegistry.gemini;
+  const name = modelConfig.native_adapter;
+  if (name === undefined) return undefined;
+  const adapter = Object.hasOwn(adapterRegistry, name)
+    ? (Reflect.get(adapterRegistry, name) as ProviderAdapter)
+    : undefined;
+  if (!adapter) throw new Error(`SmartLayer: no adapter registered for "${name}"`);
+  return adapter;
+}
+
 export class SmartLayer {
   private static instance: SmartLayer | null = null;
 
@@ -103,6 +124,7 @@ export class SmartLayer {
     credentialProvider?: CredentialProvider,
     serviceRegistry?: ServiceRegistry,
     executionLayer?: ExecutionLayer,
+    private readonly spendingControl = new SpendingControl(),
   ) {
     this.healthRegistry = healthRegistry ?? ModelHealthRegistry.getInstance();
     this.credentialProvider = credentialProvider ?? CredentialProvider.getInstance();
@@ -124,6 +146,46 @@ export class SmartLayer {
   private resolveCandidateModels(
     request: SmartExecutionRequest,
   ): Pick<ExecutionBudget, 'targetName' | 'sortedModels' | 'recipe'> {
+    const candidates = this.listCandidateModels(request);
+    return {
+      ...candidates,
+      sortedModels: this.applyFamilyChoice(candidates.sortedModels, request),
+    };
+  }
+
+  private applyFamilyChoice(
+    models: string[],
+    { requiredFamily, preferredFamily }: SmartExecutionRequest,
+  ): string[] {
+    const isFrom = (family: string) => (modelId: string) =>
+      this.healthRegistry.getFamilyForModel(modelId) === family;
+    if (requiredFamily !== undefined) return models.filter(isFrom(requiredFamily));
+    if (preferredFamily === undefined) return models;
+    const preferred = models.filter(isFrom(preferredFamily));
+    return [...new Set([...preferred, ...models])];
+  }
+
+  /** The budget is checked once per request, before the first paid call. */
+  private async applySpendingLimit(
+    request: SmartExecutionRequest,
+    options?: SmartExecutionOptions,
+  ): Promise<{ request: SmartExecutionRequest; options?: SmartExecutionOptions }> {
+    const requested = request.params?.maxTokens ?? options?.effectiveMaxTokens;
+    const maxTokens = await this.spendingControl.authorize(requested);
+    if (maxTokens === undefined) return { request, options };
+    const params: GenerationParams = { ...request.params, maxTokens };
+    if (params.thinking && maxTokens < MIN_MAX_TOKENS_FOR_THINKING) {
+      params.thinking = { mode: 'off' };
+    }
+    return {
+      request: { ...request, params },
+      options: { ...options, effectiveMaxTokens: maxTokens },
+    };
+  }
+
+  private listCandidateModels(
+    request: SmartExecutionRequest,
+  ): Pick<ExecutionBudget, 'targetName' | 'sortedModels' | 'recipe'> {
     const targetName = request.serviceOrCategory || request.modelId || 'EXECUTOR';
     const recipe = this.serviceRegistry.getRecipe(targetName);
     if (request.candidateModels) {
@@ -134,15 +196,31 @@ export class SmartLayer {
     return { targetName, sortedModels, recipe };
   }
 
-  private buildGeminiChatOptions(
+  private buildAdapterChatOptions(
     modelId: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
     apiKey: string,
     signal: AbortSignal,
-  ) {
-    const adaptedParams = adaptParamsForTargetModel(request.params ?? {}, modelConfig.capabilities);
+  ): AdapterChatOptions {
+    const adaptedParams = adaptParamsForTargetModel(
+      request.params ?? {},
+      modelConfig.capabilities,
+      request.params?.maxTokens ?? options?.effectiveMaxTokens,
+    );
+    const common = {
+      model: modelId,
+      apiKey,
+      familyConfig: modelConfig.familyConfig,
+      tools: request.tools,
+      tool_choice: request.tool_choice,
+      temperature: adaptedParams.temperature,
+    };
+    if (modelConfig.native_adapter !== undefined) {
+      const maxTokens = adaptedParams.maxTokens ?? options?.effectiveMaxTokens;
+      return { ...common, max_tokens: maxTokens, ...request.options, signal };
+    }
     const wireParams = toWireParams(
       modelConfig.protocol_family,
       adaptedParams,
@@ -150,12 +228,7 @@ export class SmartLayer {
       options?.effectiveMaxTokens,
     );
     return {
-      model: modelId,
-      apiKey,
-      familyConfig: modelConfig.familyConfig,
-      tools: request.tools,
-      tool_choice: request.tool_choice,
-      temperature: adaptedParams.temperature,
+      ...common,
       wireParams: {
         ...wireParams,
         ...request.wireParams,
@@ -179,13 +252,14 @@ export class SmartLayer {
 
     const modelConfig = getModelConfig(modelId);
 
-    if (modelConfig.protocol_family === 'gemini-native') {
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
       const { controller, cleanup } = setupAbortController(recipe.timeoutMs, options?.signal);
 
       try {
-        result = await geminiAdapter.chat(
+        result = await adapter.chat(
           request.messages,
-          this.buildGeminiChatOptions(
+          this.buildAdapterChatOptions(
             modelId,
             modelConfig,
             request,
@@ -207,6 +281,15 @@ export class SmartLayer {
     }
 
     this.healthRegistry.recordSuccess(modelId, Date.now() - reqStartTime, family);
+    const isWithinBudget = await this.spendingControl.record({
+      modelId,
+      provider: family,
+      keyIndex: creds.keyIndex,
+      messages: request.messages,
+      content: result.content ?? '',
+      usage: result.usage,
+    });
+    if (!isWithinBudget) throw new BudgetExceededError();
     return { result, usedModel: modelId, usedProvider: family, attemptsCount };
   }
 
@@ -224,7 +307,7 @@ export class SmartLayer {
     error: unknown,
     options?: SmartExecutionOptions,
   ): Promise<void> {
-    if (options?.signal?.aborted) throw error;
+    if (options?.signal?.aborted || error instanceof BudgetExceededError) throw error;
     const { modelId, family, creds } = candidate;
     if (!isRateLimit(error)) {
       this.healthRegistry.recordFailure(modelId, error, family);
@@ -299,7 +382,8 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): Promise<SmartExecuteResult> {
     const budget = this.prepareExecutionBudget(request, options);
-    const effectiveRequest = withRecipeTemperature(request, budget.recipe);
+    const limited = await this.applySpendingLimit(request, options);
+    const effectiveRequest = withRecipeTemperature(limited.request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
@@ -309,7 +393,7 @@ export class SmartLayer {
         return await this.executeAttempt(
           candidate.modelId,
           effectiveRequest,
-          options,
+          limited.options,
           this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,
@@ -329,23 +413,24 @@ export class SmartLayer {
     );
   }
 
-  private async *streamGeminiFallback(
+  private async *streamDedicatedAdapter(
+    adapter: ProviderAdapter,
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
     recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
   ): AsyncIterable<
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const { controller, cleanup } = setupAbortController(recipe?.timeoutMs, options?.signal);
 
     try {
-      const result = await geminiAdapter.chat(
+      const result = await adapter.chat(
         request.messages,
-        this.buildGeminiChatOptions(
+        this.buildAdapterChatOptions(
           modelId,
           modelConfig,
           request,
@@ -403,8 +488,10 @@ export class SmartLayer {
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const modelConfig = getModelConfig(modelId);
-    if (modelConfig.protocol_family === 'gemini-native') {
-      return this.streamGeminiFallback(
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
+      return this.streamDedicatedAdapter(
+        adapter,
         modelId,
         request,
         options,
@@ -427,6 +514,7 @@ export class SmartLayer {
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
     const reqStartTime = Date.now();
     let streamStarted = false;
+    let received = '';
 
     try {
       const targetStream = this.resolveTargetStream(
@@ -442,6 +530,7 @@ export class SmartLayer {
         if (!streamStarted && chunk._started) {
           streamStarted = true;
         }
+        received += `${chunk.thought ?? ''}${chunk.content ?? ''}`;
         delete chunk._started;
         yield chunk;
       }
@@ -452,6 +541,18 @@ export class SmartLayer {
         Reflect.set(error, '__streamStarted', true);
       }
       throw error;
+    } finally {
+      // Also reached when the consumer stops reading: what was received is billed. The answer
+      // is already delivered, so an exceeded budget only stops the next request.
+      if (streamStarted) {
+        await this.spendingControl.record({
+          modelId,
+          provider: family,
+          keyIndex: creds.keyIndex,
+          messages: request.messages,
+          content: received,
+        });
+      }
     }
   }
 
@@ -460,7 +561,8 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
     const budget = this.prepareExecutionBudget(request, options);
-    const effectiveRequest = withRecipeTemperature(request, budget.recipe);
+    const limited = await this.applySpendingLimit(request, options);
+    const effectiveRequest = withRecipeTemperature(limited.request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
@@ -470,7 +572,7 @@ export class SmartLayer {
         yield* this.streamAttempt(
           candidate.modelId,
           effectiveRequest,
-          options,
+          limited.options,
           this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,

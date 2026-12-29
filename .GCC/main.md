@@ -59,6 +59,10 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
   - **Écarté** : lire la valeur 10 du fichier telle quelle, qui retardait l'ouverture du circuit ; laisser un essai dépasser le délai global.
 - [2026-12-29] **Un quota refusé ne donne plus de clé de secours** : `CredentialProvider.getKey` renvoie `null` si toutes les clés d'un modèle sont épuisées, ou si le quota est illisible (Redis absent). Un 429 bloque la clé pour la durée annoncée, essaie la clé suivante, et ne compte pas comme une panne du modèle.
   - **Écarté** : la rotation de secours, qui appelait le fournisseur malgré le refus ; compter les clés dans le nombre d'essais, ce qui privait la requête des modèles suivants.
+- [2026-12-29] **`SmartLayer` appelle les mêmes adaptateurs que la cascade** : `ModelRegistry` signale les familles à adaptateur propre (`native_adapter`) et résout les identifiants en double par `familles_prioritaires`.
+  - **Écarté** : déclarer ces familles « openai-compatible », car Cohere et Cloudflare n'ont ni la même URL ni la même réponse ; garder le dernier doublon lu, qui ne donnait pas le même fournisseur que la cascade.
+- [2026-12-29] **Un budget dépassé arrête `SmartLayer`** : le budget de session est vérifié avant le premier appel, et `BudgetExceededError` interrompt la requête sans essayer d'autre modèle. Les règles de bridage sont partagées avec la cascade (`tokenBudget.ts`).
+  - **Écarté** : le comportement de la cascade, qui traite le dépassement comme une panne et paie un appel de plus par modèle.
 - [2026-12-27] **Image PNG du QR code sans nouvelle dépendance (#216)** : matrice de `qrcode-terminal` (fichiers internes `vendor/QRCode`), PNG écrit avec `node:zlib`.
   - **Écarté** : paquet `qrcode` (présent seulement via `discord.js-selfbot-v13`) et `sharp` (présent seulement via Baileys 6).
 - [2026-12-27] **Espaces de l'agent hors du dossier courant (#135)** : bac à sable dans `~/.sandbox1`, temporaires dans `~/.hivemind/tmp`, données dans `~/.hivemind/data` (`src/config/workspacePaths.ts`).
