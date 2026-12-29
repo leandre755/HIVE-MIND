@@ -1038,6 +1038,12 @@ Status: **VERIFIED WORKING**
 - Bug trouvé et corrigé : Cohere et Cloudflare étaient appelés à une URL qui n'existe pas ; les modèles Hugging Face étaient inconnus.
 - Non testé : un appel réel à ces cinq fournisseurs.
 
+## 📅 Date: 2026-12-29 (Budget dans SmartLayer, PR M4)
+
+- `smartLayerFinops.test.ts` : arrêt sur budget dépassé, bridage, jetons enregistrés, famille imposée ou préférée.
+- Bug trouvé et corrigé : le budget de réflexion n'était pas ramené sous le plafond de sortie avant l'appel.
+- Non testé : un appel réel. Cohere, Cloudflare et Modal gardent leur plafond fixe de 4 096 jetons.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

@@ -66,7 +66,11 @@ function createProtocolContext(
   effectiveMaxTokens?: number,
 ): ProtocolContext {
   const processedMessages = applyPromptCaching(request.messages, modelConfig.capabilities);
-  const adaptedParams = adaptParamsForTargetModel(request.params ?? {}, modelConfig.capabilities);
+  const adaptedParams = adaptParamsForTargetModel(
+    request.params ?? {},
+    modelConfig.capabilities,
+    request.params?.maxTokens ?? effectiveMaxTokens,
+  );
   const wireParams = toWireParams(
     modelConfig.protocol_family,
     adaptedParams,
