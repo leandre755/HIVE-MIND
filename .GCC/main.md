@@ -40,6 +40,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-29] **Cinq noms absents de `supabase_setup.sql`** : `system_alerts` et `db_health_reports` sont des tables ; `tool_performance` est une vue sur `action_scores` ; `messages` et `semantic_memory` existent mais restent vides, car aucun code ne les remplit.
+  - **Écarté** : relier `semantic_memory` à `memories` (le nettoyage de 3 h supprimerait chaque nuit les souvenirs au-delà des 100 derniers) ; ajouter `exec_sql` (une fonction qui exécute n'importe quel SQL).
+  - **Reste** : `exec_sql` et `cleanup_old_data` sont appelées par la surveillance de la base mais n'existent pas.
 - [2026-12-28] **Erreurs lisibles par défaut, brutes avec `HIVE_DEBUG=1`** : `describeError` (`src/utils/errorMessages.ts`) traduit les pannes connues, `installReadableConsole` l'applique à toute la console dès le lancement. `extractErrorMessage` n'existe plus qu'en un exemplaire (57 copies retirées, source des `[object Object]`).
   - **Écarté** : modifier les 630 appels à `console.error` / `console.warn` un par un ; traduire aussi les erreurs rendues au modèle (il a besoin du message d'origine).
 - [2026-12-28] **Services facultatifs** : voix, MiniMax, transcription, audio en direct, rêve et navigateur. Leur panne n'arrête plus le démarrage (`ServiceContainer.registerOptional`). Mémoire, base, quotas et routeur de modèles restent indispensables.

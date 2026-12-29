@@ -1,5 +1,10 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-29 (Tables absentes de `supabase_setup.sql`)
+
+- PostgreSQL 19 (PGlite), hors dépôt : base neuve, base créée par l'ancien script, script lancé deux fois, anciennes tables du même nom conservées. Les cinq noms manquaient avant, aucun après.
+- `supabaseSchema.test.ts` vérifie que chaque table utilisée par le code est créée par le script.
+
 ## 📅 Date: 2026-12-27 (Correction #215 et image PNG du QR #216, branche `fix/whatsapp-qr-auth`)
 
 - `npx tsc --noEmit`, `lint:fast`, `eslint --max-warnings 0` et `prettier --check` sur les fichiers modifiés : sans erreur. `lint:arch` : 0 erreur, 1 avertissement déjà connu.
