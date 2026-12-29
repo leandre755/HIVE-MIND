@@ -14,7 +14,7 @@ export interface FinOps {
     modelId: string,
     promptTokens: number,
     completionTokens: number,
-  ): { budgetSafe: boolean };
+  ): { budgetSafe: boolean; totalCost?: number };
 }
 
 interface RuntimeWithFinOps {

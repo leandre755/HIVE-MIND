@@ -9,7 +9,7 @@ import { adapterRegistry } from './adapters/registry.js';
 // LLM classifier permanently disabled — category is now always
 // provided by the caller (e.g. category: 'AGENTIC') or defaults to AGENTIC.
 import { envResolver } from '../services/envResolver.js';
-import { agentBlockGate } from '../services/evaluation/governance/AgentBlockGate.js';
+import { evaluationInterceptor } from '../services/evaluation/EvaluationInterceptor.js';
 import {
   applyPromptCaching,
   resolveCapabilities,
@@ -91,6 +91,8 @@ interface ModelsConfigJson {
 export interface ChatResponse extends AdapterChatResult {
   usedFamily?: string;
   usedModel?: string;
+  /** Coût estimé par FinOps, pour l'audit. */
+  costUsd?: number;
 }
 
 export interface ChatOptions {
@@ -469,8 +471,15 @@ class ProviderRouter {
   }
 
   /**
-   * Appel chat unifié avec Fallback automatique
+   * Point d'entrée des appels au modèle : masquage et audit autour du routage.
+   * Un repli interne rappelle `_routeChat`, sinon il serait masqué et audité deux fois.
    */
+  chat(messages: unknown[], rawOptions: ChatOptions = {}): Promise<ChatResponse> {
+    return evaluationInterceptor.run(messages, rawOptions, (routedMessages) =>
+      this._routeChat(routedMessages, rawOptions),
+    );
+  }
+
   /**
    * Smart Router Chat Logic
    * Level 1: Context (Sticky Session)
@@ -481,8 +490,7 @@ class ProviderRouter {
    * `usedFamily`/`usedModel`, soit lève une erreur nommée. Elle ne retourne
    * jamais une réponse partielle ni `null`.
    */
-  async chat(messages: unknown[], rawOptions: ChatOptions = {}): Promise<ChatResponse> {
-    await agentBlockGate.assertCurrentAgentAllowed();
+  private async _routeChat(messages: unknown[], rawOptions: ChatOptions): Promise<ChatResponse> {
     console.log(
       `[Router Debug] chat called. messages type: ${typeof messages}, isArray: ${Array.isArray(messages)}`,
     );
@@ -935,7 +943,12 @@ class ProviderRouter {
       await quotaManager.recordUsage(family, model, estimatedTokens, keyIndex);
     }
 
-    return { ...result, usedFamily: family, usedModel: model };
+    return {
+      ...result,
+      usedFamily: family,
+      usedModel: model,
+      costUsd: usageRecord.totalCost,
+    };
   }
 
   /**
@@ -1062,7 +1075,7 @@ class ProviderRouter {
 
   /**
    * Brise le verrou de « famille forcée » quand celle-ci a échoué sur toutes
-   * ses clés : relance `chat()` sans contrainte de famille.
+   * ses clés : relance le routage sans contrainte de famille.
    *
    * @returns La réponse du repli, ou `null` si ce chemin ne s'applique pas
    *   (plusieurs familles candidates, aucune famille forcée, ou repli déjà en
@@ -1080,7 +1093,7 @@ class ProviderRouter {
       `[Router] 🔓 Échec de la famille forcée (${family}). Activation du FALLBACK d'urgence.`,
     );
     console.log('[Router] 🔄 Redirection vers les autres providers...');
-    return this.chat(messages, { ...options, family: undefined, isFallback: true });
+    return this._routeChat(messages, { ...options, family: undefined, isFallback: true });
   }
 
   /**

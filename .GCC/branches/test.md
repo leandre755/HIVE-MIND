@@ -1114,6 +1114,13 @@ Status: **VERIFIED WORKING**
 - `blocks.test.ts` : silence et refus sans effet, demande unique, délai de 24 h, `system` exclu, base injoignable, `chat()` refusé, message envoyé à l'utilisateur.
 - Non testé : une vraie demande dans un salon WhatsApp et une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Masquage et audit de `chat()`, PR A5)
+
+- `interceptor.test.ts` : les trois modes, liste blanche, échec, agent suspendu, masquage impossible.
+- `chatAudit.test.ts` : vrai routeur et serveur HTTP local ; un repli de famille écrit une seule ligne et aucun fournisseur ne reçoit l'adresse e-mail.
+- Trois défauts introduits exprès (repli par `chat()`, original envoyé en `enforce`, réponse non masquée) font échouer les tests.
+- Non testé : un vrai fournisseur, une vraie base Supabase, un démarrage réel du bot.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

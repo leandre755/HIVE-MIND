@@ -11,6 +11,9 @@
     "mode": "restricted"
   },
   "evaluation": {
+    "_INSTRUCTIONS_": "Mode: 'off' = éteint | 'observe' = audite une copie masquée des appels | 'enforce' = le fournisseur ne reçoit que la copie masquée. allowlist: valeurs à ne jamais masquer.",
+    "mode": "off",
+    "allowlist": [],
     "retention": { "content_days": 30, "metadata_days": 365 }
   }
 }

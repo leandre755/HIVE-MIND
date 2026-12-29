@@ -61,7 +61,11 @@ describe('evaluationRetention', () => {
     received.length = 0;
     answer = { status: 200, body: '[{"emptied":4,"deleted":2}]' };
     database.client = localClient;
-    config.app.evaluation = { retention: { content_days: 7, metadata_days: 90 } };
+    config.app.evaluation = {
+      mode: 'off',
+      allowlist: [],
+      retention: { content_days: 7, metadata_days: 90 },
+    };
     log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     logError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   });
