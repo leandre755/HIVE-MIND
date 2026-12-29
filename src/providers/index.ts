@@ -8,7 +8,6 @@ import { adapterRegistry } from './adapters/registry.js';
 // LLM classifier permanently disabled — category is now always
 // provided by the caller (e.g. category: 'AGENTIC') or defaults to AGENTIC.
 import { envResolver } from '../services/envResolver.js';
-import { agentBlockGate } from '../services/evaluation/governance/AgentBlockGate.js';
 import {
   applyPromptCaching,
   resolveCapabilities,
@@ -540,7 +539,6 @@ class ProviderRouter {
    * jamais une réponse partielle ni `null`.
    */
   async chat(messages: unknown[], rawOptions: ChatOptions = {}): Promise<ChatResponse> {
-    await agentBlockGate.assertCurrentAgentAllowed();
     console.log(
       `[Router Debug] chat called. messages type: ${typeof messages}, isArray: ${Array.isArray(messages)}`,
     );

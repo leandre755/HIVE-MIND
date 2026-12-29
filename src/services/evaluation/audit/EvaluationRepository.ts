@@ -59,22 +59,10 @@ export interface RecommendationRecord {
   readonly proposal: string;
 }
 
-/** Une ligne de `public.agent_blocks`. */
-export interface AgentBlockRecord {
-  readonly id: string;
-  readonly agent_id: string;
-  readonly reason: string;
-  readonly approved_by: string;
-  readonly expires_at: string;
-}
-
-export type ActiveBlock = Pick<AgentBlockRecord, 'agent_id' | 'expires_at'>;
-
 const CALLS_TABLE = 'evaluation_calls';
 const EVENTS_TABLE = 'evaluation_events';
 const SCORES_TABLE = 'evaluation_scores';
 const RECOMMENDATIONS_TABLE = 'optimization_recommendations';
-const BLOCKS_TABLE = 'agent_blocks';
 const EXCERPTS_PER_KIND = 5;
 const PERMISSION_DENIED = '42501';
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -201,23 +189,6 @@ export class EvaluationRepository {
 
   insertRecommendation(record: RecommendationRecord): Promise<void> {
     return this.insert(RECOMMENDATIONS_TABLE, [record]);
-  }
-
-  insertBlock(record: AgentBlockRecord): Promise<void> {
-    return this.insert(BLOCKS_TABLE, [record]);
-  }
-
-  /** Une seule tentative : le premier appel d'un agent attend cette réponse. */
-  async activeBlocks(now: Date): Promise<ActiveBlock[]> {
-    const { data, error, status } = await this.client
-      .from(BLOCKS_TABLE)
-      .select('agent_id, expires_at')
-      .is('lifted_at', null)
-      .gt('expires_at', now.toISOString())
-      .retry(false)
-      .abortSignal(AbortSignal.timeout(this.timeoutMs));
-    if (error) throw toError(error, status);
-    return data as ActiveBlock[];
   }
 
   async purge(contentDays: number, metadataDays: number): Promise<PurgeResult> {

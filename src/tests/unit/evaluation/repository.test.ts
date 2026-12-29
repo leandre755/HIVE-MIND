@@ -127,7 +127,6 @@ describe('EvaluationRepository', () => {
     answer = { status, body };
     await expect(repository.verifyAccess()).rejects.toThrow(expected);
     await expect(repository.insertCalls([RECORD])).rejects.toThrow(expected);
-    await expect(repository.activeBlocks(new Date())).rejects.toThrow(expected);
   });
 
   it("abandonne une écriture qui ne répond pas, sans l'envoyer deux fois", async () => {

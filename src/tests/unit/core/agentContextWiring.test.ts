@@ -107,23 +107,6 @@ describe('Identité de l’agent pendant un tour', () => {
     expect(seen.has('send')).toBe(false);
   });
 
-  it.each([
-    ["AGENT_BLOCKED: l'agent hive_main est suspendu", 'suspendu par l’administrateur'],
-    ['BUDGET_EXCEEDED: dépassé', 'Budget de session épuisé'],
-    ['autre panne', 'j’ai bugué'],
-  ])('explique à l’utilisateur un tour arrêté par « %s »', async (failure, expected) => {
-    recordTurn(undefined);
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    jest.spyOn(botCore.transport, 'setPresence').mockResolvedValue(undefined);
-    const send = jest
-      .spyOn(botCore.transport, 'sendUniversalResponse')
-      .mockResolvedValue(undefined);
-    jest.spyOn(steps, '_runReActLoop').mockRejectedValue(new Error(failure));
-    await steps._handleMessage(MESSAGE);
-    const { markdown } = (send.mock.calls[0]?.[1] ?? {}) as { markdown: string };
-    expect(markdown.replaceAll("'", '’')).toContain(expected);
-  });
-
   it("n'envoie pas de texte après une réponse vocale", async () => {
     const seen = recordTurn(undefined);
     jest.spyOn(steps, '_handleVoiceResponseOrFallback').mockResolvedValue(true);

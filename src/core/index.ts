@@ -140,17 +140,6 @@ const persona: { name: string; role: string; interests: string[] } = {
 /**
  * Noyau principal du bot
  */
-function failedTurnMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : '';
-  if (message.includes('BUDGET_EXCEEDED')) {
-    return '⚠️ **Budget de session épuisé.** Pour protéger ton portefeuille, je me mets en pause. Relance-moi pour une nouvelle session.';
-  }
-  if (message.includes('AGENT_BLOCKED')) {
-    return "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
-  }
-  return "Oups, j'ai bugué 😅 Réessaie !";
-}
-
 export class BotCore {
   transport: typeof transportManager;
   isReady: boolean;
@@ -2618,7 +2607,10 @@ RULES:
       );
     } catch (error: unknown) {
       console.error('[Core] Erreur traitement:', error);
-      const errMsg = failedTurnMessage(error);
+      const errObj = error as { message?: string };
+      const errMsg = errObj.message?.includes('BUDGET_EXCEEDED')
+        ? '⚠️ **Budget de session épuisé.** Pour protéger ton portefeuille, je me mets en pause. Relance-moi pour une nouvelle session.'
+        : "Oups, j'ai bugué 😅 Réessaie !";
 
       await this.transport.sendUniversalResponse(
         chatId,

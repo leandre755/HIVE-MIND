@@ -15,8 +15,6 @@ import { CronExpressionParser } from 'cron-parser';
 import type { BotEvent, MessageData } from '../types/BotTypes.js';
 import { extractErrorMessage as getErrorMessage } from '../../utils/errorMessages.js';
 import { config } from '../../config/index.js';
-import type { EvaluationRepository } from '../../services/evaluation/audit/EvaluationRepository.js';
-import type { AgentAssessment } from '../../services/evaluation/governance/assessAgent.js';
 
 /** Un `config.json` personnel peut dater d'avant cette clé : les audits sont purgés quand même. */
 const DEFAULT_EVALUATION_RETENTION = { content_days: 30, metadata_days: 365 };
@@ -726,12 +724,10 @@ ${textToAnalyze}
           import('../../services/evaluation/governance/GovernanceJob.js'),
           import('../../services/evaluation/audit/AuditTrail.js'),
         ]);
-      const repository = new EvaluationRepository(db.client);
-      const flagged = await assessAllAgents(repository, new Date());
+      const flagged = await assessAllAgents(new EvaluationRepository(db.client), new Date());
       for (const assessment of flagged) {
         console.warn(`[Gouvernance] ${describeAssessment(assessment)}`);
       }
-      await this._requestAgentBlocks(flagged, repository);
       if (auditTrail.lostRecords > 0) {
         console.warn(
           `[Gouvernance] Audit incomplet : ${auditTrail.lostRecords} ligne(s) perdue(s) depuis le démarrage.`,
@@ -739,27 +735,6 @@ ${textToAnalyze}
       }
     } catch (e: unknown) {
       console.error('[Scheduler] Erreur agentGovernance:', getErrorMessage(e));
-    }
-  }
-
-  /** Sans salon de sécurité, l'alerte reste dans le journal : elle ne va pas à un utilisateur. */
-  private async _requestAgentBlocks(
-    assessments: readonly AgentAssessment[],
-    store: EvaluationRepository,
-  ): Promise<void> {
-    const hub = process.env.SECURITY_HUB_ID;
-    if (!hub || assessments.length === 0) return;
-    const [{ blockRequests }, { agentBlockGate }, { permissionManager }] = await Promise.all([
-      import('../../services/evaluation/governance/BlockRequests.js'),
-      import('../../services/evaluation/governance/AgentBlockGate.js'),
-      import('../security/PermissionManager.js'),
-    ]);
-    await agentBlockGate.refresh();
-    const transport = process.env.SECURITY_TRANSPORT || 'whatsapp';
-    const ask = (question: string) => permissionManager.askPermission(hub, question, transport);
-    for (const assessment of assessments) {
-      // La réponse peut prendre vingt minutes : la tâche ne l'attend pas.
-      void blockRequests.propose(assessment, { store, gate: agentBlockGate, ask });
     }
   }
 
