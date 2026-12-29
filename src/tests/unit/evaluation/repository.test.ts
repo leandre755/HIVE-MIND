@@ -6,6 +6,7 @@ import ws from 'ws';
 import {
   EvaluationRepository,
   type EvaluationCallRecord,
+  type EvaluationEventRecord,
 } from '../../../services/evaluation/audit/EvaluationRepository.js';
 import { safeReadFileSync } from '../../../utils/safeFs.js';
 
@@ -86,6 +87,22 @@ describe('EvaluationRepository', () => {
     expect(received[0]).toMatchObject({ method: 'POST' });
     expect(received[0].url).toMatch(/^\/rest\/v1\/evaluation_calls\b/);
     expect(JSON.parse(received[0].body)).toEqual([RECORD, second]);
+  });
+
+  it('écrit les événements dans leur propre table', async () => {
+    answer = { status: 201, body: '' };
+    const event: EvaluationEventRecord = {
+      id: RECORD.id,
+      created_at: RECORD.created_at,
+      agent_id: 'hive_main',
+      trace_id: null,
+      kind: 'tool_success',
+      name: 'read_file',
+      detail: null,
+    };
+    await repository.insertEvents([event]);
+    expect(received[0].url).toMatch(/^\/rest\/v1\/evaluation_events\b/);
+    expect(JSON.parse(received[0].body)).toEqual([event]);
   });
 
   it("n'envoie rien pour un lot vide", async () => {

@@ -169,8 +169,10 @@ export class SubAgentEngine {
       const subAgentHistory = this.buildInitialHistory(task);
 
       // Identifiant sans horodatage : les mesures d'un même sous-agent doivent s'additionner.
-      return await runAsAgent(agentId, () =>
-        this.executeLoop(subAgentHistory, allowedToolsDefs, subContext),
+      return await runAsAgent(
+        agentId,
+        () => this.executeLoop(subAgentHistory, allowedToolsDefs, subContext),
+        this.config.allowedTools,
       );
     } finally {
       blueprintManager.cleanupEphemeral(blueprintId);

@@ -70,12 +70,13 @@ describe('Identité de l’agent pendant un tour', () => {
   });
 
   it("attribue la boucle et l'envoi à l'agent du blueprint chargé, sur une seule trace", async () => {
-    const seen = recordTurn({ metadata: { id: 'group_agent' } });
+    const allowed_tools = ['send_message'];
+    const seen = recordTurn({ metadata: { id: 'group_agent' }, action_space: { allowed_tools } });
     await steps._handleMessage(MESSAGE);
 
     const prepare = seen.get('prepare');
     expect(prepare?.agent_id).toBe(botCore.currentBlueprint.metadata.id);
-    const groupContext = { ...prepare, agent_id: 'group_agent' };
+    const groupContext = { ...prepare, agent_id: 'group_agent', allowed_tools };
     expect(seen.get('loop')).toEqual(groupContext);
     expect(seen.get('send')).toEqual(groupContext);
     expect(currentAgentContext().agent_id).toBe('system');
