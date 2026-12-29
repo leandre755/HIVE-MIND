@@ -9,8 +9,8 @@ import { pathToFileURL } from 'node:url';
 import {
   findShellProcesses,
   readProcTable,
-  readPsTable,
   startShell,
+  usablePsTable,
 } from '../../../plugins/base/dev_tools/shellProcess.js';
 import {
   safeExistsSync,
@@ -88,7 +88,10 @@ setTimeout(() => process.exit(0), 1500);`,
 
 describe('process table', () => {
   it('reports a missing ps instead of an empty list', () => {
-    expect(readPsTable('/bin/hive-missing-ps')).toBeNull();
+    const { status, stdout } = spawnSync('/bin/hive-missing-ps', { encoding: 'utf-8' });
+    expect(usablePsTable({ status, stdout })).toBeNull();
+    expect(usablePsTable({ status: 1, stdout: 'bad option' })).toBeNull();
+    expect(usablePsTable({ status: 0, stdout: '60 1 60 S' })).toBe('60 1 60 S');
   });
 
   it('reads the same information from /proc', () => {
