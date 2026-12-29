@@ -7,8 +7,10 @@
  */
 
 import createAjv from 'ajv';
+import { describeValue, readToolArguments, repairValue } from './toolArguments.js';
 
-const ajv = new createAjv({ allErrors: true, strict: false });
+// `verbose` joint à chaque erreur la valeur reçue et le schéma attendu.
+const ajv = new createAjv({ allErrors: true, strict: false, verbose: true });
 
 export interface ToolDefParameter {
   type?: string;
@@ -24,33 +26,24 @@ export interface ToolDef {
   };
 }
 
-/** Un texte vide est une vraie valeur pour un champ texte obligatoire, comme un contenu à vider. */
-function acceptsEmptyText(key: string, { required, properties }: ToolDefParameter): boolean {
-  const property = Reflect.get(properties ?? {}, key) as { type?: unknown } | undefined;
-  return property?.type === 'string' && required?.includes(key) === true;
-}
-
-function cleanupEmptyArgs(args: Record<string, unknown>, parameters: ToolDefParameter): void {
-  for (const key of Object.keys(args)) {
-    const val = Reflect.get(args, key);
-    if (val === null || (val === '' && !acceptsEmptyText(key, parameters))) {
-      Reflect.deleteProperty(args, key);
-    }
-  }
-}
-
-function parseAndCleanupArgs(
-  toolArgs: string,
-  parameters: ToolDefParameter,
-): Record<string, unknown> | null {
-  if (!toolArgs || toolArgs.trim() === '') return {};
-  try {
-    const parsed = JSON.parse(toolArgs) as Record<string, unknown>;
-    cleanupEmptyArgs(parsed, parameters);
-    return parsed;
-  } catch {
-    return null;
-  }
+/**
+ * Retire les champs refusés dont la valeur est vide : le modèle remplit ainsi un champ facultatif
+ * qu'il n'utilise pas. Un texte vide accepté par le schéma est une vraie valeur et reste.
+ */
+function withoutRejectedBlanks(
+  args: Record<string, unknown>,
+  errors: SchemaError[],
+): Record<string, unknown> {
+  const rejected = new Set(
+    errors.map(({ instancePath, params }) =>
+      instancePath ? instancePath.split('/')[1] : params.additionalProperty,
+    ),
+  );
+  return Object.fromEntries(
+    Object.entries(args).filter(
+      ([key, value]) => !(rejected.has(key) && (value === null || value === '')),
+    ),
+  );
 }
 
 function prepareSchema(toolName: string, parameters: ToolDefParameter): Record<string, unknown> {
@@ -69,72 +62,113 @@ function prepareSchema(toolName: string, parameters: ToolDefParameter): Record<s
   return schema;
 }
 
-function formatSingleAjvError(
-  err: { keyword: string; params: Record<string, unknown>; instancePath: string; message?: string },
-  parsedArgs: Record<string, unknown>,
-): string {
-  if (err.keyword === 'required') {
-    return `The required parameter '${err.params.missingProperty}' is missing.`;
-  }
-  if (err.keyword === 'additionalProperties') {
-    return `An unexpected parameter '${err.params.additionalProperty}' was provided.`;
-  }
-  if (err.keyword === 'type') {
-    const prop = err.instancePath.replace(/^\//, '');
-    const val = prop ? Reflect.get(parsedArgs, prop) : undefined;
-    const providedType = val !== undefined ? typeof val : 'undefined';
-    return `The parameter '${prop}' type is expected as '${err.params.type}' but provided as '${providedType}'.`;
-  }
-  return `Parameter error at '${err.instancePath}': ${err.message}.`;
+interface SchemaError {
+  readonly keyword: string;
+  readonly params: Record<string, unknown>;
+  readonly instancePath: string;
+  readonly message?: string;
+  readonly data?: unknown;
+  readonly parentSchema?: { readonly properties?: Record<string, unknown> };
 }
 
-function formatAjvErrors(
-  errors: unknown[] | null,
-  parsedArgs: Record<string, unknown>,
-): { missing: string[]; formattedError: string } {
-  const missing: string[] = [];
-  const errorMessages: string[] = [];
-  const errList = (errors || []) as Array<{
-    keyword: string;
-    params: Record<string, unknown>;
-    instancePath: string;
-    message?: string;
-  }>;
+/** `/files/0/path` devient `files.0.path`. */
+const readablePath = (path: string): string => path.slice(1).replaceAll('/', '.');
 
-  for (const err of errList) {
-    if (err.keyword === 'required' && err.params.missingProperty) {
-      missing.push(err.params.missingProperty as string);
+function describeExpected(property: unknown): string {
+  const { type, description } = (property ?? {}) as { type?: unknown; description?: unknown };
+  const parts = [type, description].filter((part) => typeof part === 'string' && part !== '');
+  return parts.length > 0 ? ` Expected: ${parts.join(', ')}.` : '';
+}
+
+function formatSchemaError(error: SchemaError): string {
+  const { keyword, params, instancePath, message, data, parentSchema } = error;
+  const properties = new Map(Object.entries(parentSchema?.properties ?? {}));
+  const location = instancePath ? ` in '${readablePath(instancePath)}'` : '';
+  const name = readablePath(instancePath);
+
+  switch (keyword) {
+    case 'required': {
+      const missing = String(params.missingProperty);
+      return `The required parameter '${missing}' is missing${location}.${describeExpected(properties.get(missing))}`;
     }
-    errorMessages.push(formatSingleAjvError(err, parsedArgs));
+    case 'additionalProperties': {
+      const accepted = [...properties.keys()].join(', ') || 'none';
+      return `An unexpected parameter '${String(params.additionalProperty)}' was provided${location}. Accepted parameters: ${accepted}.`;
+    }
+    case 'type':
+      return `The parameter '${name}' type is expected as '${String(params.type)}' but received ${describeValue(data)}.`;
+    case 'enum':
+      return `The parameter '${name}' must be one of ${JSON.stringify(params.allowedValues)} but received ${describeValue(data)}.`;
+    default:
+      return `The parameter '${name}' ${message ?? 'is invalid'} but received ${describeValue(data)}.`;
   }
-
-  const formattedError = `<tool_use_error>InputValidationError: ${errorMessages.join(' ')}</tool_use_error>`;
-  return { missing, formattedError };
 }
 
+const inputError = (details: string): string =>
+  `<tool_use_error>InputValidationError: ${details}</tool_use_error>`;
+
+export interface ArgsValidation {
+  readonly valid: boolean;
+  readonly missing: string[];
+  readonly schema: unknown;
+  readonly formattedError?: string;
+  /** Arguments à exécuter et à garder dans l'historique : toujours du JSON lisible. */
+  readonly args: string;
+}
+
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+
+/** Les définitions d'outils sont recréées à chaque message : sans cache, Ajv les garderait toutes. */
+function compileSchema(schema: Record<string, unknown>): ReturnType<typeof ajv.compile> {
+  const key = JSON.stringify(schema);
+  const validate = validators.get(key) ?? ajv.compile(schema);
+  validators.set(key, validate);
+  return validate;
+}
+
+/** Vérifie les arguments, après avoir corrigé les fautes de forme sans ambiguïté. */
 export function validateToolArgs(
   toolName: string,
   toolArgs: string,
   toolDefs: ToolDef[],
-): { valid: boolean; missing: string[]; schema: unknown; formattedError?: string } {
-  const toolDef = toolDefs.find((t) => t.function?.name === toolName);
-  if (!toolDef?.function?.parameters) return { valid: true, missing: [], schema: null };
-
-  const parsedArgs = parseAndCleanupArgs(toolArgs, toolDef.function.parameters);
-  if (!parsedArgs) {
+): ArgsValidation {
+  const parameters = toolDefs.find((t) => t.function?.name === toolName)?.function?.parameters;
+  const parsed = readToolArguments(toolArgs);
+  if (parsed.error !== undefined) {
     return {
       valid: false,
       missing: ['(unparseable JSON)'],
-      schema: toolDef.function.parameters,
-      formattedError:
-        '<tool_use_error>InputValidationError: Failed to parse JSON.</tool_use_error>',
+      schema: parameters ?? null,
+      formattedError: inputError(parsed.error),
+      args: '{}',
     };
   }
 
-  const schema = prepareSchema(toolName, toolDef.function.parameters);
-  const validate = ajv.compile(schema);
-  if (validate(parsedArgs)) return { valid: true, missing: [], schema };
+  if (!parameters) {
+    return { valid: true, missing: [], schema: null, args: JSON.stringify(parsed.value) };
+  }
 
-  const { missing, formattedError } = formatAjvErrors(validate.errors || null, parsedArgs);
-  return { valid: false, missing, schema, formattedError };
+  const schema = prepareSchema(toolName, parameters);
+  const validate = compileSchema(schema);
+  // Des arguments déjà valides ne sont jamais modifiés.
+  let args = parsed.value;
+  if (!validate(args)) {
+    args = repairValue(args, parameters, parsed.hasReformattedNumber) as Record<string, unknown>;
+    if (!validate(args)) {
+      args = withoutRejectedBlanks(args, (validate.errors ?? []) as SchemaError[]);
+      validate(args);
+    }
+  }
+  if (!validate.errors) return { valid: true, missing: [], schema, args: JSON.stringify(args) };
+
+  const errors = validate.errors as SchemaError[];
+  return {
+    valid: false,
+    missing: errors
+      .filter(({ keyword }) => keyword === 'required')
+      .map(({ params }) => String(params.missingProperty)),
+    schema,
+    formattedError: inputError(errors.map(formatSchemaError).join(' ')),
+    args: JSON.stringify(parsed.value),
+  };
 }

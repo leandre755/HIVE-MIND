@@ -2,8 +2,6 @@ import { browserService } from '../../../services/browser/BrowserService.js';
 import type { BrowserResult as BrowserResultBase } from '../../../services/browser/types.js';
 import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
-const MAX_SNAPSHOT_LENGTH = 12000;
-
 const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 // --- Type helpers ---
@@ -396,15 +394,6 @@ export default {
           llmOutput: `Browser Error (${toolName}): ${result.error}`,
           userOutput: `❌ *Browser Error* (${toolName}): ${result.error}`,
         };
-      }
-
-      // Troncature pour Snapshot
-      if (
-        toolName === 'browser_snapshot' &&
-        result.snapshot &&
-        result.snapshot.length > MAX_SNAPSHOT_LENGTH
-      ) {
-        result.snapshot = result.snapshot.substring(0, MAX_SNAPSHOT_LENGTH) + '\n... [TRUNCATED]';
       }
 
       // For screenshot, we send the file to the user

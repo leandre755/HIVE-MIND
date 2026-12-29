@@ -185,9 +185,9 @@ describe('BashTool (MOD 3 + MOD 7 + MOD 8)', () => {
     expect(result!.message).toContain('use npm run build instead');
   });
 
-  // ── Output truncation ──
+  // ── La taille est limitée ensuite, par limitToolResult ──
 
-  it('truncates output exceeding 30000 chars', async () => {
+  it('returns the whole output, however long', async () => {
     const bigOutput = 'X'.repeat(40000);
     mockShellExecute.mockResolvedValueOnce({ stdout: bigOutput, exitCode: 0 } as Awaited<
       ReturnType<typeof persistentShell.execute>
@@ -200,8 +200,7 @@ describe('BashTool (MOD 3 + MOD 7 + MOD 8)', () => {
 
     expect(result).not.toBeNull();
     const llmOut = result!.llmOutput as { stdout: string; exitCode: number };
-    expect(llmOut.stdout).toContain('truncated');
-    expect(llmOut.stdout.length).toBeLessThan(35000);
+    expect(llmOut.stdout).toBe(bigOutput);
   });
 
   // ── Ignores wrong toolName ──
