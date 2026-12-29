@@ -238,7 +238,7 @@ export class EvaluationRepository {
 function toError(failure: DatabaseFailure, status: number): Error {
   if (failure.code === PERMISSION_DENIED) {
     return new Error(
-      "La clé Supabase n'a pas accès aux tables d'évaluation. Renseignez SUPABASE_SERVICE_ROLE_KEY.",
+      "La clé Supabase n'a pas accès aux tables d'évaluation. Mettez la clé secrète (sb_secret_...) dans SUPABASE_KEY.",
       { cause: failure },
     );
   }

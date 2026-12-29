@@ -71,6 +71,27 @@ describe('optional services', () => {
     expect(success).toHaveBeenCalledWith('redis', detail);
   });
 
+  it('shows Supabase as connected, whatever the type of its key', async () => {
+    jest.spyOn(container, 'init').mockResolvedValue(undefined);
+    container.register('supabase', { checkHealth: async () => ({ status: 'connected' }) });
+    const success = jest.spyOn(startupDisplay, 'success').mockImplementation(() => {});
+    await botCore._initServices();
+    expect(success).toHaveBeenCalledWith('supabase', 'connected');
+  });
+
+  it.each([
+    ['clé refusée', 'clé refusée'],
+    [undefined, 'non connecté'],
+  ])('shows why Supabase is unavailable (%s)', async (error, reason) => {
+    jest.spyOn(container, 'init').mockResolvedValue(undefined);
+    container.register('supabase', { checkHealth: async () => ({ status: 'error', error }) });
+    const success = jest.spyOn(startupDisplay, 'success').mockImplementation(() => {});
+    const failure = jest.spyOn(startupDisplay, 'error').mockImplementation(() => {});
+    await botCore._initServices();
+    expect(failure).toHaveBeenCalledWith('supabase', reason);
+    expect(success).not.toHaveBeenCalledWith('supabase', expect.anything());
+  });
+
   it.each([true, false])('prepares the context with or without a browser (%s)', (hasBrowser) => {
     const required = ['workingMemory', 'userService', 'groupService', 'adminService', 'facts'];
     const services = hasBrowser ? [...required, 'browser'] : required;

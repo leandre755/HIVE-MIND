@@ -78,7 +78,7 @@ export function initSupabaseClient(url?: string, key?: string): SupabaseClient |
     stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '');
 
   if (isSupabaseUrlValid(projUrl) && isSupabaseKeyValid(projKey)) {
-    // IMPORTANT : Utiliser service_role_key pour contourner Row Level Security
+    // Il faut la clé secrète (sb_secret_...) : RLS est actif sans politique, la clé publique ne lit rien.
     return createClient(projUrl!, projKey!, {
       auth: { persistSession: false },
       realtime: { transport: ws as unknown as typeof globalThis.WebSocket },

@@ -357,7 +357,7 @@ Formate le bloc Markdown `### 🎯 ONGOING ACTION` pour injection dans le prompt
 | :--- | :--- | :--- | :--- | :--- |
 | `REDIS_URL` | `string` | `redis://localhost:6379` | Non | URL de connexion au serveur Redis ou Redis Cloud. |
 | `SUPABASE_URL` | `string` | — | Oui | URL de l'instance Supabase / PostgreSQL. |
-| `SUPABASE_KEY` | `string` | — | Oui | Clé de service ou anon key Supabase. |
+| `SUPABASE_KEY` | `string` | — | Oui | Clé secrète Supabase (`sb_secret_...`). La clé publique (`sb_publishable_...`) n'a pas accès aux tables. |
 | `APP_ENV` | `string` | `development` | Non | Si défini à `local`, bascule immédiatement sur `InMemoryRedisMock`. |
 | `GEMINI_API_KEY` | `string` | — | Conditionnel | Requis pour `EmbeddingsService` (modèle `gemini-embedding-001`). |
 | `OPENAI_API_KEY` | `string` | — | Conditionnel | Utilisé comme solution de repli si `GEMINI_API_KEY` est absent ou en échec. |

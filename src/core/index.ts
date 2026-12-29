@@ -490,7 +490,7 @@ export class BotCore {
       const supabaseService = container.get('supabase');
       const supaHealth = await supabaseService.checkHealth();
       if (supaHealth.status === 'connected') {
-        startupDisplay.success('supabase', 'service_role');
+        startupDisplay.success('supabase', 'connected');
       } else {
         startupDisplay.error('supabase', supaHealth.error || 'non connecté');
       }

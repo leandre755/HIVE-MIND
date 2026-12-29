@@ -180,7 +180,7 @@ describe('agentGovernance', () => {
       await expect(runJob()).resolves.toBeUndefined();
       expect(logError).toHaveBeenCalledWith(
         expect.any(String),
-        expect.stringContaining('SUPABASE_SERVICE_ROLE_KEY'),
+        expect.stringContaining('sb_secret_'),
       );
     },
   );

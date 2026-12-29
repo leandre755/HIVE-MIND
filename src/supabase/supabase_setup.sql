@@ -902,7 +902,8 @@ CREATE INDEX IF NOT EXISTS agent_blocks_active_idx
   ON public.agent_blocks (agent_id, expires_at) WHERE lifted_at IS NULL;
 
 -- Aucune politique, et aucun droit pour les clés publiques : Supabase en accorde par défaut à
--- `anon` et `authenticated`. Seule la clé service_role accède à ces tables.
+-- `anon` et `authenticated`. Seule la clé secrète (sb_secret_...) y accède : elle
+-- utilise le rôle Postgres `service_role`.
 ALTER TABLE public.evaluation_calls ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.evaluation_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.evaluation_scores ENABLE ROW LEVEL SECURITY;

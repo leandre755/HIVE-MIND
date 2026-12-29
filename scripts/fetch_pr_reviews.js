@@ -13,16 +13,31 @@
  *   node scripts/fetch_pr_reviews.js [numero_pr] [--json]
  */
 
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { delimiter, isAbsolute, join } from 'node:path';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 
-export function execGh(command) {
-  try {
-    return execSync(command, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }).trim();
-  } catch (err) {
-    const stderr = err instanceof Error && 'stderr' in err ? String(err.stderr) : String(err);
-    throw new Error(`Échec de la commande gh : ${stderr}`, { cause: err });
+/** Un dossier relatif du PATH lancerait un programme du dossier courant : il est ignoré. */
+function listGhCandidates() {
+  const fileName = process.platform === 'win32' ? 'gh.exe' : 'gh';
+  return (process.env.PATH ?? '')
+    .split(delimiter)
+    .filter((directory) => isAbsolute(directory))
+    .map((directory) => join(directory, fileName));
+}
+
+/** Arguments passés un par un, sans shell : aucun texte ne peut devenir une commande. */
+export function execGh(args) {
+  for (const gh of listGhCandidates()) {
+    try {
+      return execFileSync(gh, args, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 }).trim();
+    } catch (err) {
+      if (err.code === 'ENOENT') continue;
+      throw new Error(`Échec de la commande gh : ${err.stderr || err.message}`, { cause: err });
+    }
   }
+  throw new Error('GitHub CLI (gh) introuvable : https://cli.github.com');
 }
 
 export function resolvePrNumber(argPr) {
@@ -30,7 +45,7 @@ export function resolvePrNumber(argPr) {
     return argPr;
   }
   try {
-    const detected = execGh('gh pr view --json number --jq .number');
+    const detected = execGh(['pr', 'view', '--json', 'number', '--jq', '.number']);
     if (detected && /^\d+$/.test(detected)) {
       return detected;
     }
@@ -43,22 +58,20 @@ export function resolvePrNumber(argPr) {
 }
 
 export function resolveRepoInfo() {
-  const repoJson = execGh(
-    'gh repo view --json nameWithOwner,defaultBranchRef --jq "{nameWithOwner: .nameWithOwner}"',
-  );
+  const repoJson = execGh(['repo', 'view', '--json', 'nameWithOwner']);
   return JSON.parse(repoJson);
 }
 
 export function fetchPrData(prNumber, ownerRepo) {
-  const prMeta = JSON.parse(execGh(`gh api repos/${ownerRepo}/pulls/${prNumber}`));
+  const prMeta = JSON.parse(execGh(['api', `repos/${ownerRepo}/pulls/${prNumber}`]));
   const reviews = JSON.parse(
-    execGh(`gh api repos/${ownerRepo}/pulls/${prNumber}/reviews --paginate`),
+    execGh(['api', `repos/${ownerRepo}/pulls/${prNumber}/reviews`, '--paginate']),
   );
   const reviewComments = JSON.parse(
-    execGh(`gh api repos/${ownerRepo}/pulls/${prNumber}/comments --paginate`),
+    execGh(['api', `repos/${ownerRepo}/pulls/${prNumber}/comments`, '--paginate']),
   );
   const issueComments = JSON.parse(
-    execGh(`gh api repos/${ownerRepo}/issues/${prNumber}/comments --paginate`),
+    execGh(['api', `repos/${ownerRepo}/issues/${prNumber}/comments`, '--paginate']),
   );
 
   return { prMeta, reviews, reviewComments, issueComments };
@@ -179,6 +192,6 @@ export function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   main();
 }
