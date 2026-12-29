@@ -1011,6 +1011,6 @@ Status: **VERIFIED WORKING**
 
 ## 📅 Date: 2026-12-29 (Identité de l'agent et trace, PR A1)
 
-- Linux, `npm run test:unit` : suites `122 passed, 122 total`, tests `1364 passed, 1364 total`.
+- Linux, `npm run test:unit` : `123 passed` suites, `1367 passed` tests.
 - Contre-épreuve : sans `runAsAgent` dans le cœur, et avec un identifiant horodaté dans `SubAgentEngine`, les deux tests concernés échouent.
 - Non testé : bot en marche avec un vrai modèle et un vrai canal.

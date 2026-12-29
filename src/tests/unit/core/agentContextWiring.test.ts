@@ -95,4 +95,22 @@ describe('Identité de l’agent pendant un tour', () => {
     expect(first.get('loop')?.trace_id).toBeDefined();
     expect(second.get('loop')?.trace_id).not.toBe(first.get('loop')?.trace_id);
   });
+
+  it("n'envoie rien quand la réponse est vide", async () => {
+    const seen = recordTurn(undefined);
+    jest
+      .spyOn(steps, '_runReActLoop')
+      .mockResolvedValue({ finalResponse: '  ', iterations: 1, toolsUsedThisTurn: [] });
+    await steps._handleMessage(MESSAGE);
+    expect(seen.has('prepare')).toBe(true);
+    expect(seen.has('send')).toBe(false);
+  });
+
+  it("n'envoie pas de texte après une réponse vocale", async () => {
+    const seen = recordTurn(undefined);
+    jest.spyOn(steps, '_handleVoiceResponseOrFallback').mockResolvedValue(true);
+    await steps._handleMessage(MESSAGE);
+    expect(seen.has('loop')).toBe(true);
+    expect(seen.has('send')).toBe(false);
+  });
 });
