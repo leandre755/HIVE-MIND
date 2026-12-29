@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { defineZodTool } from '../../../utils/toolExecution.js';
 import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
-const MAX_OUTPUT_LENGTH = 30000;
 const MAX_REASON_LENGTH = 300;
 
 export default {
@@ -77,13 +76,6 @@ export default {
 
           if (ctx.onProgress) ctx.onProgress(`Finished (Code: ${exitCode})`);
 
-          let finalOutput = stdout;
-          if (stdout.length > MAX_OUTPUT_LENGTH) {
-            const head = stdout.substring(0, MAX_OUTPUT_LENGTH / 2);
-            const tail = stdout.substring(stdout.length - MAX_OUTPUT_LENGTH / 2);
-            finalOutput = `${head}\n\n... [${stdout.length - MAX_OUTPUT_LENGTH} characters truncated] ...\n\n${tail}`;
-          }
-
           const isSuccess = exitCode === 0;
 
           return {
@@ -93,7 +85,7 @@ export default {
               ? undefined
               : `Exit code ${exitCode}: ${stdout.slice(-MAX_REASON_LENGTH)}`,
             llmOutput: {
-              stdout: finalOutput || (isSuccess ? 'No output (success)' : 'No output (error)'),
+              stdout: stdout || (isSuccess ? 'No output (success)' : 'No output (error)'),
               exitCode,
             },
             userOutput: `🐚 *Bash Execution*:\n\`\`\`bash\n${command}\n\`\`\`\nStatus: ${isSuccess ? '✅ Success' : '❌ Failed (Code ' + exitCode + ')'}`,

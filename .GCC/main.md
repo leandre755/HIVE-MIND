@@ -40,19 +40,28 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-29] **Cinq noms absents de `supabase_setup.sql`** : `system_alerts` et `db_health_reports` sont des tables ; `tool_performance` est une vue sur `action_scores` ; `messages` et `semantic_memory` existent mais restent vides, car aucun code ne les remplit.
+  - **Écarté** : relier `semantic_memory` à `memories` (le nettoyage de 3 h supprimerait chaque nuit les souvenirs au-delà des 100 derniers) ; ajouter `exec_sql` (une fonction qui exécute n'importe quel SQL).
+  - **Reste** : `exec_sql` et `cleanup_old_data` sont appelées par la surveillance de la base mais n'existent pas.
 - [2026-12-28] **Erreurs lisibles par défaut, brutes avec `HIVE_DEBUG=1`** : `describeError` (`src/utils/errorMessages.ts`) traduit les pannes connues, `installReadableConsole` l'applique à toute la console dès le lancement. `extractErrorMessage` n'existe plus qu'en un exemplaire (57 copies retirées, source des `[object Object]`).
   - **Écarté** : modifier les 630 appels à `console.error` / `console.warn` un par un ; traduire aussi les erreurs rendues au modèle (il a besoin du message d'origine).
 - [2026-12-28] **Services facultatifs** : voix, MiniMax, transcription, audio en direct, rêve et navigateur. Leur panne n'arrête plus le démarrage (`ServiceContainer.registerOptional`). Mémoire, base, quotas et routeur de modèles restent indispensables.
 - [2026-12-29] **`domutils` forcé en 4.1 et `cheerio` retiré** : l'audit npm bloquait tous les push (9 alertes hautes). `cheerio` n'était importé nulle part et apportait `parse5`. `telegram` charge `domutils` 4 (ESM seul) par `require()`, permis dès Node 22.12 ; Jest ne le sait qu'à partir de Node 24.9, donc `jest.config.js` convertit ce paquet.
   - **Écarté** : garder `cheerio` avec les versions corrigées (il plante : `adapter.isTag is not a function`) ; `npm audit fix --force` (`telegram` 1.6.5 et `cheerio` 0.22).
+- [2026-12-29] **Masquage des données sensibles par règles locales** (`src/services/evaluation/armor/`) : chaque valeur devient un jeton `[[HM_TYPE_n]]`, réinséré après l'appel ; un secret ne revient jamais dans un texte. Clés d'environ 80 fournisseurs reconnues à leur format (règles gitleaks), les autres au nom qui les précède (`MISTRAL_KEY=`, `"api_key":`) ; IBAN de tous les pays. Tout champ de message est masqué, sauf identifiants, signatures et médias. Pas encore branché : `chat()` l'appellera en PR A5.
+  - **Écarté** : recopier le code de la spec tel quel (une carte suivie de sa date d'expiration ou un IBAN suivi d'un mot passaient en clair, une clé PEM en argument revenait altérée, un horodatage sur dix était pris pour une carte) ; une liste de champs à masquer (un champ nouveau partirait en clair).
 - [2026-12-29] **Identité de l'agent et trace portées par `AsyncLocalStorage`** (`src/services/evaluation/agentContext.ts`) : une trace par message, partagée par l'agent du groupe et ses sous-agents. Un sous-agent s'identifie par son nom, sans horodatage, pour que ses mesures s'additionnent. La conversation n'apparaît que sous forme de HMAC (`EVALUATION_HASH_KEY`), ou pas du tout sans clé.
   - **Écarté** : un paramètre ajouté à chaque appel de `providerRouter.chat()` (plus de 20 appelants à modifier) ; un simple hachage du `chatId` (un numéro de téléphone se retrouve par essais successifs).
 - [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
   - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
+- [2026-12-29] **Tables d'évaluation dans `supabase_setup.sql`** (section 6) : cinq tables et la purge, réservées à la clé `service_role`. `EvaluationRepository.verifyAccess()` lit la table au démarrage : une clé publique reçoit un refus explicite.
+  - **Écarté** : un dossier `src/supabase/migrations/`, prévu par la spec mais supprimé du dépôt ; `REVOKE … FROM PUBLIC` seul (Supabase accorde ses droits directement à `anon`, qui lisait 0 ligne sans erreur et pouvait lancer la purge) ; décoder la clé pour en deviner le rôle (deux formats de clés).
 - [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.
   - **Écarté** : continuer sans les services (plantage plus loin sur `actionMemory`, avec un message trompeur).
 - [2026-12-28] **Scripts npm valables sous Linux, macOS et Windows** : `npm start` échouait sous Windows (`NODE_NO_WARNINGS=1` n'existe pas dans `cmd`). Les options passent à `tsx` et `node` en arguments, les variables de test sont fixées dans `src/tests/isolateWorkspace.ts`.
   - **Écarté** : `cross-env` (dépendance de plus pour un besoin couvert par Node et Jest).
+- [2026-12-29] **Catalogue du routeur automatique** (`src/providers/layer1/routing/`) : bloc `routing` par modèle dans `models_config.json`, coût déduit de `pricing.json`, réglage `auto_router` facultatif. Donnée absente ou invalide : modèle écarté du routage, jamais du reste.
+  - **Écarté** : contrôler le catalogue dans `configValidator.ts` (la couche 0 dépendrait de la couche 1) ; garder le premier bloc d'un identifiant déclaré dans deux familles (choix arbitraire).
 - [2026-12-27] **Session WhatsApp reconnue par `account` ou `registered` (#215)** : Baileys 6.7.24 ne passe `registered` à true que pour un code de couplage (`messages-recv.js:435`), jamais après un scan QR. `isPairedWithPhone` (`src/utils/whatsappCreds.ts`) sert à la connexion, au menu et au transport.
   - **Écarté** : reconnecter seulement sur 515, comme proposé dans l'issue (la connexion échoue quand même, contre-épreuve faite) ; se fier à `me` (rempli dès la demande du code, avant validation).
 - [2026-12-29] **SmartLayer lit ses limites dans la recette** : nombre d'essais, délai et température viennent de `services_config.json`, l'appelant ne peut que les resserrer. `candidateModels` impose l'ordre d'essai. `minimum_throughput` passe à 3 dans le fichier, valeur déjà appliquée par le code.
@@ -593,6 +602,13 @@ Finaliser la livraison de la branche `docs/tui-decoupling-and-readme-rework` (PR
 - **Arrêt d'une commande trop longue** : le shell et tous ses descendants sont arrêtés, puis un shell neuf démarre dans le même dossier. Écarté : écrire Ctrl+C dans le tube (sans effet) et `taskkill /T` seul (Git Bash casse le lien de parenté).
 - **Arrêt synchrone** : il bloque le bot un court instant, mais c'est la seule façon de finir le travail quand le bot s'arrête.
 - **Coupe des anciens résultats** : au-delà de la moitié de la fenêtre du modèle, entre 25 000 et 100 000 caractères. Avant : 25 000 dans tous les cas.
+
+### [2026-12-29] Résultats, arguments et fin de tour (PR 2 du plan OpenCode)
+- **Résultats longs** : une seule règle, `limitToolResult`, pour la boucle principale, la voix, `code_execution` et les sous-agents. Début et fin gardés, texte complet dans `<bac à sable>/hive_tool_results` (3 jours, 100 Mo, 1 000 fichiers). Écarté : une coupe dans chaque outil.
+- **Accès** : ce dossier n'est ni listé ni parcouru par les outils de lecture ; seul le chemin exact ouvre un résultat. Limite : une commande bash peut encore le lister. Écarté : un dossier par conversation, que bash contourne aussi.
+- **Plans** : une étape reçoit le résultat entier de la précédente, pour ne pas écrire un fichier incomplet.
+- **Arguments** : corrigés seulement si une seule lecture est possible. Un JSON interrompu est toujours refusé.
+- **Dernière étape** : un dernier appel au modèle, sans exécuter d'outil, puis un texte factuel s'il échoue.
 
 ## 🌿 Active Branches / Plans
 

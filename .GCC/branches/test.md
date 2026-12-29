@@ -1,5 +1,10 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-29 (Tables absentes de `supabase_setup.sql`)
+
+- PostgreSQL 19 (PGlite), hors dépôt : base neuve, base créée par l'ancien script, script lancé deux fois, anciennes tables du même nom conservées. Les cinq noms manquaient avant, aucun après.
+- `supabaseSchema.test.ts` vérifie que chaque table utilisée par le code est créée par le script.
+
 ## 📅 Date: 2026-12-27 (Correction #215 et image PNG du QR #216, branche `fix/whatsapp-qr-auth`)
 
 - `npx tsc --noEmit`, `lint:fast`, `eslint --max-warnings 0` et `prettier --check` sur les fichiers modifiés : sans erreur. `lint:arch` : 0 erreur, 1 avertissement déjà connu.
@@ -1011,6 +1016,12 @@ Status: **VERIFIED WORKING**
 - Tests ajoutés avec un vrai serveur HTTP local (401, 404, 400) et la vraie commande `status`.
 - Non testé : panne d'un vrai projet Supabase, macOS.
 
+## 📅 Date: 2026-12-29 (Catalogue du routeur, PR R1)
+
+- `catalogue.test.ts` : 25 tests, 100 % des lignes et branches du dossier `routing`.
+- Bug trouvé et corrigé : à midi, un relevé d'exactement 180 jours passait pour périmé.
+- Non testé : de vrais modèles, aucun bloc `routing` n'existe avant la PR R2.
+
 ## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
 
 - Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
@@ -1044,6 +1055,12 @@ Status: **VERIFIED WORKING**
 - Bug trouvé et corrigé : le budget de réflexion n'était pas ramené sous le plafond de sortie avant l'appel.
 - Non testé : un appel réel. Cohere, Cloudflare et Modal gardent leur plafond fixe de 4 096 jetons.
 
+## 📅 Date: 2026-12-29 (Schéma et dépôt d'évaluation, PR A3)
+
+- `repository.test.ts` : 9 tests contre un vrai serveur HTTP local, dont un délai dépassé et la comparaison des champs avec les colonnes SQL.
+- Section 6 de `supabase_setup.sql` jouée deux fois sur un PostgreSQL jetable, avec les droits par défaut de Supabase : `anon` et `authenticated` sont refusés partout ; la purge vide le contenu après 30 jours et supprime après 365.
+- Non testé : le script entier (pgvector absent de ce poste) et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).
@@ -1057,3 +1074,26 @@ Status: **VERIFIED WORKING**
 - Linux, `npm run test:unit` : `123 passed` suites, `1367 passed` tests.
 - Contre-épreuve : sans `runAsAgent` dans le cœur, et avec un identifiant horodaté dans `SubAgentEngine`, les deux tests concernés échouent.
 - Non testé : bot en marche avec un vrai modèle et un vrai canal.
+
+## 📅 Date: 2026-12-29 (Masquage des données sensibles, PR A2)
+
+- Linux, `npm run test:unit` : `134 passed` suites, `1709 passed` tests, dont 242 pour le masquage.
+- Clés : échantillons générés depuis les 221 règles gitleaks exploitables. Avec préfixe, 109 règles sur 120 entièrement reconnues ; sans préfixe, 81 sur 90 reconnues au nom de la variable. Restent surtout les en-têtes `curl`, les secrets Kubernetes et les mots de passe très courts.
+- IBAN : 124 exemples du registre mondial, un par pays ou territoire, en quatre présentations. Seul `AA`, code fictif, est écarté.
+- Fausses alertes sur 480 fichiers du dépôt (4,1 Mo) : un seul secret signalé à tort, `__HIVE_SILENT_7f3a__`.
+- 60 000 textes aléatoires : aucune fuite, aucun aller-retour JSON altéré.
+- Contre-épreuve : huit casses volontaires, toutes détectées.
+- Durée : 1 Mo de texte courant en 196 ms ; pire texte conçu pour ralentir, 882 ms pour 200 000 caractères.
+- Défaut trouvé en revue de PR, corrigé : après `"api_key": null`, le nom suivant du JSON était pris pour la clé et masqué.
+- Limite : au-delà de 4 Mo, un JSON est masqué comme du texte simple ; un nombre masqué y perd ses guillemets.
+- Non testé : bot en marche ; le module n'est appelé par personne avant la PR A5.
+
+## 📅 Date: 2026-12-29 (Résultats, arguments et fin de tour)
+
+- Windows, unitaires et intégration : `1 failed, 1535 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
+- Contre-épreuve : 9 corrections retirées une par une, un test échoue à chaque fois.
+- Essai avec les vrais outils : une commande de 20 000 lignes est coupée, puis relue avec `read_file`, `grep_search` et bash.
+- Bug trouvé par cet essai et corrigé : `read_file` bloquait tout le bot au-delà de 519 lignes (`AnchorStateManager`, boucle sans fin).
+- Relecture indépendante : 20 remarques, 19 corrigées, dont un blocage sur un JSON coupé après une barre oblique inverse.
+- À traiter plus tard : `userOutput` n'est pas limité pour la voix ni les sous-agents (aucun outil n'en renvoie un long aujourd'hui).
+- Non testé : macOS, un vrai modèle, un vrai appel vocal.
