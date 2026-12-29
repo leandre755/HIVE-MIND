@@ -830,8 +830,8 @@
       "description": "Modèles open-source via Hugging Face Router",
       "modeles": [
         {
-          "id": "meta-llama/Meta-Llama-3-8B-Instruct",
-          "description": "Llama 3 8B (Bon équilibre)",
+          "id": "Qwen/Qwen3.5-9B",
+          "description": "Qwen 3.5 9B (Bon équilibre)",
           "types": ["chat"],
           "quota": {
             "rpm": 30,
@@ -841,8 +841,8 @@
           "ptc_tier": "C"
         },
         {
-          "id": "moonshotai/Kimi-K2-Instruct-0905",
-          "description": "Kimi K2 (Découverte)",
+          "id": "moonshotai/Kimi-K2.6",
+          "description": "Kimi K2.6 (Découverte)",
           "types": ["chat"],
           "quota": {
             "rpm": 30,
