@@ -128,7 +128,7 @@ export default {
       };
     } catch (err: unknown) {
       clearTimeout(timeoutId);
-      if (err instanceof Error && controller.signal.aborted) {
+      if (controller.signal.aborted) {
         throw new Error('[Cohere] Timeout (60s)', { cause: err });
       }
       throw err;

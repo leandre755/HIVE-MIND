@@ -108,6 +108,19 @@ describe('identifiant présent dans plusieurs familles', () => {
 });
 
 describe('appel des adaptateurs dédiés', () => {
+  it('nomme l’adaptateur manquant au lieu d’appeler une mauvaise adresse', async () => {
+    const modelId = firstModelOf('groq');
+    const resolved = registry.getModelConfig(modelId);
+    jest
+      .spyOn(registry, 'getModelConfig')
+      .mockReturnValue({ ...resolved, native_adapter: 'inconnu' });
+    const execute = jest.fn<ExecutionLayer['execute']>();
+    await expect(smartLayer({ execute }).execute(requestFor(modelId))).rejects.toThrow(
+      'no adapter registered for "inconnu"',
+    );
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it.each(NATIVE)(
     '%s reçoit modèle, clé et paramètres, sans passer par Layer 0',
     async (family) => {
