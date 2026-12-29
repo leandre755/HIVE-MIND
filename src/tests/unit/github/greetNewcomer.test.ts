@@ -40,13 +40,15 @@ const issueContext = (user: unknown = NEWCOMER) => ({
 const runContext = (headRepository: unknown = FORK) => ({
   eventName: 'workflow_run',
   repo: REPO,
-  payload: { workflow_run: { head_repository: headRepository, head_branch: 'fix' } },
+  payload: {
+    workflow_run: { head_repository: headRepository, head_branch: 'fix', head_sha: 'a1' },
+  },
 });
 
-const pullRequest = (number: number, repoId = FORK.id, ref = 'fix') => ({
+const pullRequest = (number: number, repoId = FORK.id, sha = 'a1') => ({
   number,
   user: NEWCOMER,
-  head: { ref, repo: { id: repoId } },
+  head: { sha, repo: { id: repoId } },
 });
 
 describe('runGreeting', () => {
@@ -62,7 +64,7 @@ describe('runGreeting', () => {
     expect(body).toContain('your first issue');
   });
 
-  it('greets a first pull request from a fork', async () => {
+  it('greets a first pull request from a fork, whatever its state', async () => {
     const { github, createComment, paginate } = createGithub({
       pullRequests: [pullRequest(12)],
       contributions: [{ number: 12, pull_request: {} }, { number: 3 }],
@@ -70,15 +72,15 @@ describe('runGreeting', () => {
     await runGreeting({ github, context: runContext() });
     expect(paginate).toHaveBeenCalledWith(
       'list',
-      expect.objectContaining({ head: 'newcomer:fix', state: 'open' }),
+      expect.objectContaining({ head: 'newcomer:fix', state: 'all' }),
     );
     expect(createComment).toHaveBeenCalledTimes(1);
     expect(createComment.mock.calls[0][0].body).toContain('your first Pull Request');
   });
 
-  it('ignores pull requests of another branch or repository', async () => {
+  it('ignores pull requests of another repository and older ones of the same branch', async () => {
     const { github, createComment } = createGithub({
-      pullRequests: [pullRequest(12, 99), pullRequest(13, FORK.id, 'other')],
+      pullRequests: [pullRequest(12, 99), pullRequest(13, FORK.id, 'b2')],
     });
     await runGreeting({ github, context: runContext() });
     expect(createComment).not.toHaveBeenCalled();

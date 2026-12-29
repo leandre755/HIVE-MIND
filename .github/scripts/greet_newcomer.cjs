@@ -19,20 +19,25 @@ We appreciate your contribution. Before a maintainer reviews your code, please e
 
 A team member will take a look shortly. Feel free to leave a comment if you have any questions or need guidance during the review process!`;
 
-/** Open pull requests of the branch that started the triggering workflow run. */
+/** Pull requests checked by the triggering workflow run, even if they were closed meanwhile. */
 async function findPullRequests({ github, context }) {
-  const { head_repository: headRepository, head_branch: headBranch } = context.payload.workflow_run;
+  const {
+    head_repository: headRepository,
+    head_branch: headBranch,
+    head_sha: headSha,
+  } = context.payload.workflow_run;
   if (!headRepository || !headBranch) return [];
 
   const pullRequests = await github.paginate(github.rest.pulls.list, {
     ...context.repo,
-    state: 'open',
+    state: 'all',
     head: `${headRepository.owner.login}:${headBranch}`,
     per_page: 100,
   });
-  // GitHub ignores a `head` filter it cannot parse and then returns every pull request.
+  // The commit tells this pull request from older ones that used the same branch name. GitHub also
+  // ignores a `head` filter it cannot parse and then returns every pull request.
   return pullRequests.filter(
-    ({ head }) => head.ref === headBranch && head.repo?.id === headRepository.id,
+    ({ head }) => head.sha === headSha && head.repo?.id === headRepository.id,
   );
 }
 
