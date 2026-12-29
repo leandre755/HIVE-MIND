@@ -127,6 +127,13 @@
       "comment": "Exécuté 5 minutes après chaque heure"
     },
     {
+      "name": "agentOptimizer",
+      "description": "Demande à un modèle une amélioration pour chaque agent en anomalie, sans l'appliquer",
+      "cron": "15 5 * * *",
+      "enabled": false,
+      "comment": "5 appels payants au plus par jour. À activer après la période d'observation"
+    },
+    {
       "name": "consciousPulse",
       "description": "True Heartbeat: Watchdog des actions en cours et relance du réveil.",
       "cron": "*/5 * * * *",

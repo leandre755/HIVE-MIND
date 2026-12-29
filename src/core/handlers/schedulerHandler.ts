@@ -192,6 +192,10 @@ export class SchedulerHandler {
         await this._handleAgentGovernance();
         break;
 
+      case 'agentOptimizer':
+        await this._handleAgentOptimizer();
+        break;
+
       case 'consciousPulse':
         await this._handleConsciousPulse();
         break;
@@ -731,6 +735,29 @@ ${textToAnalyze}
       }
     } catch (e: unknown) {
       console.error('[Scheduler] Erreur agentGovernance:', getErrorMessage(e));
+    }
+  }
+
+  async _handleAgentOptimizer() {
+    if (!db.client) {
+      console.log('[Scheduler] agentOptimizer ignoré : Supabase non configuré.');
+      return;
+    }
+    try {
+      const [{ EvaluationRepository }, { proposeImprovements }, { providerRouter }] =
+        await Promise.all([
+          import('../../services/evaluation/audit/EvaluationRepository.js'),
+          import('../../services/evaluation/optimizer/OptimizerJob.js'),
+          import('../../providers/index.js'),
+        ]);
+      const written = await proposeImprovements(
+        new EvaluationRepository(db.client),
+        (messages) => providerRouter.callServiceRecipe('CRITIC', messages),
+        new Date(),
+      );
+      console.log(`[Optimizer] ${written} proposition(s) enregistrée(s).`);
+    } catch (e: unknown) {
+      console.error('[Scheduler] Erreur agentOptimizer:', getErrorMessage(e));
     }
   }
 
