@@ -59,6 +59,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
   - **Écarté** : le pluriel testé en fin d'expression seulement, prévu par la spec (« supprime les bases de données » n'était pas vu comme critique).
 - [2026-12-29] **Signaux du routeur** : sens lu dans le dernier message utilisateur, taille mesurée sur tout le payload, média compté au forfait quel que soit son format (OpenAI, Anthropic, Gemini).
   - **Écarté** : lire la barre oblique comme une division (« 12/05 » passait pour des mathématiques) ; compter tous les « ? » (ceux des adresses web passaient pour des questions).
+- [2026-12-29] **Exécution du routeur** : la réflexion baisse avec le plafond de sortie du modèle, pour laisser au moins la moitié des jetons à la réponse. Sur Anthropic, réflexion et température s'excluent : une requête critique garde sa température 0, les autres leur réflexion.
+  - **Écarté** : borner seulement `max_tokens` (une réflexion de 16 384 jetons sous un plafond de 8 192 laissait un jeton à la réponse) ; `thinking_disable: zero-budget` hors Gemini.
 - [2026-12-27] **Session WhatsApp reconnue par `account` ou `registered` (#215)** : Baileys 6.7.24 ne passe `registered` à true que pour un code de couplage (`messages-recv.js:435`), jamais après un scan QR. `isPairedWithPhone` (`src/utils/whatsappCreds.ts`) sert à la connexion, au menu et au transport.
   - **Écarté** : reconnecter seulement sur 515, comme proposé dans l'issue (la connexion échoue quand même, contre-épreuve faite) ; se fier à `me` (rempli dès la demande du code, avant validation).
 - [2026-12-27] **Image PNG du QR code sans nouvelle dépendance (#216)** : matrice de `qrcode-terminal` (fichiers internes `vendor/QRCode`), PNG écrit avec `node:zlib`.
