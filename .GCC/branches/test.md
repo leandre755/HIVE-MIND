@@ -1026,6 +1026,11 @@ Status: **VERIFIED WORKING**
 - Section 6 de `supabase_setup.sql` jouée deux fois sur un PostgreSQL jetable, avec les droits par défaut de Supabase : `anon` et `authenticated` sont refusés partout ; la purge vide le contenu après 30 jours et supprime après 365.
 - Non testé : le script entier (pgvector absent de ce poste) et une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Purge des audits, PR A6)
+
+- `retention.test.ts` : la tâche appelle la purge sur un vrai serveur HTTP local, avec les durées configurées puis par défaut ; refus de la base ; base absente.
+- Non testé : la tâche déclenchée par le planificateur à son heure, et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

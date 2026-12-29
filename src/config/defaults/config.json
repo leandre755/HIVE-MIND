@@ -9,5 +9,8 @@
   "voice_transcription": {
     "_INSTRUCTIONS_": "Mode: 'restricted' = transcrit seulement si quoted reply au bot | 'full' = transcrit tout. Les variantes de nom sont générées automatiquement depuis persona/profile.json",
     "mode": "restricted"
+  },
+  "evaluation": {
+    "retention": { "content_days": 30, "metadata_days": 365 }
   }
 }

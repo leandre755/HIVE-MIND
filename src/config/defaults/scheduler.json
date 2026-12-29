@@ -113,6 +113,13 @@
       "comment": "Exécuté tous les dimanches à 2h du matin"
     },
     {
+      "name": "evaluationRetention",
+      "description": "Vide le contenu des audits après 30 jours et supprime leurs métadonnées après 365 jours",
+      "cron": "30 2 * * *",
+      "enabled": true,
+      "comment": "Durées dans config.json, clé evaluation.retention"
+    },
+    {
       "name": "consciousPulse",
       "description": "True Heartbeat: Watchdog des actions en cours et relance du réveil.",
       "cron": "*/5 * * * *",

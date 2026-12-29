@@ -12,6 +12,18 @@ export const AppConfigSchema = z.object({
     mode: z.enum(['restricted', 'full']),
   }),
   name: z.string().optional(),
+  evaluation: z
+    .object({
+      retention: z
+        .object({
+          content_days: z.number().int().positive(),
+          metadata_days: z.number().int().positive(),
+        })
+        .refine(({ content_days, metadata_days }) => metadata_days >= content_days, {
+          message: 'metadata_days doit être supérieur ou égal à content_days',
+        }),
+    })
+    .optional(),
 });
 
 // === Models Config Schema (models_config.json) ===

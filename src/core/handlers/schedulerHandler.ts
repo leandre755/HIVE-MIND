@@ -14,6 +14,10 @@ import { redis } from '../../services/redisClient.js';
 import { CronExpressionParser } from 'cron-parser';
 import type { BotEvent, MessageData } from '../types/BotTypes.js';
 import { extractErrorMessage as getErrorMessage } from '../../utils/errorMessages.js';
+import { config } from '../../config/index.js';
+
+/** Un `config.json` personnel peut dater d'avant cette clé : les audits sont purgés quand même. */
+const DEFAULT_EVALUATION_RETENTION = { content_days: 30, metadata_days: 365 };
 
 export interface SchedulerTransport {
   sendText(chatId: string, text: string, options?: unknown): Promise<unknown>;
@@ -178,6 +182,10 @@ export class SchedulerHandler {
 
       case 'dbCleanup':
         await this._handleDBCleanup();
+        break;
+
+      case 'evaluationRetention':
+        await this._handleEvaluationRetention();
         break;
 
       case 'consciousPulse':
@@ -676,6 +684,23 @@ ${textToAnalyze}
       await cleanupOldData();
     } catch (e: unknown) {
       console.error('[Scheduler] Erreur dbCleanup:', getErrorMessage(e));
+    }
+  }
+
+  async _handleEvaluationRetention() {
+    if (!db.client) {
+      console.log('[Scheduler] evaluationRetention ignoré : Supabase non configuré.');
+      return;
+    }
+    try {
+      const { EvaluationRepository } =
+        await import('../../services/evaluation/audit/EvaluationRepository.js');
+      const { content_days, metadata_days } =
+        config.app.evaluation?.retention ?? DEFAULT_EVALUATION_RETENTION;
+      const purged = await new EvaluationRepository(db.client).purge(content_days, metadata_days);
+      console.log(`[Scheduler] Audits : ${purged.emptied} vidés, ${purged.deleted} supprimés.`);
+    } catch (e: unknown) {
+      console.error('[Scheduler] Erreur evaluationRetention:', getErrorMessage(e));
     }
   }
 

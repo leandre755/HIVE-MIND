@@ -27,6 +27,15 @@ export interface EvaluationCallRecord {
 const CALLS_TABLE = 'evaluation_calls';
 const PERMISSION_DENIED = '42501';
 const DEFAULT_TIMEOUT_MS = 5_000;
+/** La purge parcourt toute la table : elle a droit à plus de temps qu'une écriture. */
+const PURGE_TIMEOUT_MS = 60_000;
+
+export interface PurgeResult {
+  /** Appels dont le contenu a été vidé ; leurs métadonnées restent. */
+  readonly emptied: number;
+  /** Appels supprimés entièrement. */
+  readonly deleted: number;
+}
 
 interface DatabaseFailure {
   readonly message: string;
@@ -58,6 +67,15 @@ export class EvaluationRepository {
       .insert([...records])
       .abortSignal(AbortSignal.timeout(this.timeoutMs));
     if (error) throw toError(error, status);
+  }
+
+  async purge(contentDays: number, metadataDays: number): Promise<PurgeResult> {
+    const { data, error, status } = await this.client
+      .rpc('purge_evaluation_data', { content_days: contentDays, metadata_days: metadataDays })
+      .abortSignal(AbortSignal.timeout(PURGE_TIMEOUT_MS));
+    if (error) throw toError(error, status);
+    const [result] = data as PurgeResult[];
+    return result;
   }
 }
 
