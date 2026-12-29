@@ -3,6 +3,7 @@
 // Adaptateur pour Google Gemini
 
 import { randomUUID } from 'node:crypto';
+import { toTokenUsage } from '../geminiUsage.js';
 import { requireModel } from '../requireModel.js';
 import type {
   AdapterChatOptions,
@@ -383,7 +384,7 @@ const geminiAdapter: ProviderAdapter = {
       thought: thoughtContent,
       toolCalls,
       finishReason: candidate.finishReason,
-      usage: data.usageMetadata,
+      usage: toTokenUsage(data.usageMetadata),
     };
   },
 };

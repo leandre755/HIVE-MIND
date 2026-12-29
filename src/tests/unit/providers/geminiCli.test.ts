@@ -53,7 +53,7 @@ describe('Gemini CLI Provider Adapter', () => {
               finishReason: 'stop',
             },
           ],
-          usageMetadata: { promptTokenCount: 15, candidatesTokenCount: 25 },
+          usageMetadata: { promptTokenCount: 15, candidatesTokenCount: 25, thoughtsTokenCount: 5 },
         },
       }),
     } as Partial<Response> as Response);
@@ -89,6 +89,11 @@ describe('Gemini CLI Provider Adapter', () => {
     expect(result.thought).toBe('Reasoning deep...');
     expect(result.toolCalls).toHaveLength(1);
     expect(result.toolCalls![0].function.name).toBe('test_tool_cli');
+    expect(result.usage).toEqual({
+      prompt_tokens: 15,
+      completion_tokens: 30,
+      total_tokens: 45,
+    });
 
     // Validation que fetch a bien été appelé deux fois
     expect(mockFetch).toHaveBeenCalledTimes(2);

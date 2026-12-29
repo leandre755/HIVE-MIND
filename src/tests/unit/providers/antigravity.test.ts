@@ -65,7 +65,7 @@ describe('Antigravity Provider Adapter', () => {
               finishReason: 'stop',
             },
           ],
-          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 20 },
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 20, thoughtsTokenCount: 5 },
         },
       }),
     } as Partial<Response> as Response);
@@ -101,6 +101,11 @@ describe('Antigravity Provider Adapter', () => {
     expect(result.thought).toBe('Reasoning...');
     expect(result.toolCalls).toHaveLength(1);
     expect(result.toolCalls![0].function.name).toBe('test_tool');
+    expect(result.usage).toEqual({
+      prompt_tokens: 10,
+      completion_tokens: 25,
+      total_tokens: 35,
+    });
 
     // Validation que impersonatedRequest a bien été appelé deux fois
     expect(mockImpersonatedRequest).toHaveBeenCalledTimes(2);

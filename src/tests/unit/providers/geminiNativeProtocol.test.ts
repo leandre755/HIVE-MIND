@@ -166,7 +166,8 @@ describe('GeminiNativeProtocol — lecture de réponse', () => {
         usageMetadata: {
           promptTokenCount: 12,
           candidatesTokenCount: 34,
-          totalTokenCount: 46,
+          thoughtsTokenCount: 10,
+          totalTokenCount: 56,
         },
       },
       makeCtx(),
@@ -176,8 +177,8 @@ describe('GeminiNativeProtocol — lecture de réponse', () => {
     expect(result.finishReason).toBe('STOP');
     expect(result.usage).toEqual({
       prompt_tokens: 12,
-      completion_tokens: 34,
-      total_tokens: 46,
+      completion_tokens: 44,
+      total_tokens: 56,
     });
     expect(result.toolCalls).toHaveLength(1);
     expect(result.toolCalls?.[0].function.name).toBe('write_file');
