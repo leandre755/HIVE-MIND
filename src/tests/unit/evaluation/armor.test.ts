@@ -66,6 +66,23 @@ describe('SensitiveVault : détection', () => {
   });
 
   it.each([
+    '{"api_key":null,"account_id_123":"ok"}',
+    '{"api_key":true,"user_token_1234":"x"}',
+    '{"api_key":{"provider_id_42":"openai"}}',
+    '{"api_key":[],"provider_id_42":"openai"}',
+    '[{"api_key":null},"normal_value_123"]',
+  ])('ne prend pas la suite du JSON pour la clé annoncée : %s', (json) => {
+    expect(scrub(json)).toBe(json);
+  });
+
+  it('masque chaque clé d’une liste annoncée par son nom', () => {
+    const other = KEY_BODY.toUpperCase();
+    expect(scrub(JSON.stringify({ api_keys: [null, KEY_BODY, other], n: 'v1234567890123' }))).toBe(
+      '{"api_keys":[null,"[[HM_SECRET_1]]","[[HM_SECRET_2]]"],"n":"v1234567890123"}',
+    );
+  });
+
+  it.each([
     ['JID', '33612345678@s.whatsapp.net'],
     ['JID', '33612345678:12@s.whatsapp.net'],
     ['JID', '90366833332436@lid'],

@@ -1,7 +1,7 @@
 import { DETECTORS, type Detector, type SensitiveKind } from './detectors.js';
 
 const PLACEHOLDER = /\[\[HM_(SECRET|JID|EMAIL|IBAN|CARD|PHONE)_\d+\]\]/g;
-const JSON_LITERAL = /"(?:[^"\\]|\\.)*"\s*:?|-?\d[\d.eE+-]*/g;
+const JSON_LITERAL = /"(?:[^"\\]|\\.)*"\s*:?|-?\d[\d.eE+-]*|\}/g;
 const GROUP_SEPARATOR = /[ \u00a0\u202f.-]/;
 /** Un numéro de téléphone compte au moins 9 chiffres. */
 const SHORTEST_CONFIRMED = 9;
@@ -48,16 +48,22 @@ export class SensitiveVault {
 
   /**
    * Un JSON est masqué valeur par valeur : il reste lisible par les adapters, et le coffre
-   * garde la vraie valeur, pas sa forme échappée.
+   * garde la vraie valeur, pas sa forme échappée. Un nom vaut pour toute la liste qu'il
+   * annonce, jusqu'au nom suivant ou à la fin de l'objet.
    */
   scrub(text: string): string {
     if (!isJsonContainer(text)) return this.scrubPlain(text);
     let name = '';
     return text.replace(JSON_LITERAL, (literal) => {
+      if (literal === '}') {
+        name = '';
+        return literal;
+      }
+      const isName = literal.endsWith(':');
       const end = literal.lastIndexOf('"') + 1;
       const value = end > 0 ? (JSON.parse(literal.slice(0, end)) as string) : literal;
-      const cleaned = this.scrubNamed(name, value);
-      name = literal.endsWith(':') ? value : '';
+      const cleaned = isName ? this.scrubPlain(value) : this.scrubNamed(name, value);
+      if (isName) name = value;
       if (cleaned === value) return literal;
       return JSON.stringify(cleaned) + (end > 0 ? literal.slice(end) : '');
     });
