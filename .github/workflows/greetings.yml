@@ -1,34 +1,41 @@
 name: Greetings
 
-on: [pull_request_target, issues]
+# GitHub blocks `pull_request_target` on public repositories, and a `pull_request` run started from a
+# fork cannot comment. Pull requests are therefore greeted after the governance workflow, from the
+# default branch. Never check out or run pull request code here: this job has a write token.
+on:
+  issues:
+    types: [opened]
+  workflow_run:
+    workflows: [Pull request governance]
+    types: [completed]
 
 permissions:
-  issues: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: greetings-${{ github.event.issue.number || format('{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_branch) }}
+  cancel-in-progress: false
 
 jobs:
   greeting:
+    name: Greet first-time contributors
+    if: github.event_name == 'issues' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
       pull-requests: write
     steps:
-    - uses: actions/first-interaction@a1db7729b356323c7988c20ed6f0d33fe31297be # v1.3.0
-      with:
-        repo_token: ${{ secrets.GITHUB_TOKEN }}
-        issue_message: "Thank you for opening your first issue in this project! 👋
+      - name: Checkout default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-To help us investigate or discuss your request efficiently, please make sure you have provided:
-- A clear description of the bug or feature request.
-- Reproduction steps, environment details, or error logs (if applicable).
-
-Our maintainers will review this as soon as possible. Thank you for taking the time to help improve the project!"
-        pr_message: "Thanks for opening your first Pull Request in this repository! 🎉
-
-We appreciate your contribution. Before a maintainer reviews your code, please ensure you have:
-- [ ] Followed the contribution guidelines (`CONTRIBUTING.md`).
-- [ ] Tested your changes locally and ensured all tests pass.
-- [ ] Updated any relevant documentation.
-
-A team member will take a look shortly. Feel free to leave a comment if you have any questions or need guidance during the review process!"
+      - name: Greet the author of a first issue or pull request
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { runGreeting } = require('./.github/scripts/greet_newcomer.cjs');
+            await runGreeting({ github, context });
