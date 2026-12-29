@@ -1052,6 +1052,30 @@ Status: **VERIFIED WORKING**
 - À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
 - Non testé : macOS, un vrai modèle, une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (Candidats de SmartLayer, PR M2)
+
+- `smartLayerCandidates.test.ts` : ordre imposé, nombre d'essais, délai, température, seuils du circuit.
+- Bug trouvé et corrigé : un essai lancé juste avant le délai global pouvait le dépasser de 45 s.
+- Non testé : un appel réel. `SmartLayer` ne reçoit encore aucun trafic.
+
+## 📅 Date: 2026-12-29 (Clés et quotas de SmartLayer, PR M3)
+
+- `smartLayerCredentials.test.ts` : quota refusé, quota illisible, clé suivante après un 429, durée annoncée, streaming.
+- Bug trouvé et corrigé : un `Retry-After` de 3600 secondes était lu comme 3,6 secondes, et une date était ignorée.
+- Non testé : un vrai 429, un vrai Redis.
+
+## 📅 Date: 2026-12-29 (Adaptateurs natifs dans SmartLayer, PR M1)
+
+- `modelRegistryParity.test.ts` : chaque identifiant de `models_config.json` donne le même fournisseur et le même adaptateur que la cascade.
+- Bug trouvé et corrigé : Cohere et Cloudflare étaient appelés à une URL qui n'existe pas ; les modèles Hugging Face étaient inconnus.
+- Non testé : un appel réel à ces cinq fournisseurs.
+
+## 📅 Date: 2026-12-29 (Budget dans SmartLayer, PR M4)
+
+- `smartLayerFinops.test.ts` : arrêt sur budget dépassé, bridage, jetons enregistrés, famille imposée ou préférée.
+- Bug trouvé et corrigé : le budget de réflexion n'était pas ramené sous le plafond de sortie avant l'appel.
+- Non testé : un appel réel. Cohere, Cloudflare et Modal gardent leur plafond fixe de 4 096 jetons.
+
 ## 📅 Date: 2026-12-29 (Schéma et dépôt d'évaluation, PR A3)
 
 - `repository.test.ts` : 9 tests contre un vrai serveur HTTP local, dont un délai dépassé et la comparaison des champs avec les colonnes SQL.

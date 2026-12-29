@@ -2,7 +2,7 @@
  * Layer 1 Smart Layer
  *
  * Implements a flat, sequential, deterministic fallback loop (zero recursion),
- * dual bounds (MAX_ATTEMPTS = 4, deadlineMs = 120000ms),
+ * dual bounds (attempts and deadline, read from the recipe),
  * and an SSE stream lock (streamStarted) that prevents fallback once chunk output has begun.
  */
 
@@ -12,25 +12,36 @@ import {
   StreamChunk,
   setupAbortController,
 } from '../layer0/ExecutionLayer.js';
-import { getModelConfig } from '../layer0/ModelRegistry.js';
-import { adaptParamsForTargetModel, toWireParams } from '../GenerationParams.js';
-import geminiAdapter from '../adapters/gemini.js';
-import { RateLimitError } from '../layer0/errors.js';
-import { AdapterChatResult } from '../types.js';
+import { getModelConfig, type ResolvedModelConfig } from '../layer0/ModelRegistry.js';
+import {
+  adaptParamsForTargetModel,
+  toWireParams,
+  type GenerationParams,
+} from '../GenerationParams.js';
+import { adapterRegistry } from '../adapters/registry.js';
+import type { AdapterChatOptions, AdapterChatResult, ProviderAdapter } from '../types.js';
+import { BudgetExceededError } from '../tokenBudget.js';
 import { CredentialProvider, CredentialResolution } from './CredentialProvider.js';
 import { ModelHealthRegistry } from './ModelHealthRegistry.js';
-import { ServiceRegistry } from './ServiceRegistry.js';
-
-export const MAX_ATTEMPTS = 4;
-export const DEFAULT_DEADLINE_MS = 120000;
+import { SpendingControl } from './SpendingControl.js';
+import { isRateLimit, waitSecondsOf } from './rateLimit.js';
+import { ServiceRegistry, type ResolvedRecipe } from './ServiceRegistry.js';
 
 export interface SmartExecutionRequest extends ExecutionRequest {
   serviceOrCategory?: string;
   modelId?: string;
+  /** Tried in this exact order, instead of the recipe models sorted by health. */
+  candidateModels?: readonly string[];
+  /** Only the models of this family are tried. */
+  requiredFamily?: string;
+  /** The models of this family are tried first. The others keep their order. */
+  preferredFamily?: string;
 }
 
 export interface SmartExecutionOptions {
+  /** Can only tighten the recipe deadline. */
   deadlineMs?: number;
+  /** Can only tighten the recipe attempt count. */
   maxAttempts?: number;
   signal?: AbortSignal;
   effectiveMaxTokens?: number;
@@ -41,6 +52,63 @@ export interface SmartExecuteResult {
   usedModel: string;
   usedProvider: string;
   attemptsCount: number;
+}
+
+/** Below this output limit, thinking would leave no room for the answer. */
+const MIN_MAX_TOKENS_FOR_THINKING = 2048;
+
+/** Safety bound: the quota manager stops offering keys well before. */
+const MAX_KEYS_PER_MODEL = 20;
+
+interface Candidate {
+  modelId: string;
+  family: string;
+  creds: CredentialResolution;
+  /** Rank of the model. Trying another key of the same model does not raise it. */
+  attempt: number;
+  /** Set by the caller when only this key is exhausted, not the model. */
+  retryWithAnotherKey: boolean;
+}
+
+interface ExecutionBudget {
+  startTime: number;
+  deadlineMs: number;
+  maxAttempts: number;
+  targetName: string;
+  sortedModels: string[];
+  recipe: ResolvedRecipe;
+}
+
+/**
+ * The recipe temperature is only a default. It is not added to a request that thinks:
+ * Anthropic rejects a modified temperature while thinking is on.
+ */
+function withRecipeTemperature(
+  request: SmartExecutionRequest,
+  { temperature }: ResolvedRecipe,
+): SmartExecutionRequest {
+  const params: GenerationParams = request.params ?? {};
+  const isThinking = params.thinking !== undefined && params.thinking.mode !== 'off';
+  if (temperature === undefined || params.temperature !== undefined || isThinking) return request;
+  return { ...request, params: { ...params, temperature } };
+}
+
+function hasStreamStarted(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && Reflect.get(error, '__streamStarted') === true
+  );
+}
+
+/** Adapter to call directly, or `undefined` when Layer 0 speaks the protocol of the model. */
+function dedicatedAdapterFor(modelConfig: ResolvedModelConfig): ProviderAdapter | undefined {
+  if (modelConfig.protocol_family === 'gemini-native') return adapterRegistry.gemini;
+  const name = modelConfig.native_adapter;
+  if (name === undefined) return undefined;
+  const adapter = Object.hasOwn(adapterRegistry, name)
+    ? (Reflect.get(adapterRegistry, name) as ProviderAdapter)
+    : undefined;
+  if (!adapter) throw new Error(`SmartLayer: no adapter registered for "${name}"`);
+  return adapter;
 }
 
 export class SmartLayer {
@@ -56,6 +124,7 @@ export class SmartLayer {
     credentialProvider?: CredentialProvider,
     serviceRegistry?: ServiceRegistry,
     executionLayer?: ExecutionLayer,
+    private readonly spendingControl = new SpendingControl(),
   ) {
     this.healthRegistry = healthRegistry ?? ModelHealthRegistry.getInstance();
     this.credentialProvider = credentialProvider ?? CredentialProvider.getInstance();
@@ -74,27 +143,84 @@ export class SmartLayer {
     SmartLayer.instance = null;
   }
 
-  private resolveCandidateModels(request: SmartExecutionRequest): {
-    targetName: string;
-    sortedModels: string[];
-    recipe: ReturnType<ServiceRegistry['getRecipe']>;
-  } {
+  private resolveCandidateModels(
+    request: SmartExecutionRequest,
+  ): Pick<ExecutionBudget, 'targetName' | 'sortedModels' | 'recipe'> {
+    const candidates = this.listCandidateModels(request);
+    return {
+      ...candidates,
+      sortedModels: this.applyFamilyChoice(candidates.sortedModels, request),
+    };
+  }
+
+  private applyFamilyChoice(
+    models: string[],
+    { requiredFamily, preferredFamily }: SmartExecutionRequest,
+  ): string[] {
+    const isFrom = (family: string) => (modelId: string) =>
+      this.healthRegistry.getFamilyForModel(modelId) === family;
+    if (requiredFamily !== undefined) return models.filter(isFrom(requiredFamily));
+    if (preferredFamily === undefined) return models;
+    const preferred = models.filter(isFrom(preferredFamily));
+    return [...new Set([...preferred, ...models])];
+  }
+
+  /** The budget is checked once per request, before the first paid call. */
+  private async applySpendingLimit(
+    request: SmartExecutionRequest,
+    options?: SmartExecutionOptions,
+  ): Promise<{ request: SmartExecutionRequest; options?: SmartExecutionOptions }> {
+    const requested = request.params?.maxTokens ?? options?.effectiveMaxTokens;
+    const maxTokens = await this.spendingControl.authorize(requested);
+    if (maxTokens === undefined) return { request, options };
+    const params: GenerationParams = { ...request.params, maxTokens };
+    if (params.thinking && maxTokens < MIN_MAX_TOKENS_FOR_THINKING) {
+      params.thinking = { mode: 'off' };
+    }
+    return {
+      request: { ...request, params },
+      options: { ...options, effectiveMaxTokens: maxTokens },
+    };
+  }
+
+  private listCandidateModels(
+    request: SmartExecutionRequest,
+  ): Pick<ExecutionBudget, 'targetName' | 'sortedModels' | 'recipe'> {
     const targetName = request.serviceOrCategory || request.modelId || 'EXECUTOR';
     const recipe = this.serviceRegistry.getRecipe(targetName);
+    if (request.candidateModels) {
+      return { targetName, sortedModels: [...new Set(request.candidateModels)], recipe };
+    }
     const candidateModels = recipe.models.length > 0 ? recipe.models : [targetName];
     const sortedModels = this.healthRegistry.sortByPreference(candidateModels);
     return { targetName, sortedModels, recipe };
   }
 
-  private buildGeminiChatOptions(
+  private buildAdapterChatOptions(
     modelId: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
     apiKey: string,
     signal: AbortSignal,
-  ) {
-    const adaptedParams = adaptParamsForTargetModel(request.params ?? {}, modelConfig.capabilities);
+  ): AdapterChatOptions {
+    const adaptedParams = adaptParamsForTargetModel(
+      request.params ?? {},
+      modelConfig.capabilities,
+      request.params?.maxTokens ?? options?.effectiveMaxTokens,
+    );
+    const common = {
+      model: modelId,
+      apiKey,
+      familyConfig: modelConfig.familyConfig,
+      tools: request.tools,
+      tool_choice: request.tool_choice,
+      temperature: adaptedParams.temperature,
+    };
+    if (modelConfig.native_adapter !== undefined) {
+      const maxTokens = adaptedParams.maxTokens ?? options?.effectiveMaxTokens;
+      return { ...common, max_tokens: maxTokens, ...request.options, signal };
+    }
     const wireParams = toWireParams(
       modelConfig.protocol_family,
       adaptedParams,
@@ -102,12 +228,7 @@ export class SmartLayer {
       options?.effectiveMaxTokens,
     );
     return {
-      model: modelId,
-      apiKey,
-      familyConfig: modelConfig.familyConfig,
-      tools: request.tools,
-      tool_choice: request.tool_choice,
-      temperature: adaptedParams.temperature,
+      ...common,
       wireParams: {
         ...wireParams,
         ...request.wireParams,
@@ -121,7 +242,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
     attemptsCount: number,
@@ -131,13 +252,14 @@ export class SmartLayer {
 
     const modelConfig = getModelConfig(modelId);
 
-    if (modelConfig.protocol_family === 'gemini-native') {
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
       const { controller, cleanup } = setupAbortController(recipe.timeoutMs, options?.signal);
 
       try {
-        result = await geminiAdapter.chat(
+        result = await adapter.chat(
           request.messages,
-          this.buildGeminiChatOptions(
+          this.buildAdapterChatOptions(
             modelId,
             modelConfig,
             request,
@@ -159,6 +281,15 @@ export class SmartLayer {
     }
 
     this.healthRegistry.recordSuccess(modelId, Date.now() - reqStartTime, family);
+    const isWithinBudget = await this.spendingControl.record({
+      modelId,
+      provider: family,
+      keyIndex: creds.keyIndex,
+      messages: request.messages,
+      content: result.content ?? '',
+      usage: result.usage,
+    });
+    if (!isWithinBudget) throw new BudgetExceededError();
     return { result, usedModel: modelId, usedProvider: family, attemptsCount };
   }
 
@@ -167,77 +298,81 @@ export class SmartLayer {
     return this.healthRegistry.tryAcquireHalfOpenProbe(modelId);
   }
 
+  /**
+   * A rate limit concerns one key: it blocks that key for the announced time and leaves the
+   * health of the model alone. Any other error counts against the model.
+   */
   private async handleCandidateFailure(
-    modelId: string,
+    candidate: Candidate,
     error: unknown,
-    family: string,
-    creds: CredentialResolution,
     options?: SmartExecutionOptions,
   ): Promise<void> {
-    if (options?.signal?.aborted) {
-      throw error;
+    if (options?.signal?.aborted || error instanceof BudgetExceededError) throw error;
+    const { modelId, family, creds } = candidate;
+    if (!isRateLimit(error)) {
+      this.healthRegistry.recordFailure(modelId, error, family);
+      return;
     }
-    this.healthRegistry.recordFailure(modelId, error, family);
-    if (error instanceof RateLimitError) {
-      await this.credentialProvider.recordQuotaExceeded(modelId, creds.keyIndex);
-    }
+    const waitSeconds = waitSecondsOf(error);
+    await this.credentialProvider.recordQuotaExceeded(modelId, creds.keyIndex, waitSeconds);
+    candidate.retryWithAnotherKey = true;
   }
 
-  private prepareExecutionBudget(request: SmartExecutionRequest, options?: SmartExecutionOptions) {
-    const startTime = Date.now();
-    const deadlineMs = Math.min(options?.deadlineMs ?? DEFAULT_DEADLINE_MS, DEFAULT_DEADLINE_MS);
-    const maxAttempts = Math.min(options?.maxAttempts ?? MAX_ATTEMPTS, MAX_ATTEMPTS);
-    const candidateInfo = this.resolveCandidateModels(request);
+  private prepareExecutionBudget(
+    request: SmartExecutionRequest,
+    options?: SmartExecutionOptions,
+  ): ExecutionBudget {
+    const candidates = this.resolveCandidateModels(request);
+    const { deadlineMs, maxAttempts } = candidates.recipe;
     return {
-      startTime,
-      deadlineMs,
-      maxAttempts,
-      ...candidateInfo,
+      startTime: Date.now(),
+      deadlineMs: Math.min(options?.deadlineMs ?? deadlineMs, deadlineMs),
+      maxAttempts: Math.min(options?.maxAttempts ?? maxAttempts, maxAttempts),
+      ...candidates,
     };
   }
 
-  private async *iterateEligibleCandidates(budget: {
-    startTime: number;
-    deadlineMs: number;
-    maxAttempts: number;
-    sortedModels: string[];
-    recipe: ReturnType<ServiceRegistry['getRecipe']>;
-  }): AsyncIterable<{
-    modelId: string;
-    family: string;
-    creds: CredentialResolution;
-    releaseProbe: () => void;
-  }> {
-    let attemptsCount = 0;
+  /** An attempt started just before the deadline must not outlive it. */
+  private recipeForNextAttempt({ recipe, startTime, deadlineMs }: ExecutionBudget): ResolvedRecipe {
+    const remainingMs = Math.max(1, startTime + deadlineMs - Date.now());
+    return { ...recipe, timeoutMs: Math.min(recipe.timeoutMs, remainingMs) };
+  }
+
+  private async *iterateEligibleCandidates(budget: ExecutionBudget): AsyncIterable<Candidate> {
+    let attempt = 0;
     for (const modelId of budget.sortedModels) {
-      if (
-        attemptsCount >= budget.maxAttempts ||
-        Date.now() - budget.startTime >= budget.deadlineMs
-      ) {
-        break;
+      if (attempt >= budget.maxAttempts) return;
+      let wasTried = false;
+      for await (const candidate of this.iterateKeys(modelId, attempt + 1, budget)) {
+        wasTried = true;
+        yield candidate;
       }
-      if (!this.isAttemptEligible(modelId)) continue;
+      if (wasTried) attempt += 1;
+    }
+  }
 
-      const family =
-        this.healthRegistry.getFamilyForModel(modelId) || budget.recipe.family || 'openai';
+  /** Offers the keys of one model, one at a time, for as long as they are the only problem. */
+  private async *iterateKeys(
+    modelId: string,
+    attempt: number,
+    budget: ExecutionBudget,
+  ): AsyncIterable<Candidate> {
+    const family =
+      this.healthRegistry.getFamilyForModel(modelId) || budget.recipe.family || 'openai';
+    const triedKeys = new Set<number>();
 
+    while (triedKeys.size < MAX_KEYS_PER_MODEL) {
+      if (Date.now() - budget.startTime >= budget.deadlineMs) return;
+      if (!this.isAttemptEligible(modelId)) return;
       try {
         const creds = await this.credentialProvider.getKey(family, modelId);
-        if (!creds?.apiKey) {
-          this.healthRegistry.releaseHalfOpenProbe(modelId);
-          continue;
-        }
-
-        attemptsCount++;
-        yield {
-          modelId,
-          family,
-          creds,
-          releaseProbe: () => this.healthRegistry.releaseHalfOpenProbe(modelId),
-        };
-      } catch (error: unknown) {
+        if (!creds?.apiKey || triedKeys.has(creds.keyIndex)) return;
+        triedKeys.add(creds.keyIndex);
+        const candidate = { modelId, family, creds, attempt, retryWithAnotherKey: false };
+        yield candidate;
+        if (!candidate.retryWithAnotherKey) return;
+      } finally {
         this.healthRegistry.releaseHalfOpenProbe(modelId);
-        throw error;
       }
     }
   }
@@ -247,32 +382,26 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): Promise<SmartExecuteResult> {
     const budget = this.prepareExecutionBudget(request, options);
+    const limited = await this.applySpendingLimit(request, options);
+    const effectiveRequest = withRecipeTemperature(limited.request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
     for await (const candidate of this.iterateEligibleCandidates(budget)) {
-      attemptsCount++;
+      attemptsCount = candidate.attempt;
       try {
         return await this.executeAttempt(
           candidate.modelId,
-          request,
-          options,
-          budget.recipe,
+          effectiveRequest,
+          limited.options,
+          this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,
           attemptsCount,
         );
       } catch (error: unknown) {
         lastError = error;
-        await this.handleCandidateFailure(
-          candidate.modelId,
-          error,
-          candidate.family,
-          candidate.creds,
-          options,
-        );
-      } finally {
-        candidate.releaseProbe();
+        await this.handleCandidateFailure(candidate, error, options);
       }
     }
 
@@ -284,23 +413,24 @@ export class SmartLayer {
     );
   }
 
-  private async *streamGeminiFallback(
+  private async *streamDedicatedAdapter(
+    adapter: ProviderAdapter,
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
-    modelConfig: ReturnType<typeof getModelConfig>,
+    modelConfig: ResolvedModelConfig,
   ): AsyncIterable<
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const { controller, cleanup } = setupAbortController(recipe?.timeoutMs, options?.signal);
 
     try {
-      const result = await geminiAdapter.chat(
+      const result = await adapter.chat(
         request.messages,
-        this.buildGeminiChatOptions(
+        this.buildAdapterChatOptions(
           modelId,
           modelConfig,
           request,
@@ -328,7 +458,7 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<
@@ -351,15 +481,17 @@ export class SmartLayer {
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<
     StreamChunk & { usedModel?: string; usedProvider?: string; _started?: boolean }
   > {
     const modelConfig = getModelConfig(modelId);
-    if (modelConfig.protocol_family === 'gemini-native') {
-      return this.streamGeminiFallback(
+    const adapter = dedicatedAdapterFor(modelConfig);
+    if (adapter) {
+      return this.streamDedicatedAdapter(
+        adapter,
         modelId,
         request,
         options,
@@ -372,39 +504,17 @@ export class SmartLayer {
     return this.streamExecutionLayerFallback(modelId, request, options, recipe, creds, family);
   }
 
-  private async handleStreamAttemptFailure(
-    error: unknown,
-    streamStarted: boolean,
-    modelId: string,
-    family: string,
-    creds: CredentialResolution,
-    options?: SmartExecutionOptions,
-  ): Promise<never> {
-    if (streamStarted) {
-      if (typeof error === 'object' && error !== null) {
-        Reflect.set(error, '__streamStarted', true);
-      }
-      throw error;
-    }
-    if (!options?.signal?.aborted) {
-      this.healthRegistry.recordFailure(modelId, error, family);
-      if (error instanceof RateLimitError) {
-        await this.credentialProvider.recordQuotaExceeded(modelId, creds.keyIndex);
-      }
-    }
-    throw error;
-  }
-
   private async *streamAttempt(
     modelId: string,
     request: SmartExecutionRequest,
     options: SmartExecutionOptions | undefined,
-    recipe: ReturnType<ServiceRegistry['getRecipe']>,
+    recipe: ResolvedRecipe,
     creds: CredentialResolution,
     family: string,
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
     const reqStartTime = Date.now();
     let streamStarted = false;
+    let received = '';
 
     try {
       const targetStream = this.resolveTargetStream(
@@ -420,22 +530,29 @@ export class SmartLayer {
         if (!streamStarted && chunk._started) {
           streamStarted = true;
         }
+        received += `${chunk.thought ?? ''}${chunk.content ?? ''}`;
         delete chunk._started;
         yield chunk;
       }
 
       this.healthRegistry.recordSuccess(modelId, Date.now() - reqStartTime, family);
     } catch (error: unknown) {
-      await this.handleStreamAttemptFailure(error, streamStarted, modelId, family, creds, options);
-    }
-  }
-
-  private handleStreamAttemptError(error: unknown, options?: SmartExecutionOptions): void {
-    if (typeof error === 'object' && error !== null && Reflect.get(error, '__streamStarted')) {
+      if (streamStarted && typeof error === 'object' && error !== null) {
+        Reflect.set(error, '__streamStarted', true);
+      }
       throw error;
-    }
-    if (options?.signal?.aborted) {
-      throw error;
+    } finally {
+      // Also reached when the consumer stops reading: what was received is billed. The answer
+      // is already delivered, so an exceeded budget only stops the next request.
+      if (streamStarted) {
+        await this.spendingControl.record({
+          modelId,
+          provider: family,
+          keyIndex: creds.keyIndex,
+          messages: request.messages,
+          content: received,
+        });
+      }
     }
   }
 
@@ -444,26 +561,27 @@ export class SmartLayer {
     options?: SmartExecutionOptions,
   ): AsyncIterable<StreamChunk & { usedModel?: string; usedProvider?: string }> {
     const budget = this.prepareExecutionBudget(request, options);
+    const limited = await this.applySpendingLimit(request, options);
+    const effectiveRequest = withRecipeTemperature(limited.request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
 
     for await (const candidate of this.iterateEligibleCandidates(budget)) {
-      attemptsCount++;
+      attemptsCount = candidate.attempt;
       try {
         yield* this.streamAttempt(
           candidate.modelId,
-          request,
-          options,
-          budget.recipe,
+          effectiveRequest,
+          limited.options,
+          this.recipeForNextAttempt(budget),
           candidate.creds,
           candidate.family,
         );
         return;
       } catch (error: unknown) {
-        this.handleStreamAttemptError(error, options);
+        if (hasStreamStarted(error)) throw error;
         lastError = error;
-      } finally {
-        candidate.releaseProbe();
+        await this.handleCandidateFailure(candidate, error, options);
       }
     }
 

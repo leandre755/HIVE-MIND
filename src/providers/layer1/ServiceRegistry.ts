@@ -32,7 +32,7 @@ const DEFAULT_RELIABILITY: ReliabilityDefaults = {
   max_attempts: 4,
   deadline_ms: 120000,
   per_attempt_timeout_ms: 45000,
-  minimum_throughput: 10,
+  minimum_throughput: 3,
   failure_ratio_threshold: 0.5,
 };
 

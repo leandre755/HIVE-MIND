@@ -68,7 +68,7 @@ export default {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(body),
-          signal: controller.signal,
+          signal: AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]),
         },
       );
 
@@ -92,7 +92,7 @@ export default {
       };
     } catch (err: unknown) {
       clearTimeout(timeoutId);
-      if (err instanceof Error && err.name === 'AbortError') {
+      if (controller.signal.aborted) {
         throw new Error('[Cloudflare] Timeout (90s)', { cause: err });
       }
       throw err;

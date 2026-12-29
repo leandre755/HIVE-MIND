@@ -87,8 +87,16 @@ describe('Layer 0 - Error Classification (classifyError.ts)', () => {
     expect(errInSec).toBeInstanceOf(RateLimitError);
     expect((errInSec as RateLimitError).retryAfterMs).toBe(10000);
 
-    const errInMs = classifyError({ status: 429, retryAfterHeader: '5000' });
-    expect((errInMs as RateLimitError).retryAfterMs).toBe(5000);
+    const anHour = classifyError({ status: 429, retryAfterHeader: '3600' });
+    expect((anHour as RateLimitError).retryAfterMs).toBe(3_600_000);
+
+    const inOneMinute = new Date(Date.now() + 60_000).toUTCString();
+    const dated = classifyError({ status: 429, retryAfterHeader: inOneMinute }) as RateLimitError;
+    expect(dated.retryAfterMs).toBeGreaterThan(55_000);
+    expect(dated.retryAfterMs).toBeLessThanOrEqual(60_000);
+
+    const unreadable = classifyError({ status: 429, retryAfterHeader: 'bientôt' });
+    expect((unreadable as RateLimitError).retryAfterMs).toBeUndefined();
   });
 
   it('classifies content filter / safety responses as ContentFilterError', () => {
