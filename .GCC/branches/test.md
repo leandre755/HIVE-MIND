@@ -1121,6 +1121,13 @@ Status: **VERIFIED WORKING**
 - Trois défauts introduits exprès (repli par `chat()`, original envoyé en `enforce`, réponse non masquée) font échouer les tests.
 - Non testé : un vrai fournisseur, une vraie base Supabase, un démarrage réel du bot.
 
+## 📅 Date: 2026-12-29 (Envois hors `chat()`, PR A7)
+
+- `egress.test.ts` : une ligne d'audit par service et par fournisseur essayé, texte des embeddings masqué, aucun contenu enregistré.
+- PostgreSQL 17 : script rejoué sur une base sans `kind`, puis une seconde fois ; 50 embeddings réussis ne changent pas la note de l'agent.
+- Deux défauts introduits exprès (masquage ignoré, secours OpenAI non masqué) font échouer les tests.
+- Non testé : de vrais fournisseurs et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

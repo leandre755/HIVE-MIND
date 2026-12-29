@@ -12,6 +12,7 @@ import { GeminiTTSAdapter } from '../../providers/adapters/geminiTTS.js';
 import { GttsTTSAdapter } from '../../providers/adapters/gttsTTS.js';
 import { GeminiLiveAdapter } from '../../providers/adapters/geminiLive.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { auditEgress } from '../evaluation/auditEgress.js';
 
 interface TTSModelConfig {
   provider: string;
@@ -66,6 +67,17 @@ interface Credentials {
   minimax?: string;
   gemini?: string;
   [key: string]: string | undefined;
+}
+
+function synthesizeAudited(
+  adapter: TTSAdapter,
+  provider: string,
+  text: string,
+  options: SynthesizeOptions,
+): Promise<SynthesizeResult> {
+  return auditEgress({ kind: 'speech', family: provider, model: options.model }, () =>
+    adapter.synthesize(text, options),
+  );
 }
 
 function stripInlineAudioTags(text: string): string {
@@ -160,7 +172,7 @@ export class VoiceProvider {
         model: canonicalModel,
       };
 
-      const result = await adapter.synthesize(text, synthesizeOptions);
+      const result = await synthesizeAudited(adapter, provider, text, synthesizeOptions);
 
       if (this.quotaManager) {
         await this.quotaManager.recordUsage(quotaProvider, canonicalModel, 0, selectedKeyIndex);
@@ -233,7 +245,7 @@ export class VoiceProvider {
     }
 
     try {
-      const result = await geminiAdapter.synthesize(text, {
+      const result = await synthesizeAudited(geminiAdapter, 'gemini', text, {
         ...options,
         voice: resolvedVoice || 'Aoede',
       });
@@ -275,7 +287,7 @@ export class VoiceProvider {
     const voice = availableVoices.includes(options.voice ?? '') ? options.voice : 'Aoede';
 
     try {
-      const result = await geminiAdapter.synthesize(cleanText, {
+      const result = await synthesizeAudited(geminiAdapter, 'gemini', cleanText, {
         model: geminiModel,
         voice,
         style: options.style,
@@ -353,7 +365,7 @@ export class VoiceProvider {
 
     try {
       const fallbackText = stripInlineAudioTags(cleanText);
-      const result = await gttsAdapter.synthesize(fallbackText || cleanText, {
+      const result = await synthesizeAudited(gttsAdapter, 'gtts', fallbackText || cleanText, {
         language: (options.language as string) ?? 'fr',
       });
 

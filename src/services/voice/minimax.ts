@@ -8,6 +8,7 @@ import { ensureFfmpegBinary } from '../../utils/ffmpegBinary.js';
 import { safeExistsSync, safeMkdirSync, safeWriteFile, safeUnlink } from '../../utils/safeFs.js';
 import { resolveTempDir } from '../../config/ConfigPathResolver.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { auditEgress } from '../evaluation/auditEgress.js';
 
 ensureFfmpegBinary();
 
@@ -81,32 +82,9 @@ export class MinimaxVoiceService {
     };
 
     try {
-      const response = await fetch(this.baseUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Minimax API Error (${response.status}): ${errorText}`);
-      }
-
-      const data: MinimaxResponse = (await response.json()) as MinimaxResponse;
-
-      if (data.base_resp && data.base_resp.status_code !== 0) {
-        throw new Error(`Minimax Error: ${data.base_resp.status_msg}`);
-      }
-
-      if (!data.data || !data.data.audio) {
-        throw new Error('Réponse invalide: pas de données audio');
-      }
-
-      const audioHex = data.data.audio;
-      const audioBuffer = Buffer.from(audioHex, 'hex');
+      const audioBuffer = await auditEgress({ kind: 'speech', family: 'minimax', model }, () =>
+        this.requestAudio(payload),
+      );
 
       const tempMp3Path = path.join(this.cacheDir, `temp_${Date.now()}.mp3`);
       await safeWriteFile(tempMp3Path, audioBuffer);
@@ -125,6 +103,34 @@ export class MinimaxVoiceService {
       console.error('❌ Erreur génération vocale Minimax:', extractErrorMessage(error));
       throw error;
     }
+  }
+
+  private async requestAudio(payload: object): Promise<Buffer> {
+    const response = await fetch(this.baseUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Minimax API Error (${response.status}): ${errorText}`);
+    }
+
+    const data: MinimaxResponse = (await response.json()) as MinimaxResponse;
+
+    if (data.base_resp && data.base_resp.status_code !== 0) {
+      throw new Error(`Minimax Error: ${data.base_resp.status_msg}`);
+    }
+
+    if (!data.data || !data.data.audio) {
+      throw new Error('Réponse invalide: pas de données audio');
+    }
+
+    return Buffer.from(data.data.audio, 'hex');
   }
 
   convertToOgg(inputPath: string, outputPath: string): Promise<string> {

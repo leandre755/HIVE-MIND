@@ -26,6 +26,12 @@ const KNOWN_FAILURES: readonly { pattern: RegExp; explanation: string }[] = [
       'Une table manque dans la base Supabase. Exécutez src/supabase/supabase_setup.sql.',
   },
   {
+    // La base ou l'API ne connaît pas une colonne ajoutée depuis.
+    pattern: /\bPGRST204\b|\b42703\b/,
+    explanation:
+      'Une colonne manque dans la base Supabase. Rejouez src/supabase/supabase_setup.sql.',
+  },
+  {
     pattern: /invalid[ _]api[ _]key|incorrect api key|\bPGRST30[1-3]\b|API key not valid/i,
     explanation: REFUSED_KEY,
   },

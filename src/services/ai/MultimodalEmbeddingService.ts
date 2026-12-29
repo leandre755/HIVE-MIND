@@ -16,6 +16,7 @@ import {
 import { randomUUID } from 'crypto';
 import { HierarchicalNSW } from 'hnswlib-node';
 import { resolveDataDir } from '../../config/ConfigPathResolver.js';
+import { auditEgress } from '../evaluation/auditEgress.js';
 
 // ─── Config ────────────────────────────────────────────────────────────
 
@@ -349,6 +350,16 @@ export class MultimodalEmbeddingService {
       return null;
     }
 
+    return auditEgress(
+      { kind: 'embedding', family: 'gemini', model: GEMINI_EMBEDDING_2_MODEL },
+      (mask) =>
+        this._requestEmbedding(
+          parts.map((part) => ('text' in part ? { text: mask(part.text) } : part)),
+        ),
+    );
+  }
+
+  private async _requestEmbedding(parts: GeminiPart[]): Promise<number[] | null> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_EMBEDDING_2_MODEL}:embedContent?key=${this.geminiKey}`;
 
     try {

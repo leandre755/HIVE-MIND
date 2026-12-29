@@ -16,6 +16,7 @@ const RECORD: EvaluationCallRecord = {
   agent_id: 'system',
   trace_id: '6f1c1c5e-0f0a-4a53-9c3e-1f1d8c1b2a02',
   chat_ref: null,
+  kind: 'chat',
   family: 'mistral',
   model: 'mistral-small-latest',
   status: 'success',
@@ -112,6 +113,8 @@ describe('EvaluationRepository', () => {
 
   it('accepte une clé qui peut lire la table', async () => {
     await expect(repository.verifyAccess()).resolves.toBeUndefined();
+    // Une base sans la colonne `kind` refuserait ensuite chaque lot.
+    expect(received[0].url).toContain('select=id%2Ckind');
   });
 
   it.each([

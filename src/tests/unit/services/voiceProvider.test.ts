@@ -8,8 +8,11 @@ const createTypedMock = <Args extends unknown[], Result>(
     ? jest.fn<(...args: Args) => Result>(impl)
     : jest.fn<(...args: Args) => Result>()) as unknown as TypedMock<Args, Result>;
 
-const safeReadFileSyncMock = createTypedMock<[string, string], string>();
 const actualSafeFs = await import('../../../utils/safeFs.js');
+// La configuration est lue pour de vrai à l'import ; chaque test fixe ensuite sa réponse.
+const safeReadFileSyncMock = createTypedMock<[string, BufferEncoding], string>((path, encoding) =>
+  actualSafeFs.safeReadFileSync(path, encoding),
+);
 
 jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
   ...actualSafeFs,

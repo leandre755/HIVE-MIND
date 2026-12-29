@@ -6,6 +6,8 @@ import type { MessageDelta } from './MessageHistory.js';
 import { storableMessages, storableObject } from './storableContent.js';
 
 export interface AuditedCall {
+  /** `chat` par défaut. */
+  readonly kind?: EvaluationCallRecord['kind'];
   readonly context: AgentContext;
   readonly status: EvaluationCallRecord['status'];
   readonly startedAt: Date;
@@ -35,6 +37,7 @@ export function buildCallRecord(
     agent_id: call.context.agent_id,
     trace_id: call.context.trace_id,
     chat_ref: call.context.chat_ref,
+    kind: call.kind ?? 'chat',
     family: call.family ?? null,
     model: call.model ?? null,
     status: call.status,

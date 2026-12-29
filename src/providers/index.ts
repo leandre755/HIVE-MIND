@@ -9,6 +9,7 @@ import { adapterRegistry } from './adapters/registry.js';
 // LLM classifier permanently disabled — category is now always
 // provided by the caller (e.g. category: 'AGENTIC') or defaults to AGENTIC.
 import { envResolver } from '../services/envResolver.js';
+import { auditEgress } from '../services/evaluation/auditEgress.js';
 import { evaluationInterceptor } from '../services/evaluation/EvaluationInterceptor.js';
 import {
   applyPromptCaching,
@@ -1136,14 +1137,8 @@ class ProviderRouter {
     }
 
     // 3. Exécuter
-    if (!adapter.embed) {
-      throw new Error(`L'adaptateur pour ${providerName} ne supporte pas la méthode embed`);
-    }
     try {
-      const result = await adapter.embed(text, {
-        apiKey,
-        model: modelId,
-      });
+      const result = await this._embedWith(adapter, providerName, text, { apiKey, model: modelId });
 
       // 4. Enregistrer usage
       if (quotaManager) {
@@ -1184,9 +1179,21 @@ class ProviderRouter {
 
     if (!adapter || !apiKey) throw new Error(`Fallback embedding ${providerName} indisponible`);
 
-    if (!adapter.embed) throw new Error(`Provider embedding ${providerName} ne supporte pas embed`);
-    const result = await adapter.embed(text, { apiKey, model: modelId });
-    return result;
+    return this._embedWith(adapter, providerName, text, { apiKey, model: modelId });
+  }
+
+  private async _embedWith(
+    adapter: RegisteredAdapter,
+    family: string,
+    text: string | string[],
+    options: { apiKey: string; model: string },
+  ): Promise<AdapterEmbedResult> {
+    const { embed } = adapter;
+    if (!embed) throw new Error(`L'adaptateur pour ${family} ne supporte pas la méthode embed`);
+    return auditEgress({ kind: 'embedding', family, model: options.model }, (mask) => {
+      const masked = Array.isArray(text) ? text.map(mask) : mask(text);
+      return embed.call(adapter, masked, options);
+    });
   }
 
   /**

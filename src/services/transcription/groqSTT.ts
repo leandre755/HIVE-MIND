@@ -4,6 +4,7 @@
 
 import { safeCreateReadStream } from '../../utils/safeFs.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { auditEgress } from '../evaluation/auditEgress.js';
 
 interface GroqConfig {
   model?: string;
@@ -40,12 +41,16 @@ export class GroqTranscriptionService {
 
       console.log(`[Groq] Transcription démarrage: ${filePath} (${model})`);
 
-      const transcription = await groq.audio.transcriptions.create({
-        file: safeCreateReadStream(filePath),
-        model,
-        language: this.config.language || 'fr',
-        response_format: 'json',
-      });
+      const transcription = await auditEgress(
+        { kind: 'transcription', family: 'groq', model },
+        async () =>
+          groq.audio.transcriptions.create({
+            file: safeCreateReadStream(filePath),
+            model,
+            language: this.config.language || 'fr',
+            response_format: 'json',
+          }),
+      );
 
       return transcription.text;
     } catch (error: unknown) {
