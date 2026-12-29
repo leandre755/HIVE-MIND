@@ -23,6 +23,8 @@ export const AppConfigSchema = z.object({
     .object({
       mode: z.enum(['off', 'observe', 'enforce']).default('off'),
       allowlist: z.array(z.string()).default([]),
+      secret_tools: z.array(z.string()).optional(),
+      placeholder_ttl_days: z.number().positive().optional(),
       retention: z
         .object({
           content_days: z.number().int().positive(),

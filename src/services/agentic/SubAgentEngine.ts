@@ -17,6 +17,7 @@ import { limitToolResult, resultLimitPerCall } from '../toolResults/limitToolRes
 
 import { extractErrorMessage } from '../../utils/errorMessages.js';
 import { runAsAgent } from '../evaluation/agentContext.js';
+import { sensitiveDataRules } from '../evaluation/sensitiveDataRules.js';
 
 const MAX_BATCH_CHARS = 100_000;
 
@@ -78,7 +79,7 @@ function buildFreshHistory(config: SubAgentConfig, task: string): SubAgentMessag
   return [
     {
       role: 'system',
-      content: `${config.systemPrompt}\n\n${TOOL_USE_GUIDELINES}\n${ERROR_HANDLING_RULES}\n${FEW_SHOT_EXAMPLES}\n\nRÈGLES STRICTES:\n- Explore tes outils pour trouver ou construire la réponse.\n- Ta mission est de répondre à l'instruction de l'utilisateur de manière la plus détaillée possible.\n- Ne dépasse pas ${config.maxIterations} itérations.\n- Ton rapport final doit être riche et actionnable directement par l'agent principal.`,
+      content: `${config.systemPrompt}\n${sensitiveDataRules()}\n${TOOL_USE_GUIDELINES}\n${ERROR_HANDLING_RULES}\n${FEW_SHOT_EXAMPLES}\n\nRÈGLES STRICTES:\n- Explore tes outils pour trouver ou construire la réponse.\n- Ta mission est de répondre à l'instruction de l'utilisateur de manière la plus détaillée possible.\n- Ne dépasse pas ${config.maxIterations} itérations.\n- Ton rapport final doit être riche et actionnable directement par l'agent principal.`,
     },
     {
       role: 'user',

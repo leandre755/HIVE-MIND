@@ -194,7 +194,9 @@ describe('SensitiveVault : jetons et réinsertion', () => {
   it('réinsère aussi les secrets dans les arguments d’outils, en JSON valide', () => {
     const vault = new SensitiveVault();
     vault.scrub(PEM);
-    const restored = vault.restoreToolArguments('{"key":"[[HM_SECRET_1]]"}');
+    const restored = vault.restoreToolArguments('{"key":"[[HM_SECRET_1]]"}', {
+      withSecrets: true,
+    });
     expect(JSON.parse(restored)).toEqual({ key: PEM });
   });
 
@@ -267,7 +269,9 @@ describe('scrubMessages', () => {
     const serialized = JSON.stringify({ path: 'cle.pem', key: PEM });
     const [masked] = scrubMessages([{ role: 'assistant', content: serialized }], vault);
     expect(masked?.content).toBe('{"path":"cle.pem","key":"[[HM_SECRET_1]]"}');
-    expect(vault.restoreToolArguments(masked?.content ?? '')).toBe(serialized);
+    expect(vault.restoreToolArguments(masked?.content ?? '', { withSecrets: true })).toBe(
+      serialized,
+    );
   });
 
   it('produit le même début masqué quand l’historique s’allonge', () => {

@@ -1,6 +1,7 @@
 import { DETECTORS, type Detector, type SensitiveKind } from './detectors.js';
+import { releasedSecrets } from './releasedSecrets.js';
 
-const PLACEHOLDER = /\[\[HM_(SECRET|JID|EMAIL|IBAN|CARD|PHONE)_\d+\]\]/g;
+export const PLACEHOLDER = /\[\[HM_(SECRET|JID|EMAIL|IBAN|CARD|PHONE)_[0-9a-f]+\]\]/g;
 const JSON_LITERAL = /"(?:[^"\\]|\\.)*"\s*:?|-?\d[\d.eE+-]*|\}/g;
 const GROUP_SEPARATOR = /[ \u00a0\u202f.-]/;
 /** Un numéro de téléphone compte au moins 9 chiffres. */
@@ -35,16 +36,28 @@ function findConfirmed(match: string, confirm: Detector['confirm']): string | un
   return undefined;
 }
 
+/** Ce qui relie le coffre à sa conversation. */
+export interface VaultMemory {
+  readonly nameOf: (value: string) => string;
+  /** Jeton → valeur, pour les jetons des appels précédents. */
+  readonly known: ReadonlyMap<string, string>;
+}
+
 /**
- * Correspondance valeur ↔ jeton d'UN appel. Vit en mémoire le temps de l'appel :
- * jamais journalisée, jamais persistée, jamais partagée entre deux appels.
+ * Correspondance valeur ↔ jeton d'un appel, jamais journalisée. Sans `memory`, les jetons sont
+ * numérotés et ne valent que pour cet appel.
  */
 export class SensitiveVault {
   private readonly tokenByValue = new Map<string, string>();
   private readonly valueByToken = new Map<string, string>();
   private readonly countByKind = new Map<SensitiveKind, number>();
 
-  constructor(private readonly allowlist: ReadonlySet<string> = new Set()) {}
+  constructor(
+    private readonly allowlist: ReadonlySet<string> = new Set(),
+    private readonly memory?: VaultMemory,
+  ) {
+    for (const [token, value] of memory?.known ?? []) this.valueByToken.set(token, value);
+  }
 
   /**
    * Un JSON est masqué valeur par valeur : il reste lisible par les adapters, et le coffre
@@ -84,12 +97,22 @@ export class SensitiveVault {
     );
   }
 
-  /** Arguments d'outil sérialisés en JSON : la valeur est échappée avant réinsertion. */
-  restoreToolArguments(serialized: string): string {
-    return serialized.replace(PLACEHOLDER, (token) => {
+  /**
+   * Arguments d'outil sérialisés en JSON : la valeur est échappée avant réinsertion. Un secret
+   * n'est remis qu'à un outil autorisé, et reste ensuite masqué partout où il réapparaît.
+   */
+  restoreToolArguments(serialized: string, { withSecrets }: { withSecrets: boolean }): string {
+    return serialized.replace(PLACEHOLDER, (token, kind: string) => {
       const value = this.valueByToken.get(token);
-      return value === undefined ? token : JSON.stringify(value).slice(1, -1);
+      const isSecret = kind === 'SECRET';
+      if (value === undefined || (isSecret && !withSecrets)) return token;
+      if (isSecret) releasedSecrets.add(value);
+      return JSON.stringify(value).slice(1, -1);
     });
+  }
+
+  entries(): [token: string, value: string][] {
+    return [...this.valueByToken];
   }
 
   /** Seule information auditable : combien, de quel type. */
@@ -105,9 +128,21 @@ export class SensitiveVault {
   }
 
   private scrubPlain(text: string): string {
-    // Un jeton écrit d'avance dans un message désignerait la donnée d'un autre.
-    const neutralized = text.replaceAll('[[HM_', '[[HM-');
-    return DETECTORS.reduce((cleaned, detector) => this.maskKind(cleaned, detector), neutralized);
+    // Un numéro se devine : un jeton écrit d'avance désignerait la donnée d'un autre.
+    const neutralized = text.replace(PLACEHOLDER, (token) =>
+      this.memory?.known.has(token) ? token : token.replace('[[HM_', '[[HM-'),
+    );
+    const withoutReleased = releasedSecrets
+      .all()
+      .reduce((cleaned, value) => this.maskExact(cleaned, value), neutralized);
+    return DETECTORS.reduce(
+      (cleaned, detector) => this.maskKind(cleaned, detector),
+      withoutReleased,
+    );
+  }
+
+  private maskExact(text: string, secret: string): string {
+    return text.includes(secret) ? text.replaceAll(secret, this.tokenFor('SECRET', secret)) : text;
   }
 
   private maskKind(text: string, { kind, pattern, confirm }: Detector): string {
@@ -135,7 +170,7 @@ export class SensitiveVault {
     const known = this.tokenByValue.get(value);
     if (known !== undefined) return known;
     const rank = (this.countByKind.get(kind) ?? 0) + 1;
-    const token = `[[HM_${kind}_${rank}]]`;
+    const token = `[[HM_${kind}_${this.memory?.nameOf(value) ?? rank}]]`;
     this.countByKind.set(kind, rank);
     this.tokenByValue.set(value, token);
     this.valueByToken.set(token, value);

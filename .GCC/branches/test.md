@@ -1121,6 +1121,13 @@ Status: **VERIFIED WORKING**
 - Trois défauts introduits exprès (repli par `chat()`, original envoyé en `enforce`, réponse non masquée) font échouer les tests.
 - Non testé : un vrai fournisseur, une vraie base Supabase, un démarrage réel du bot.
 
+## 📅 Date: 2026-12-29 (Coffre des données masquées par conversation)
+
+- `conversationVault.test.ts`, `sensitiveDataRules.test.ts` : jeton stable quand l'historique raccourcit, donnée retrouvée quand il n'en reste que le jeton, jeton d'une autre conversation refusé, valeurs chiffrées, panne et lenteur du stockage, secret refusé aux outils non autorisés, consigne intacte après masquage.
+- Quatre défauts introduits exprès (secret remis à tout outil, secret nu non remasqué, valeur chiffrée non liée à son jeton, outil d'envoi autorisé) font échouer les tests. Un cinquième, la clé Redis commune à deux conversations, reste sans effet : chaque conversation a sa clé de chiffrement.
+- Trouvé en chemin : `BashTool` recopiait la commande, secret compris, dans la conversation et le journal. Corrigé.
+- Non testé : un vrai serveur Redis, un vrai modèle qui lit la consigne.
+
 ## 📅 Date: 2026-12-29 (Budgets du jour et du mois)
 
 - `spendingBudget.test.ts`, `budgetPause.test.ts` : remise à zéro à minuit et le 1er du mois, heure locale ; dépenses retrouvées après un redémarrage ; panne de Redis rattrapée ; branchement réel du conteneur et du démarrage.

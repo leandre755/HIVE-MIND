@@ -147,10 +147,11 @@ describe('chat() audité', () => {
     await startEvaluation();
     expect(log).toHaveBeenCalledWith('[Audit] Actif en mode enforce.');
     expect(warn).not.toHaveBeenCalled();
-    answering.mockResolvedValue({
-      content: 'Envoyé à [[HM_EMAIL_1]]',
+    const placeholder = /\[\[HM_EMAIL_[0-9a-f]{12}\]\]/;
+    answering.mockImplementation(async (sent) => ({
+      content: `Envoyé à ${placeholder.exec(JSON.stringify(sent))?.[0]}`,
       usage: { prompt_tokens: 1_000, completion_tokens: 100 },
-    });
+    }));
 
     const response = await runInNewTrace('hive_main', '221770000000@s.whatsapp.net', () =>
       providerRouter.chat(MESSAGES, { family: FAMILIES[0] }),
@@ -170,8 +171,8 @@ describe('chat() audité', () => {
       tokens_in: 1_000,
       tokens_out: 100,
       redactions: { EMAIL: 1 },
-      request_delta: [{ role: 'user', content: 'Écris à [[HM_EMAIL_1]]' }],
-      response: { content: 'Envoyé à [[HM_EMAIL_1]]' },
+      request_delta: [{ role: 'user', content: expect.stringMatching(placeholder) }],
+      response: { content: expect.stringMatching(placeholder) },
     });
     expect(calls[0]?.chat_ref).toMatch(/^[0-9a-f]{64}$/);
     expect(calls[0]?.cost_usd).toBeGreaterThan(0);

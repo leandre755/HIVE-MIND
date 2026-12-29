@@ -14,6 +14,7 @@ import {
 } from './interface.js';
 import type { ServiceContainer } from '../ServiceContainer.js';
 import type { MessageData, BotEvent, UniversalResponse } from '../types/BotTypes.js';
+import { releasedSecrets } from '../../services/evaluation/armor/releasedSecrets.js';
 import { resolveAgentFile } from '../../config/workspacePaths.js';
 
 /**
@@ -275,7 +276,11 @@ export class TransportManager {
     options: SendTextOptions = {},
     sourceChannel?: string,
   ) {
-    return this._requireTransport(sourceChannel).sendText(channelId, text, options);
+    return this._requireTransport(sourceChannel).sendText(
+      channelId,
+      releasedSecrets.hideIn(text),
+      options,
+    );
   }
 
   async sendUniversalResponse(
@@ -286,7 +291,11 @@ export class TransportManager {
   ) {
     return this._requireTransport(sourceChannel).sendUniversalResponse(
       channelId,
-      response,
+      {
+        ...response,
+        markdown: releasedSecrets.hideIn(response.markdown),
+        plainText: response.plainText && releasedSecrets.hideIn(response.plainText),
+      },
       options,
     );
   }

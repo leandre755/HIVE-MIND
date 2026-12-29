@@ -44,6 +44,11 @@ export function runAsAgent<T>(
  * successifs. Sans clé, aucune empreinte plutôt qu'une empreinte réversible.
  */
 export function hashChatId(chatId: string): string | null {
-  const key = stripQuotes(process.env.EVALUATION_HASH_KEY ?? '');
+  const key = evaluationHashKey();
   return key ? createHmac('sha256', key).update(chatId).digest('hex') : null;
+}
+
+/** Vide si la clé n'est pas fournie. */
+export function evaluationHashKey(): string {
+  return stripQuotes(process.env.EVALUATION_HASH_KEY ?? '');
 }
