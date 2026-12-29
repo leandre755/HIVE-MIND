@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describeError } from '../../../utils/errorMessages.js';
+import type { AgentAssessment, AgentWindowStats } from '../governance/assessAgent.js';
 
 /** Une ligne de `public.evaluation_calls`. Tout contenu y est déjà masqué. */
 export interface EvaluationCallRecord {
@@ -36,12 +37,19 @@ export interface EvaluationEventRecord {
   readonly detail: string | null;
 }
 
+/** Une ligne de `public.evaluation_scores`. */
+export interface EvaluationScoreRecord extends AgentAssessment {
+  readonly id: string;
+  readonly window_start: string;
+  readonly window_end: string;
+}
+
 const CALLS_TABLE = 'evaluation_calls';
 const EVENTS_TABLE = 'evaluation_events';
 const PERMISSION_DENIED = '42501';
 const DEFAULT_TIMEOUT_MS = 5_000;
-/** La purge parcourt toute la table : elle a droit à plus de temps qu'une écriture. */
-const PURGE_TIMEOUT_MS = 60_000;
+/** Purge et statistiques parcourent les tables : elles ont droit à plus de temps. */
+const SCAN_TIMEOUT_MS = 60_000;
 
 export interface PurgeResult {
   /** Appels dont le contenu a été vidé ; leurs métadonnées restent. */
@@ -90,10 +98,31 @@ export class EvaluationRepository {
     if (error) throw toError(error, status);
   }
 
+  async agentStats(start: Date, end: Date): Promise<AgentWindowStats[]> {
+    const { data, error, status } = await this.client
+      .rpc('evaluation_agent_stats', {
+        window_start: start.toISOString(),
+        window_end: end.toISOString(),
+      })
+      .abortSignal(AbortSignal.timeout(SCAN_TIMEOUT_MS));
+    if (error) throw toError(error, status);
+    return data as AgentWindowStats[];
+  }
+
+  /** Une fenêtre déjà notée est gardée : une recommandation peut s'y référer. */
+  async insertScores(records: readonly EvaluationScoreRecord[]): Promise<void> {
+    if (records.length === 0) return;
+    const { error, status } = await this.client
+      .from('evaluation_scores')
+      .upsert([...records], { onConflict: 'agent_id,window_start', ignoreDuplicates: true })
+      .abortSignal(AbortSignal.timeout(this.timeoutMs));
+    if (error) throw toError(error, status);
+  }
+
   async purge(contentDays: number, metadataDays: number): Promise<PurgeResult> {
     const { data, error, status } = await this.client
       .rpc('purge_evaluation_data', { content_days: contentDays, metadata_days: metadataDays })
-      .abortSignal(AbortSignal.timeout(PURGE_TIMEOUT_MS));
+      .abortSignal(AbortSignal.timeout(SCAN_TIMEOUT_MS));
     if (error) throw toError(error, status);
     const [result] = data as PurgeResult[];
     return result;

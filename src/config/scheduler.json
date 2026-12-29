@@ -120,6 +120,13 @@
       "comment": "Durées dans config.json, clé evaluation.retention"
     },
     {
+      "name": "agentGovernance",
+      "description": "Note chaque agent sur ses dernières 24 heures et signale les anomalies",
+      "cron": "5 * * * *",
+      "enabled": true,
+      "comment": "Exécuté 5 minutes après chaque heure"
+    },
+    {
       "name": "consciousPulse",
       "description": "True Heartbeat: Watchdog des actions en cours et relance du réveil.",
       "cron": "*/5 * * * *",

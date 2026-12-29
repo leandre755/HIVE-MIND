@@ -188,6 +188,10 @@ export class SchedulerHandler {
         await this._handleEvaluationRetention();
         break;
 
+      case 'agentGovernance':
+        await this._handleAgentGovernance();
+        break;
+
       case 'consciousPulse':
         await this._handleConsciousPulse();
         break;
@@ -701,6 +705,32 @@ ${textToAnalyze}
       console.log(`[Scheduler] Audits : ${purged.emptied} vidés, ${purged.deleted} supprimés.`);
     } catch (e: unknown) {
       console.error('[Scheduler] Erreur evaluationRetention:', getErrorMessage(e));
+    }
+  }
+
+  async _handleAgentGovernance() {
+    if (!db.client) {
+      console.log('[Scheduler] agentGovernance ignoré : Supabase non configuré.');
+      return;
+    }
+    try {
+      const [{ EvaluationRepository }, { assessAllAgents, describeAssessment }, { auditTrail }] =
+        await Promise.all([
+          import('../../services/evaluation/audit/EvaluationRepository.js'),
+          import('../../services/evaluation/governance/GovernanceJob.js'),
+          import('../../services/evaluation/audit/AuditTrail.js'),
+        ]);
+      const flagged = await assessAllAgents(new EvaluationRepository(db.client), new Date());
+      for (const assessment of flagged) {
+        console.warn(`[Gouvernance] ${describeAssessment(assessment)}`);
+      }
+      if (auditTrail.lostRecords > 0) {
+        console.warn(
+          `[Gouvernance] Audit incomplet : ${auditTrail.lostRecords} ligne(s) perdue(s) depuis le démarrage.`,
+        );
+      }
+    } catch (e: unknown) {
+      console.error('[Scheduler] Erreur agentGovernance:', getErrorMessage(e));
     }
   }
 
