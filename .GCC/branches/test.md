@@ -1026,6 +1026,12 @@ Status: **VERIFIED WORKING**
 - Bug trouvé et corrigé : un essai lancé juste avant le délai global pouvait le dépasser de 45 s.
 - Non testé : un appel réel. `SmartLayer` ne reçoit encore aucun trafic.
 
+## 📅 Date: 2026-12-29 (Clés et quotas de SmartLayer, PR M3)
+
+- `smartLayerCredentials.test.ts` : quota refusé, quota illisible, clé suivante après un 429, durée annoncée, streaming.
+- Bug trouvé et corrigé : un `Retry-After` de 3600 secondes était lu comme 3,6 secondes, et une date était ignorée.
+- Non testé : un vrai 429, un vrai Redis.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

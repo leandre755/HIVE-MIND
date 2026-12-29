@@ -23,12 +23,14 @@ export interface RawErrorInfo {
   retryAfterHeader?: string | number | null;
 }
 
+/** RFC 9110: a number of seconds, or an HTTP date. */
 function parseRetryAfter(retryAfterHeader?: string | number | null): number | undefined {
   if (retryAfterHeader === undefined || retryAfterHeader === null || retryAfterHeader === '')
     return undefined;
-  const parsed = Number(retryAfterHeader);
-  if (Number.isNaN(parsed) || parsed < 0) return undefined;
-  return parsed > 1000 ? parsed : parsed * 1000;
+  const seconds = Number(retryAfterHeader);
+  if (!Number.isNaN(seconds)) return seconds < 0 ? undefined : seconds * 1000;
+  const date = Date.parse(String(retryAfterHeader));
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
 function extractProviderCode(body?: unknown): string {
