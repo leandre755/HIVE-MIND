@@ -467,7 +467,9 @@ describe('PermissionManager - Bash Command Security (Redirections & Navigation)'
     });
 
     it('allows cd inside sandbox without permission', () => {
-      const result = pm.validateBashCommand(`cd ${pm.sandboxDir}/src`);
+      // Bash lit `\` comme un échappement : un chemin Windows s'y écrit avec des `/`.
+      const sandboxPath = pm.sandboxDir.replaceAll('\\', '/');
+      const result = pm.validateBashCommand(`cd ${sandboxPath}/src`);
       expect(result.result).toBe(true);
       expect(result.requiresPermission).toBe(false);
     });
