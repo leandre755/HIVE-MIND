@@ -31,6 +31,7 @@ import { extractNumericId, jidMatch } from '../utils/jidHelper.js';
 
 // DTC Refactor: Inclusion du ServiceContainer
 import { container } from './ServiceContainer.js';
+import { budgetPauseMessage } from './budgetPauseMessage.js';
 import type { MessageData, BotEvent } from './types/BotTypes.js';
 
 // Group Manager (filtrage hybride)
@@ -140,10 +141,19 @@ const persona: { name: string; role: string; interests: string[] } = {
 /**
  * Noyau principal du bot
  */
+/** Absent quand le démarrage est incomplet. */
+function activeFinOps() {
+  return container.has('runtime') ? container.get('runtime').finOps : null;
+}
+
+function exhaustedBudgetMessage(): string {
+  return budgetPauseMessage(activeFinOps()?.exhaustedPeriod() ?? null);
+}
+
 function failedTurnMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('BUDGET_EXCEEDED')) {
-    return '⚠️ **Budget de session épuisé.** Pour protéger ton portefeuille, je me mets en pause. Relance-moi pour une nouvelle session.';
+    return exhaustedBudgetMessage();
   }
   if (message.includes('AGENT_BLOCKED')) {
     return "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
@@ -481,6 +491,8 @@ export class BotCore {
       } else {
         startupDisplay.error('redis', redisHealth.error || `Status: ${redisHealth.status}`);
       }
+      // Avant le premier appel payant : un budget déjà épuisé doit le rester après un redémarrage.
+      await activeFinOps()?.loadSpending();
     } catch (e: unknown) {
       startupDisplay.error('redis', e instanceof Error ? e.message : String(e));
     }
@@ -2280,7 +2292,7 @@ RULES:
 
       if (chatRes.budgetExhausted || !chatRes.response) {
         console.error('[FinOps] 🚨 Budget global épuisé, arrêt de la boucle ReAct.');
-        finalResponse = "⚠️ Le budget global de cette session est épuisé. Je m'arrête ici.";
+        finalResponse = exhaustedBudgetMessage();
         break;
       }
 

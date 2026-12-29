@@ -10,6 +10,11 @@
     "_INSTRUCTIONS_": "Mode: 'restricted' = transcrit seulement si quoted reply au bot | 'full' = transcrit tout. Les variantes de nom sont générées automatiquement depuis persona/profile.json",
     "mode": "restricted"
   },
+  "budget": {
+    "_INSTRUCTIONS_": "Dépense maximale en dollars. daily_usd repart de zéro chaque jour à minuit, monthly_usd le 1er du mois, au fuseau horaire de scheduler.json. Le premier atteint met le bot en pause.",
+    "daily_usd": 2,
+    "monthly_usd": 20
+  },
   "evaluation": {
     "_INSTRUCTIONS_": "Mode: 'off' = éteint | 'observe' = audite une copie masquée des appels | 'enforce' = le fournisseur ne reçoit que la copie masquée. allowlist: valeurs à ne jamais masquer.",
     "mode": "off",

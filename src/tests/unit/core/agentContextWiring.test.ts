@@ -109,7 +109,7 @@ describe('Identité de l’agent pendant un tour', () => {
 
   it.each([
     ["AGENT_BLOCKED: l'agent hive_main est suspendu", 'suspendu par l’administrateur'],
-    ['BUDGET_EXCEEDED: dépassé', 'Budget de session épuisé'],
+    ['BUDGET_EXCEEDED: dépassé', 'Budget du jour épuisé'],
     ['autre panne', 'j’ai bugué'],
   ])('explique à l’utilisateur un tour arrêté par « %s »', async (failure, expected) => {
     recordTurn(undefined);

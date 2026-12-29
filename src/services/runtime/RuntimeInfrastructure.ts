@@ -15,6 +15,7 @@ import { eventBus, BotEvents } from '../../core/events.js';
 import type { AgentBlueprint } from '../../core/blueprint/AgentBlueprint.js';
 import { enforceFormat } from '../../utils/ResponseFormatEnforcer.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { SpendingBudget, type BudgetPeriod } from './SpendingBudget.js';
 
 const localDirname = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(localDirname, '..', '..', 'persona', 'prompts', 'system.md');
@@ -96,7 +97,6 @@ interface UsageRecord {
   readonly inputCost: number;
   readonly outputCost: number;
   readonly totalCost: number;
-  readonly sessionTotal: number;
   readonly budgetSafe: boolean;
 }
 
@@ -130,17 +130,12 @@ interface ToolDefinition {
 
 /**
  * 1. RuntimeFinOps
- * Replaces CostTracker. Tracks session budget and handles emergency Kill Switch.
+ * Replaces CostTracker. Tracks the daily and monthly budgets and handles emergency Kill Switch.
  */
 export class RuntimeFinOps {
   private readonly pricing: PricingConfig;
-  private currentSessionCost: number = 0;
-  private readonly maxSessionBudget: number;
-  private readonly sessionStartTime: number = Date.now();
 
-  constructor(maxBudget: number = 2.0) {
-    this.maxSessionBudget = maxBudget;
-
+  constructor(private readonly budget: SpendingBudget = new SpendingBudget()) {
     let pricingPath: string | undefined;
     try {
       pricingPath = resolveConfigPath('pricing.json');
@@ -173,24 +168,27 @@ export class RuntimeFinOps {
     const outputCost = (completionTokens / 1_000_000) * rates.output;
     const totalCost = inputCost + outputCost;
 
-    this.currentSessionCost += totalCost;
+    this.budget.add(totalCost);
 
-    const budgetSafe = this.currentSessionCost <= this.maxSessionBudget;
+    const { limits } = this.budget;
+    const spent = this.budget.spentUsd();
+    const budgetSafe = spent.day <= limits.daily_usd && spent.month <= limits.monthly_usd;
 
     if (totalCost > 0) {
       console.log(
-        `[FinOps] 💸 Coût requête: $${totalCost.toFixed(5)} (${modelId}) | Session: $${this.currentSessionCost.toFixed(4)} / $${this.maxSessionBudget.toFixed(2)}`,
+        `[FinOps] 💸 Coût requête: $${totalCost.toFixed(5)} (${modelId}) | Jour: $${spent.day.toFixed(4)} / $${limits.daily_usd.toFixed(2)} | Mois: $${spent.month.toFixed(4)} / $${limits.monthly_usd.toFixed(2)}`,
       );
     }
 
     if (!budgetSafe) {
       console.error(
-        `[FinOps] 🚨 KILL SWITCH ! Budget dépassé ($${this.currentSessionCost.toFixed(2)} > $${this.maxSessionBudget})`,
+        `[FinOps] 🚨 KILL SWITCH ! Budget dépassé (jour: $${spent.day.toFixed(2)} / $${limits.daily_usd}, mois: $${spent.month.toFixed(2)} / $${limits.monthly_usd})`,
       );
       eventBus.publish(BotEvents.SYSTEM_ERROR, {
         type: 'BUDGET_EXCEEDED',
-        sessionCost: this.currentSessionCost,
-        maxBudget: this.maxSessionBudget,
+        period: this.budget.exhaustedPeriod(),
+        spent,
+        limits,
       });
     }
 
@@ -201,7 +199,6 @@ export class RuntimeFinOps {
       inputCost,
       outputCost,
       totalCost,
-      sessionTotal: this.currentSessionCost,
       budgetSafe,
     };
   }
@@ -212,25 +209,21 @@ export class RuntimeFinOps {
    * On utilise une courbe exponentielle pour que la "panique" monte vite à la fin.
    */
   public calculateLambda(): number {
-    const usageRatio = this.currentSessionCost / this.maxSessionBudget;
-    return Math.pow(Math.min(usageRatio, 1.0), 4);
+    return Math.pow(Math.min(this.budget.usageRatio(), 1.0), 4);
   }
 
-  public getSessionCost(): number {
-    return this.currentSessionCost;
+  /** Reprend les dépenses du jour et du mois enregistrées avant ce démarrage. */
+  public async loadSpending(): Promise<void> {
+    await this.budget.synchronize();
   }
 
-  public getSessionDuration(): number {
-    return Date.now() - this.sessionStartTime;
+  /** Période dont le budget est atteint, ou `null` s'il reste de quoi appeler un modèle. */
+  public exhaustedPeriod(): BudgetPeriod | null {
+    return this.budget.exhaustedPeriod();
   }
 
-  public formatSummary(): string {
-    const durationSec = Math.round(this.getSessionDuration() / 1000);
-    return `💰 Session: $${this.currentSessionCost.toFixed(4)} | Durée: ${durationSec}s | Budget: $${this.maxSessionBudget.toFixed(2)} | λ: ${this.calculateLambda().toFixed(2)}`;
-  }
-
-  public reset(): void {
-    this.currentSessionCost = 0;
+  public getSpending(): Record<BudgetPeriod, number> {
+    return this.budget.spentUsd();
   }
 }
 
@@ -618,8 +611,8 @@ export class AIRuntimeInfrastructure {
   public readonly sentinel: RuntimeSentinel;
   public readonly ralph: RalphController;
 
-  constructor(maxBudget?: number) {
-    this.finOps = new RuntimeFinOps(maxBudget);
+  constructor(budget?: SpendingBudget) {
+    this.finOps = new RuntimeFinOps(budget);
     this.sentinel = new RuntimeSentinel();
     this.ralph = new RalphController();
   }

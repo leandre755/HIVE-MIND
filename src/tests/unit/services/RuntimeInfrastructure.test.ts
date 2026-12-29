@@ -17,7 +17,11 @@ jest.unstable_mockModule('../../../providers/index.js', () => ({
 
 const { AIRuntimeInfrastructure } =
   await import('../../../services/runtime/RuntimeInfrastructure.js');
+const { SpendingBudget } = await import('../../../services/runtime/SpendingBudget.js');
 const { providerRouter } = await import('../../../providers/index.js');
+
+const budgetOf = (daily_usd: number) =>
+  new SpendingBudget({ daily_usd, monthly_usd: daily_usd * 10 });
 
 function withPricingConfig(
   content: string,
@@ -31,7 +35,7 @@ function withPricingConfig(
   process.env.HIVE_CONFIG_PRICING_JSON = pricingPath;
 
   try {
-    const customRuntime = new AIRuntimeInfrastructure(50.0);
+    const customRuntime = new AIRuntimeInfrastructure(budgetOf(50));
     fn(customRuntime);
   } finally {
     if (prevPricing !== undefined) {
@@ -49,21 +53,33 @@ function withPricingConfig(
 
 describe('AIRuntimeInfrastructure', () => {
   let runtime: InstanceType<typeof AIRuntimeInfrastructure>;
+  let budget: InstanceType<typeof SpendingBudget>;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    runtime = new AIRuntimeInfrastructure(1.0); // max budget $1.0
+    budget = budgetOf(1);
+    runtime = new AIRuntimeInfrastructure(budget);
   });
 
   describe('RuntimeFinOps', () => {
     it('should correctly initialize budget and track usage', () => {
       const usage = runtime.finOps.recordUsage('gemini/gemini-2.5-flash', 1000000, 1000000); // 1M tokens each
       expect(usage.totalCost).toBeGreaterThan(0);
-      expect(runtime.finOps.getSessionCost()).toBe(usage.totalCost);
+      expect(runtime.finOps.getSpending().day).toBeCloseTo(usage.totalCost, 9);
+      expect(runtime.finOps.exhaustedPeriod()).toBeNull();
     });
 
     it('should trigger kill switch when budget is exceeded', () => {
       const usage = runtime.finOps.recordUsage('gemini/gemini-2.5-flash', 50000000, 50000000); // 50M tokens each
+      expect(usage.budgetSafe).toBe(false);
+      expect(runtime.finOps.exhaustedPeriod()).toBe('month');
+    });
+
+    it('should trigger kill switch on the monthly budget alone', () => {
+      const monthly = new AIRuntimeInfrastructure(
+        new SpendingBudget({ daily_usd: 1_000, monthly_usd: 0.01 }),
+      );
+      const usage = monthly.finOps.recordUsage('gemini/gemini-2.5-flash', 1_000_000, 1_000_000);
       expect(usage.budgetSafe).toBe(false);
     });
 
@@ -72,18 +88,17 @@ describe('AIRuntimeInfrastructure', () => {
       expect(runtime.finOps.calculateLambda()).toBe(0);
 
       // Record some usage: let's record enough to consume 50% of the budget ($0.50)
-      const finOpsInternals = runtime.finOps as unknown as { currentSessionCost: number };
-      finOpsInternals.currentSessionCost = 0.5; // budget is 1.0
+      budget.add(0.5); // budget is 1.0
 
       // At 50% usage: (0.5)^4 = 0.0625
       expect(runtime.finOps.calculateLambda()).toBeCloseTo(0.0625, 4);
 
       // At 100% usage: (1.0)^4 = 1.0
-      finOpsInternals.currentSessionCost = 1.0;
+      budget.add(0.5);
       expect(runtime.finOps.calculateLambda()).toBe(1.0);
 
       // Beyond 100% usage, lambda is capped at 1.0
-      finOpsInternals.currentSessionCost = 2.0;
+      budget.add(1);
       expect(runtime.finOps.calculateLambda()).toBe(1.0);
     });
 
@@ -124,7 +139,7 @@ describe('AIRuntimeInfrastructure', () => {
       process.env.HIVE_CONFIG_PRICING_JSON = dirAsPricingPath;
 
       try {
-        const unreadableRuntime = new AIRuntimeInfrastructure(10.0);
+        const unreadableRuntime = new AIRuntimeInfrastructure(budgetOf(10));
         const usage = unreadableRuntime.finOps.recordUsage('unlisted/model', 1_000_000, 1_000_000);
         expect(usage.inputCost).toBeCloseTo(0.15, 4);
         expect(usage.outputCost).toBeCloseTo(0.6, 4);

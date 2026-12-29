@@ -12,6 +12,13 @@ export const AppConfigSchema = z.object({
     mode: z.enum(['restricted', 'full']),
   }),
   name: z.string().optional(),
+  /** Dépense maximale en dollars, remise à zéro chaque jour et chaque mois. */
+  budget: z
+    .object({
+      daily_usd: z.number().positive(),
+      monthly_usd: z.number().positive(),
+    })
+    .optional(),
   evaluation: z
     .object({
       mode: z.enum(['off', 'observe', 'enforce']).default('off'),

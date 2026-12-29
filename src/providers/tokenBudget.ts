@@ -12,7 +12,7 @@ export const CHARS_PER_TOKEN = 4;
 /** Le cœur reconnaît cette erreur au préfixe de son message. */
 export class BudgetExceededError extends Error {
   constructor() {
-    super('BUDGET_EXCEEDED: Le budget maximum de la session a été atteint. Arrêt de sécurité.');
+    super('BUDGET_EXCEEDED: Le budget du jour ou du mois a été atteint. Arrêt de sécurité.');
     this.name = 'BudgetExceededError';
   }
 }

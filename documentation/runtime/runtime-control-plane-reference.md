@@ -11,12 +11,12 @@ The primary gatekeeper for tool execution.
 ```typescript
 export class RuntimeSentinel {
   projectActionSpace(allTools: ToolDef[], blueprint?: AgentBlueprint): ToolDef[];
-  
+
   evaluate(
     toolCall: ToolCallDef,
     context: SentinelContext,
     recentActions: RecentAction[],
-    blueprint?: AgentBlueprint
+    blueprint?: AgentBlueprint,
   ): Promise<SentinelEvaluationResult>;
 }
 ```
@@ -50,6 +50,7 @@ export interface RecentAction {
 ### Critical Actions (`CRITICAL_ACTIONS`)
 
 The following actions trigger mandatory fail-closed behavior when safety inference is disrupted:
+
 - `gm_ban_user`
 - `gm_remove_user`
 - `gm_delete_message`
@@ -59,6 +60,7 @@ The following actions trigger mandatory fail-closed behavior when safety inferen
 ### Safe Actions (`SAFE_TOOLS`)
 
 Whitelisted read-only tools that execute with zero safety inference overhead:
+
 - `read_file`
 - `list_directory`
 - `read_file_range`
@@ -78,8 +80,8 @@ export class RuntimeInfrastructure {
 
 ## Error Codes & Events
 
-| Event | Direction | Description |
-| :--- | :--- | :--- |
-| `BotEvents.SERVICE_START` | Emitted | Fired when VIGIL begins evaluating a tool call (`service: 'VIGIL'`). |
-| `BotEvents.SERVICE_END` | Emitted | Fired when VIGIL evaluation terminates. |
-| `BotEvents.SYSTEM_ERROR` | Emitted | Fired with `type: 'BUDGET_EXCEEDED'` when session budget limit is breached. |
+| Event                     | Direction | Description                                                                                                             |
+| :------------------------ | :-------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `BotEvents.SERVICE_START` | Emitted   | Fired when VIGIL begins evaluating a tool call (`service: 'VIGIL'`).                                                    |
+| `BotEvents.SERVICE_END`   | Emitted   | Fired when VIGIL evaluation terminates.                                                                                 |
+| `BotEvents.SYSTEM_ERROR`  | Emitted   | Fired with `type: 'BUDGET_EXCEEDED'` when the daily or monthly budget is exceeded, with `period`, `spent` and `limits`. |
