@@ -97,6 +97,38 @@ describe('AnchorStateManager (SS-23: Hash-Anchored Edit)', () => {
       expect(anchors).toHaveLength(50001);
     });
 
+    it('donne une ancre unique à chaque ligne, même au-delà du dictionnaire', () => {
+      const lines = Array.from({ length: 5_000 }, (_, index) => `ligne ${index}`);
+      const anchors = AnchorStateManager.reconcile(filePath, lines);
+      expect(new Set(anchors).size).toBe(5_000);
+
+      const longer = [...lines, ...lines.map((line) => `${line} bis`)];
+      const updated = AnchorStateManager.reconcile(filePath, longer);
+      expect(updated.slice(0, 5_000)).toEqual(anchors);
+      expect(new Set(updated).size).toBe(10_000);
+    });
+
+    it('garde les ancres autour des lignes changées, supprimées ou ajoutées', () => {
+      const before = AnchorStateManager.reconcile(filePath, ['a', 'b', 'c', 'd', 'e']);
+      const changed = AnchorStateManager.reconcile(filePath, ['a', 'x', 'c', 'y', 'e']);
+      const [first, , third, , last] = changed;
+      expect([first, third, last]).toEqual([before[0], before[2], before[4]]);
+      const removed = AnchorStateManager.reconcile(filePath, ['a', 'e']);
+      expect(removed).toEqual([before[0], before[4]]);
+      const added = AnchorStateManager.reconcile(filePath, ['a', 'e', 'a', 'e']);
+      expect(added.slice(0, 2)).toEqual(removed);
+      expect(new Set(added).size).toBe(4);
+    });
+
+    it('traite comme neuf un gros fichier presque entièrement réécrit', () => {
+      const lines = (prefix: string) => Array.from({ length: 8_000 }, (_, i) => `${prefix}${i}`);
+      AnchorStateManager.reconcile(filePath, lines('avant '));
+      const start = Date.now();
+      const anchors = AnchorStateManager.reconcile(filePath, lines('après '));
+      expect(Date.now() - start).toBeLessThan(5_000);
+      expect(new Set(anchors).size).toBe(8_000);
+    });
+
     it('fournit getAnchors et clearState par fichier', () => {
       expect(AnchorStateManager.getAnchors(filePath)).toBeNull();
       const anchors = AnchorStateManager.reconcile(filePath, sampleLines);

@@ -555,7 +555,84 @@ ALTER TABLE public.bot_tools ADD COLUMN IF NOT EXISTS embedding vector(1024);
 ALTER TABLE public.bot_tools ADD COLUMN IF NOT EXISTS updated_at timestamp with time zone DEFAULT now();
 
 -- ============================================================================
--- SECTION 5: RPC FUNCTIONS
+-- SECTION 5: MONITORING & REPORTING
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.system_alerts (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  type text NOT NULL,
+  severity text NOT NULL,
+  message text NOT NULL,
+  metadata jsonb DEFAULT '{}'::jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT system_alerts_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS type text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS severity text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS message text;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS metadata jsonb DEFAULT '{}'::jsonb;
+ALTER TABLE public.system_alerts ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+CREATE TABLE IF NOT EXISTS public.db_health_reports (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  "timestamp" timestamp with time zone NOT NULL DEFAULT now(),
+  report_data jsonb NOT NULL,
+  summary jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT db_health_reports_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS "timestamp" timestamp with time zone DEFAULT now();
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS report_data jsonb;
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS summary jsonb;
+ALTER TABLE public.db_health_reports ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+-- Lue par le résumé du jour (daily_pulse). Aucun code ne la remplit encore.
+CREATE TABLE IF NOT EXISTS public.messages (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  chat_id text NOT NULL,
+  sender text NOT NULL,
+  content text NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT messages_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS chat_id text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS sender text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS content text;
+ALTER TABLE public.messages ADD COLUMN IF NOT EXISTS created_at timestamp with time zone DEFAULT now();
+
+-- Liste des conversations que la tâche memoryCleanup doit nettoyer. Aucun code ne la remplit encore.
+-- Ne pas en faire une vue sur `memories` : la tâche supprimerait chaque nuit, définitivement, tous
+-- les souvenirs au-delà des 100 derniers de chaque conversation.
+CREATE TABLE IF NOT EXISTS public.semantic_memory (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  chat_id text NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT semantic_memory_pkey PRIMARY KEY (id)
+);
+
+ALTER TABLE public.semantic_memory ADD COLUMN IF NOT EXISTS chat_id text;
+
+-- Moyenne des notes par outil, calculée à la lecture. Une table du même nom est laissée en place.
+DO $$
+BEGIN
+  IF to_regclass('public.tool_performance') IS NULL THEN
+    CREATE VIEW public.tool_performance AS
+    SELECT tool, AVG(final_score)::double precision AS avg_score, COUNT(*) AS total_uses
+    FROM public.action_scores
+    GROUP BY tool;
+
+    -- La vue respecte ainsi les droits de celui qui la lit. Option absente avant PostgreSQL 15.
+    IF current_setting('server_version_num')::integer >= 150000 THEN
+      ALTER VIEW public.tool_performance SET (security_invoker = true);
+    END IF;
+  END IF;
+END $$;
+
+-- ============================================================================
+-- SECTION 6: RPC FUNCTIONS
 -- ============================================================================
 
 -- Function to match memories using pgvector
@@ -735,5 +812,135 @@ BEGIN
   LIMIT match_count;
 END;
 $$;
+
+-- ============================================================================
+-- SECTION 6: EVALUATION (audit des appels, scores, recommandations, blocages)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.evaluation_calls (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  trace_id uuid NOT NULL,
+  chat_ref text,
+  family text,
+  model text,
+  status text NOT NULL CHECK (status IN ('success', 'failure', 'blocked')),
+  latency_ms integer NOT NULL CHECK (latency_ms >= 0),
+  tokens_in integer,
+  tokens_out integer,
+  cost_usd numeric(12, 6),
+  redactions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  quality_issues text[] NOT NULL DEFAULT '{}',
+  routing jsonb,
+  -- Contenu masqué, vidé au bout de 30 jours.
+  prefix_hash text,
+  request_delta jsonb,
+  response jsonb,
+  is_truncated boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS evaluation_calls_agent_time_idx
+  ON public.evaluation_calls (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS evaluation_calls_time_idx ON public.evaluation_calls (created_at);
+CREATE INDEX IF NOT EXISTS evaluation_calls_trace_idx ON public.evaluation_calls (trace_id);
+
+CREATE TABLE IF NOT EXISTS public.evaluation_events (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  trace_id uuid,
+  kind text NOT NULL CHECK (kind IN ('tool_success', 'tool_failure', 'out_of_topology_tool')),
+  name text NOT NULL,
+  detail text
+);
+CREATE INDEX IF NOT EXISTS evaluation_events_agent_time_idx
+  ON public.evaluation_events (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS evaluation_events_time_idx ON public.evaluation_events (created_at);
+
+CREATE TABLE IF NOT EXISTS public.evaluation_scores (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  window_start timestamptz NOT NULL,
+  window_end timestamptz NOT NULL,
+  severity text NOT NULL CHECK (severity IN ('ok', 'warning', 'critical')),
+  score smallint CHECK (score BETWEEN 0 AND 100),
+  anomalies jsonb NOT NULL DEFAULT '[]'::jsonb,
+  UNIQUE (agent_id, window_start),
+  CHECK (window_end > window_start)
+);
+
+CREATE TABLE IF NOT EXISTS public.optimization_recommendations (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  score_id uuid REFERENCES public.evaluation_scores (id) ON DELETE SET NULL,
+  target text NOT NULL CHECK (target IN ('prompt', 'tools', 'model', 'configuration')),
+  diagnosis text NOT NULL,
+  proposal text NOT NULL,
+  status text NOT NULL DEFAULT 'proposed'
+    CHECK (status IN ('proposed', 'accepted', 'rejected', 'applied')),
+  decided_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS public.agent_blocks (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  reason text NOT NULL,
+  approved_by text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  lifted_at timestamptz,
+  CHECK (expires_at > created_at)
+);
+CREATE INDEX IF NOT EXISTS agent_blocks_active_idx
+  ON public.agent_blocks (agent_id, expires_at) WHERE lifted_at IS NULL;
+
+-- Aucune politique, et aucun droit pour les clés publiques : Supabase en accorde par défaut à
+-- `anon` et `authenticated`. Seule la clé service_role accède à ces tables.
+ALTER TABLE public.evaluation_calls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.evaluation_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.evaluation_scores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.optimization_recommendations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_blocks ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON
+  public.evaluation_calls, public.evaluation_events, public.evaluation_scores,
+  public.optimization_recommendations, public.agent_blocks
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.evaluation_calls, public.evaluation_events, public.evaluation_scores,
+  public.optimization_recommendations, public.agent_blocks
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.purge_evaluation_data(
+  content_days integer DEFAULT 30,
+  metadata_days integer DEFAULT 365
+) RETURNS TABLE (emptied bigint, deleted bigint)
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF content_days < 1 OR metadata_days < content_days THEN
+    RAISE EXCEPTION 'Durées de rétention invalides : % / %', content_days, metadata_days;
+  END IF;
+  UPDATE public.evaluation_calls
+     SET request_delta = NULL, response = NULL, prefix_hash = NULL
+   WHERE created_at < now() - make_interval(days => content_days)
+     AND (request_delta IS NOT NULL OR response IS NOT NULL OR prefix_hash IS NOT NULL);
+  GET DIAGNOSTICS emptied = ROW_COUNT;
+  UPDATE public.evaluation_events SET detail = NULL
+   WHERE created_at < now() - make_interval(days => content_days) AND detail IS NOT NULL;
+  DELETE FROM public.evaluation_events
+   WHERE created_at < now() - make_interval(days => metadata_days);
+  DELETE FROM public.evaluation_calls
+   WHERE created_at < now() - make_interval(days => metadata_days);
+  GET DIAGNOSTICS deleted = ROW_COUNT;
+  RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.purge_evaluation_data(integer, integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_evaluation_data(integer, integer) TO service_role;
 
 COMMIT;

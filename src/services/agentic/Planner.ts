@@ -850,7 +850,7 @@ Plan:`;
 
         const toolCall = {
           id: `step_${step.id}_try_${retries}`,
-          function: { name: step.tool, arguments: JSON.stringify(stepParams) },
+          function: { name: step.tool, arguments: validation.args },
         };
 
         finalResult = await context.executeToolFn(toolCall, context.message);

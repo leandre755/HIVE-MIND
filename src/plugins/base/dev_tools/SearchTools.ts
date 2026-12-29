@@ -10,14 +10,22 @@ import { promisify } from 'util';
 import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { fileState } from './FileState.js';
 import { hashLines } from '../../../services/anchor/index.js';
+import {
+  isResultsDirectory,
+  RESULTS_DIRECTORY,
+} from '../../../services/toolResults/toolResultStore.js';
 import { readFileInRange } from '../../../utils/readFileInRange.js';
 import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
+// Le résultat entier est gardé dans un fichier : la limite de 1 Mo de Node le ferait échouer.
+const MAX_GREP_BYTES = 20 * 1024 * 1024;
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const MAX_FILES_TO_LIST = 1000;
 const MAX_READ_LINES = 800;
-const BANNED_DIRS = ['node_modules', '.git', '.next', 'dist', 'build'];
+const BANNED_DIRS = ['node_modules', '.git', '.next', 'dist', 'build', RESULTS_DIRECTORY];
+const PRIVATE_RESULTS_MESSAGE =
+  'Saved tool results can only be opened one by one, with the exact path given in the shortened result.';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -55,6 +63,8 @@ function handleListDirectory(
     const absolutePath = permissionManager.resolveAgentPath(dirPath);
     if (!safeExistsSync(absolutePath))
       return { success: false, message: `Directory ${dirPath} does not exist.` };
+    if (isResultsDirectory(absolutePath))
+      return { success: false, message: PRIVATE_RESULTS_MESSAGE };
 
     const isSandboxRoot = absolutePath === permissionManager.sandboxDir;
 
@@ -102,43 +112,19 @@ async function handleGrepSearch(
   }
 
   const absolutePath = permissionManager.resolveAgentPath(search_path);
+  if (isResultsDirectory(absolutePath)) return { success: false, message: PRIVATE_RESULTS_MESSAGE };
+
+  const hasRipgrep = (await execAsync('which rg').catch(() => null)) !== null;
+  console.log(`[SearchTools] Searching with ${hasRipgrep ? 'ripgrep' : 'grep'}`);
+  const excludeArgs = BANNED_DIRS.map((d) => `--exclude-dir=${d}`);
+  const [command, options]: [string, string[]] = hasRipgrep
+    ? ['rg', ['--no-heading', '--line-number', '--glob', `!**/${RESULTS_DIRECTORY}/**`]]
+    : ['grep', ['-rn', ...excludeArgs]];
 
   let stdout: string;
-  let rgFound = false;
   try {
-    await execAsync('which rg');
-    rgFound = true;
-  } catch {
-    // rg not found, default to grep
-  }
-
-  try {
-    if (rgFound) {
-      console.log('[SearchTools] 🚀 Using Ripgrep (rg)');
-      const result = await execFileAsync('rg', [
-        '--no-heading',
-        '--line-number',
-        '-F',
-        '-e',
-        query,
-        '--',
-        absolutePath,
-      ]);
-      stdout = result.stdout;
-    } else {
-      console.log('[SearchTools] 🐌 Falling back to standard grep');
-      const excludeArgs = BANNED_DIRS.map((d) => `--exclude-dir=${d}`);
-      const result = await execFileAsync('grep', [
-        '-rn',
-        '-F',
-        ...excludeArgs,
-        '-e',
-        query,
-        '--',
-        absolutePath,
-      ]);
-      stdout = result.stdout;
-    }
+    const searchArgs = [...options, '-F', '-e', query, '--', absolutePath];
+    ({ stdout } = await execFileAsync(command, searchArgs, { maxBuffer: MAX_GREP_BYTES }));
   } catch (e: unknown) {
     const errCode = (e as { code?: number }).code;
     const errMsg = extractErrorMessage(e);
@@ -146,13 +132,6 @@ async function handleGrepSearch(
     return { success: false, message: `Grep error: ${errMsg}` };
   }
 
-  const lines = stdout.split('\n');
-  if (lines.length > 100) {
-    return {
-      success: true,
-      message: lines.slice(0, 100).join('\n') + '\n\n... [TRUNCATED at 100 results] ...',
-    };
-  }
   return { success: true, message: stdout || 'No results.' };
 }
 

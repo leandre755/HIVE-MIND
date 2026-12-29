@@ -1,0 +1,73 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describeError } from '../../../utils/errorMessages.js';
+
+/** Une ligne de `public.evaluation_calls`. Tout contenu y est déjà masqué. */
+export interface EvaluationCallRecord {
+  readonly id: string;
+  readonly created_at: string;
+  readonly agent_id: string;
+  readonly trace_id: string;
+  readonly chat_ref: string | null;
+  readonly family: string | null;
+  readonly model: string | null;
+  readonly status: 'success' | 'failure' | 'blocked';
+  readonly latency_ms: number;
+  readonly tokens_in: number | null;
+  readonly tokens_out: number | null;
+  readonly cost_usd: number | null;
+  readonly redactions: Readonly<Record<string, number>>;
+  readonly quality_issues: readonly string[];
+  readonly routing: Readonly<Record<string, unknown>> | null;
+  readonly prefix_hash: string | null;
+  readonly request_delta: readonly unknown[] | null;
+  readonly response: Readonly<Record<string, unknown>> | null;
+  readonly is_truncated: boolean;
+}
+
+const CALLS_TABLE = 'evaluation_calls';
+const PERMISSION_DENIED = '42501';
+const DEFAULT_TIMEOUT_MS = 5_000;
+
+interface DatabaseFailure {
+  readonly message: string;
+  readonly code?: string;
+}
+
+/** Seul accès du service d'évaluation à Supabase. Chaque méthode lève une erreur en cas d'échec. */
+export class EvaluationRepository {
+  constructor(
+    private readonly client: SupabaseClient,
+    private readonly timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  ) {}
+
+  /** Une clé publique n'a aucun droit sur ces tables : mieux vaut le savoir avant le premier appel. */
+  async verifyAccess(): Promise<void> {
+    const { error, status } = await this.client
+      .from(CALLS_TABLE)
+      .select('id')
+      .limit(1)
+      .retry(false)
+      .abortSignal(AbortSignal.timeout(this.timeoutMs));
+    if (error) throw toError(error, status);
+  }
+
+  async insertCalls(records: readonly EvaluationCallRecord[]): Promise<void> {
+    if (records.length === 0) return;
+    const { error, status } = await this.client
+      .from(CALLS_TABLE)
+      .insert([...records])
+      .abortSignal(AbortSignal.timeout(this.timeoutMs));
+    if (error) throw toError(error, status);
+  }
+}
+
+function toError(failure: DatabaseFailure, status: number): Error {
+  if (failure.code === PERMISSION_DENIED) {
+    return new Error(
+      "La clé Supabase n'a pas accès aux tables d'évaluation. Renseignez SUPABASE_SERVICE_ROLE_KEY.",
+      { cause: failure },
+    );
+  }
+  const message = failure.message || `HTTP ${status}`;
+  return new Error(describeError({ ...failure, message, status }), { cause: failure });
+}
