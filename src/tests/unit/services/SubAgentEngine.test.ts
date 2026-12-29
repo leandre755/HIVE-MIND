@@ -118,7 +118,8 @@ describe('SubAgentEngine Fork & Caching', () => {
       >;
     };
     chat.mockImplementationOnce(recordContext).mockImplementationOnce(recordContext);
-    const engine = new SubAgentEngine({ name: 'Scout', systemPrompt: '', allowedTools: [] });
+    const allowedTools = ['read_file'];
+    const engine = new SubAgentEngine({ name: 'Scout', systemPrompt: '', allowedTools });
 
     const parent = await runInNewTrace('hive_main', 'chat', async () => {
       await engine.run('Mission 1', {});
@@ -126,7 +127,7 @@ describe('SubAgentEngine Fork & Caching', () => {
       return currentAgentContext();
     });
 
-    const expected = { ...parent, agent_id: 'sub_agent_scout' };
+    const expected = { ...parent, agent_id: 'sub_agent_scout', allowed_tools: allowedTools };
     expect(parent.agent_id).toBe('hive_main');
     expect(seen).toEqual([expected, expected]);
   });

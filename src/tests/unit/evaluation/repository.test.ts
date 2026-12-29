@@ -6,6 +6,7 @@ import ws from 'ws';
 import {
   EvaluationRepository,
   type EvaluationCallRecord,
+  type EvaluationEventRecord,
 } from '../../../services/evaluation/audit/EvaluationRepository.js';
 import { safeReadFileSync } from '../../../utils/safeFs.js';
 
@@ -88,6 +89,22 @@ describe('EvaluationRepository', () => {
     expect(JSON.parse(received[0].body)).toEqual([RECORD, second]);
   });
 
+  it('écrit les événements dans leur propre table', async () => {
+    answer = { status: 201, body: '' };
+    const event: EvaluationEventRecord = {
+      id: RECORD.id,
+      created_at: RECORD.created_at,
+      agent_id: 'hive_main',
+      trace_id: null,
+      kind: 'tool_success',
+      name: 'read_file',
+      detail: null,
+    };
+    await repository.insertEvents([event]);
+    expect(received[0].url).toMatch(/^\/rest\/v1\/evaluation_events\b/);
+    expect(JSON.parse(received[0].body)).toEqual([event]);
+  });
+
   it("n'envoie rien pour un lot vide", async () => {
     await repository.insertCalls([]);
     expect(received).toHaveLength(0);
@@ -110,6 +127,7 @@ describe('EvaluationRepository', () => {
     answer = { status, body };
     await expect(repository.verifyAccess()).rejects.toThrow(expected);
     await expect(repository.insertCalls([RECORD])).rejects.toThrow(expected);
+    await expect(repository.activeBlocks(new Date())).rejects.toThrow(expected);
   });
 
   it("abandonne une écriture qui ne répond pas, sans l'envoyer deux fois", async () => {

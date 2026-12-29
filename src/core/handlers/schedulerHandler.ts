@@ -15,6 +15,8 @@ import { CronExpressionParser } from 'cron-parser';
 import type { BotEvent, MessageData } from '../types/BotTypes.js';
 import { extractErrorMessage as getErrorMessage } from '../../utils/errorMessages.js';
 import { config } from '../../config/index.js';
+import type { EvaluationRepository } from '../../services/evaluation/audit/EvaluationRepository.js';
+import type { AgentAssessment } from '../../services/evaluation/governance/assessAgent.js';
 
 /** Un `config.json` personnel peut dater d'avant cette clé : les audits sont purgés quand même. */
 const DEFAULT_EVALUATION_RETENTION = { content_days: 30, metadata_days: 365 };
@@ -186,6 +188,14 @@ export class SchedulerHandler {
 
       case 'evaluationRetention':
         await this._handleEvaluationRetention();
+        break;
+
+      case 'agentGovernance':
+        await this._handleAgentGovernance();
+        break;
+
+      case 'agentOptimizer':
+        await this._handleAgentOptimizer();
         break;
 
       case 'consciousPulse':
@@ -701,6 +711,78 @@ ${textToAnalyze}
       console.log(`[Scheduler] Audits : ${purged.emptied} vidés, ${purged.deleted} supprimés.`);
     } catch (e: unknown) {
       console.error('[Scheduler] Erreur evaluationRetention:', getErrorMessage(e));
+    }
+  }
+
+  async _handleAgentGovernance() {
+    if (!db.client) {
+      console.log('[Scheduler] agentGovernance ignoré : Supabase non configuré.');
+      return;
+    }
+    try {
+      const [{ EvaluationRepository }, { assessAllAgents, describeAssessment }, { auditTrail }] =
+        await Promise.all([
+          import('../../services/evaluation/audit/EvaluationRepository.js'),
+          import('../../services/evaluation/governance/GovernanceJob.js'),
+          import('../../services/evaluation/audit/AuditTrail.js'),
+        ]);
+      const repository = new EvaluationRepository(db.client);
+      const flagged = await assessAllAgents(repository, new Date());
+      for (const assessment of flagged) {
+        console.warn(`[Gouvernance] ${describeAssessment(assessment)}`);
+      }
+      await this._requestAgentBlocks(flagged, repository);
+      if (auditTrail.lostRecords > 0) {
+        console.warn(
+          `[Gouvernance] Audit incomplet : ${auditTrail.lostRecords} ligne(s) perdue(s) depuis le démarrage.`,
+        );
+      }
+    } catch (e: unknown) {
+      console.error('[Scheduler] Erreur agentGovernance:', getErrorMessage(e));
+    }
+  }
+
+  /** Sans salon de sécurité, l'alerte reste dans le journal : elle ne va pas à un utilisateur. */
+  private async _requestAgentBlocks(
+    assessments: readonly AgentAssessment[],
+    store: EvaluationRepository,
+  ): Promise<void> {
+    const hub = process.env.SECURITY_HUB_ID;
+    if (!hub || assessments.length === 0) return;
+    const [{ blockRequests }, { agentBlockGate }, { permissionManager }] = await Promise.all([
+      import('../../services/evaluation/governance/BlockRequests.js'),
+      import('../../services/evaluation/governance/AgentBlockGate.js'),
+      import('../security/PermissionManager.js'),
+    ]);
+    await agentBlockGate.refresh();
+    const transport = process.env.SECURITY_TRANSPORT || 'whatsapp';
+    const ask = (question: string) => permissionManager.askPermission(hub, question, transport);
+    for (const assessment of assessments) {
+      // La réponse peut prendre vingt minutes : la tâche ne l'attend pas.
+      void blockRequests.propose(assessment, { store, gate: agentBlockGate, ask });
+    }
+  }
+
+  async _handleAgentOptimizer() {
+    if (!db.client) {
+      console.log('[Scheduler] agentOptimizer ignoré : Supabase non configuré.');
+      return;
+    }
+    try {
+      const [{ EvaluationRepository }, { proposeImprovements }, { providerRouter }] =
+        await Promise.all([
+          import('../../services/evaluation/audit/EvaluationRepository.js'),
+          import('../../services/evaluation/optimizer/OptimizerJob.js'),
+          import('../../providers/index.js'),
+        ]);
+      const written = await proposeImprovements(
+        new EvaluationRepository(db.client),
+        (messages) => providerRouter.callServiceRecipe('CRITIC', messages),
+        new Date(),
+      );
+      console.log(`[Optimizer] ${written} proposition(s) enregistrée(s).`);
+    } catch (e: unknown) {
+      console.error('[Scheduler] Erreur agentOptimizer:', getErrorMessage(e));
     }
   }
 
