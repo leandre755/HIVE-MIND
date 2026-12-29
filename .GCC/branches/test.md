@@ -1033,3 +1033,15 @@ Status: **VERIFIED WORKING**
 - Linux, `npm run test:unit` : `123 passed` suites, `1367 passed` tests.
 - Contre-épreuve : sans `runAsAgent` dans le cœur, et avec un identifiant horodaté dans `SubAgentEngine`, les deux tests concernés échouent.
 - Non testé : bot en marche avec un vrai modèle et un vrai canal.
+
+## 📅 Date: 2026-12-29 (Masquage des données sensibles, PR A2)
+
+- Linux, `npm run test:unit` : `134 passed` suites, `1703 passed` tests, dont 236 pour le masquage.
+- Clés : échantillons générés depuis les 221 règles gitleaks exploitables. Avec préfixe, 109 règles sur 120 entièrement reconnues ; sans préfixe, 81 sur 90 reconnues au nom de la variable. Restent surtout les en-têtes `curl`, les secrets Kubernetes et les mots de passe très courts.
+- IBAN : 124 exemples du registre mondial, un par pays ou territoire, en quatre présentations. Seul `AA`, code fictif, est écarté.
+- Fausses alertes sur 480 fichiers du dépôt (4,1 Mo) : un seul secret signalé à tort, `__HIVE_SILENT_7f3a__`.
+- 60 000 textes aléatoires : aucune fuite, aucun aller-retour JSON altéré.
+- Contre-épreuve : huit casses volontaires, toutes détectées.
+- Durée : 1 Mo de texte courant en 196 ms ; pire texte conçu pour ralentir, 882 ms pour 200 000 caractères.
+- Limite : au-delà de 4 Mo, un JSON est masqué comme du texte simple ; un nombre masqué y perd ses guillemets.
+- Non testé : bot en marche ; le module n'est appelé par personne avant la PR A5.
