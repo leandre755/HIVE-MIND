@@ -5,6 +5,7 @@
 
 import { botIdentity } from './botIdentity.js';
 import { SingleBar, Presets } from 'cli-progress';
+import { describeError, isErrorDebugEnabled } from './errorMessages.js';
 import { padVisible } from './terminalText.js';
 
 /**
@@ -16,10 +17,6 @@ import { padVisible } from './terminalText.js';
 function isTuiMode(): boolean {
   const transports = (process.env.ACTIVE_TRANSPORTS || '').split(',').map((s) => s.trim());
   return transports.includes('ink-cli') || transports.includes('tui');
-}
-
-function isDebugMode(): boolean {
-  return process.env.HIVE_DEBUG === '1' || process.env.DEBUG === 'true';
 }
 
 /**
@@ -103,14 +100,14 @@ export class StartupDisplay {
   private totalSteps: number = DEFAULT_MODULES.length;
   private currentStep: number = 0;
   private progressBar: SingleBar | null = null;
-  private isDebug: boolean = process.env.DEBUG === 'true';
+  private isDebug: boolean = isErrorDebugEnabled();
 
   private get isTest(): boolean {
     return process.env.APP_ENV === 'test' || process.env.NODE_ENV === 'test';
   }
 
   private get isTuiSuppressed(): boolean {
-    return isTuiMode() && !isDebugMode() && !this.isTest;
+    return isTuiMode() && !isErrorDebugEnabled() && !this.isTest;
   }
 
   private originalConsole = {
@@ -239,7 +236,13 @@ export class StartupDisplay {
     }
   }
 
-  public error(moduleId: string, errorMsg: string): void {
+  /** Signale un service facultatif en panne : le bot continue sans lui. */
+  public degraded(service: string, reason: string): void {
+    this.errors.push({ module: `${service} (désactivé)`, error: reason });
+  }
+
+  public error(moduleId: string, reason: string): void {
+    const errorMsg = isErrorDebugEnabled() ? reason : describeError(reason);
     const module = this.modules.find((m) => m.id === moduleId);
     if (module) {
       this.currentStep++;

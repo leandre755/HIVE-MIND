@@ -13,6 +13,7 @@ import {
   detectMimeType,
   type MediaModality,
 } from '../ai/MultimodalEmbeddingService.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
@@ -31,12 +32,6 @@ const RETENTION_DAYS = 30;
 const MAX_ENTRIES_PER_CONTEXT = 500;
 
 // ─── Helpers ────────────────────────────────────────────────────────────
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
-}
 
 // ─── MediaIndexer ───────────────────────────────────────────────────────
 

@@ -36,6 +36,22 @@ hive-mind status         # Voir l'état du système
 | `debug reset`                    | Réinitialise (toutes catégories actives) |
 | `debug categories <cat1> <cat2>` | Active uniquement certaines catégories   |
 
+### Erreurs lisibles ou brutes
+
+Par défaut, une erreur s'affiche en une phrase, sans pile d'appels. Pour voir l'erreur brute, lancez le bot avec `HIVE_DEBUG=1`, dans `~/.hivemind/.env` ou dans le terminal :
+
+```bash
+# Linux et macOS
+HIVE_DEBUG=1 npm start
+```
+
+```powershell
+# Windows (PowerShell), jusqu'à la fermeture du terminal
+$env:HIVE_DEBUG = '1'; npm start
+```
+
+Si un service facultatif échoue au démarrage (voix, transcription, audio en direct, rêve, navigateur), le bot continue sans lui et l'indique dans le résumé.
+
 ### Catégories disponibles
 
 - `mention` - Détection des mentions du bot

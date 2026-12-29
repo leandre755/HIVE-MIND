@@ -9,12 +9,7 @@ import {
   isTemplateOrReadOnlyConfig,
 } from '../../../config/ConfigPathResolver.js';
 import { join } from 'node:path';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 type AudioPermissionLevel = 'all' | 'admins_only' | 'none';
 

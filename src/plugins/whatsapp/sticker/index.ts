@@ -1,4 +1,5 @@
 import { createStickerBuffer } from '../../../utils/stickerFormatter.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 interface StickerContext {
   transport?: {
@@ -38,13 +39,6 @@ interface MediaSource {
     key?: unknown;
   } | null;
   directBuffer: Buffer | null;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
 }
 
 async function resolveUrlBuffer(url: string): Promise<Buffer | null> {

@@ -55,6 +55,9 @@ import { resolveTempDir } from '../config/ConfigPathResolver.js';
 import { historyCharLimit, splitForCompaction } from './context/historyWindow.js';
 import { groupToolCalls, InvalidCallCounter, toolOutcome } from './toolCalls.js';
 
+const redisStatus = (isInMemory = false): string =>
+  isInMemory ? "mémoire locale, effacée à l'arrêt" : 'connected';
+
 // DTC Phase 1: Les admins globaux sont maintenant dans Supabase via adminService
 // Le chargement se fait de manière asynchrone dans init()
 
@@ -439,6 +442,9 @@ export class BotCore {
       container.register('transport', this.transport);
       tieredContextLoader.init();
       startupDisplay.success('config');
+      for (const { service, reason } of container.degradedServices) {
+        startupDisplay.degraded(service, reason);
+      }
     } catch (e: unknown) {
       startupDisplay.error('config', e instanceof Error ? e.message : String(e));
       // Sans configuration, aucun service n'est enregistré : la suite planterait plus loin.
@@ -450,7 +456,7 @@ export class BotCore {
       const redisMemory = container.get('workingMemory');
       const redisHealth = await redisMemory.checkHealth();
       if (redisHealth.status === 'connected' || redisHealth.status === 'healthy') {
-        startupDisplay.success('redis', 'connected');
+        startupDisplay.success('redis', redisStatus(redisHealth.isInMemory));
       } else {
         startupDisplay.error('redis', redisHealth.error || `Status: ${redisHealth.status}`);
       }

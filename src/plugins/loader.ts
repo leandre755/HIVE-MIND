@@ -7,6 +7,7 @@ import { timingSafeEqual } from 'crypto';
 import { safeReaddir, resolveWithinRoot, type Dirent } from '../utils/safeFs.js';
 import { eventBus, BotEvents } from '../core/events.js';
 import type { OpenAIToolDefinition } from '../services/ptc/types.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -25,11 +26,6 @@ const SAFE_FALLBACK_TOOLS = [
   'google_ai_search',
   'read_file',
 ] as const;
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 // ============================================================================
 // Type Definitions

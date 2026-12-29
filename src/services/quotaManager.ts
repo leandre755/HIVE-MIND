@@ -4,6 +4,7 @@ import { redis as redisClient } from './redisClient.js';
 import { envResolver } from './envResolver.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // 200ms TTL — short enough to avoid stale counters during bursts, long enough to batch within a single routing cycle
 const L0_CACHE_TTL_MS = 200;
@@ -55,12 +56,6 @@ interface FamilyHealthResult {
 interface ModelHealthEntry {
   modelId: string;
   healthy: boolean;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 export class QuotaManager {

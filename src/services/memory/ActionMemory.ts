@@ -6,11 +6,7 @@
 
 import { redis } from '../redisClient.js';
 import dbClient, { supabase } from '../supabase.js';
-
-const extractErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return String(error);
-};
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 export interface ActionStep {
   step: string;

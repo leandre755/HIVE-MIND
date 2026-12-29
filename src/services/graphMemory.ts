@@ -7,11 +7,7 @@ import { resolveMemoryContextId } from './memory/contextResolver.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import { resolveApiKey } from '../config/keyResolver.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface EntityData {
   name: string;

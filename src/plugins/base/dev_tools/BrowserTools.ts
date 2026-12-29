@@ -1,5 +1,6 @@
 import { browserService } from '../../../services/browser/BrowserService.js';
 import type { BrowserResult as BrowserResultBase } from '../../../services/browser/types.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const MAX_SNAPSHOT_LENGTH = 12000;
 
@@ -87,12 +88,6 @@ type BrowserToolArgs = BrowserOpenArgs &
   BrowserPressArgs;
 
 type BrowserResult = BrowserResultBase & { snapshot?: string; filePath?: string };
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
 
 async function handleScreenshot(args: BrowserToolArgs, session: string): Promise<BrowserResult> {
   if (args.url) {

@@ -1,3 +1,4 @@
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 // plugins/tts/index.js
 // Text-to-Speech Plugin - Uses unified VoiceProvider
 
@@ -97,12 +98,6 @@ interface TtsArgs {
   speaker_2?: string;
   provider?: 'auto' | 'gemini' | 'gtts';
   send_as?: 'voice_note' | 'audio';
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 export default {

@@ -111,12 +111,12 @@ describe('LockManager.acquire', () => {
     expect(errSpy).toHaveBeenCalledWith('[LockManager] acquire error:', 'refused');
   });
 
-  it('retourne null quand set rejette une valeur inconnue (Unknown error)', async () => {
+  it("retourne null quand set rejette une valeur qui n'est pas une erreur", async () => {
     redisAs.set = jest.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.reject(42));
     const lock = new LockManager('res');
 
     expect(await lock.acquire('k')).toBeNull();
-    expect(errSpy).toHaveBeenCalledWith('[LockManager] acquire error:', 'Unknown error');
+    expect(errSpy).toHaveBeenCalledWith('[LockManager] acquire error:', '42');
   });
 });
 

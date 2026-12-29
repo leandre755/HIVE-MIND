@@ -11,6 +11,7 @@ import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { fileState } from './FileState.js';
 import { hashLines } from '../../../services/anchor/index.js';
 import { readFileInRange } from '../../../utils/readFileInRange.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -37,12 +38,6 @@ interface SearchToolContext {
   message?: {
     sender?: string;
   };
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 // ── Helper functions ──────────────────────────────────────────────────────

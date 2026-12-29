@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { safeReadFileSync as readFileSync, safeExistsSync as existsSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 export interface McpServerConfig {
   type: 'stdio' | 'sse';
@@ -39,12 +40,6 @@ interface McpToolResult {
 interface McpToolContent {
   type: string;
   text?: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 type Rec = Record<string, unknown>;

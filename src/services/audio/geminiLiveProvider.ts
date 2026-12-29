@@ -8,6 +8,7 @@ import { safeMkdir, safeWriteFile, safeUnlink } from '../../utils/safeFs.js';
 import { convertOggToPcm } from './audioConverter.js';
 import { envResolver } from '../envResolver.js';
 import { resolveTempDir } from '../../config/ConfigPathResolver.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 /* ------------------------------------------------------------------ */
 /*  Interfaces — Gemini Live API data structures                       */
@@ -144,12 +145,6 @@ interface ProcessAudioOptions {
 /* ------------------------------------------------------------------ */
 /*  Helper — extract a safe error message from unknown                  */
 /* ------------------------------------------------------------------ */
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
-}
 
 /* ------------------------------------------------------------------ */
 /*  GeminiLiveProvider                                                  */
