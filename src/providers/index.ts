@@ -26,6 +26,7 @@ import {
   estimateTokens,
   throttledMaxTokens,
 } from './tokenBudget.js';
+import { chatThroughSmartLayer, isServedBySmartLayer } from './smartChat.js';
 import type {
   AdapterChatOptions,
   AdapterChatResult,
@@ -73,6 +74,7 @@ interface ModelsConfigJson {
   reglages_generaux: {
     famille_active?: string;
     familles_prioritaires?: string[];
+    chat_engine?: 'legacy' | 'smart';
     service_recipes?: Record<string, ServiceRecipe>;
     chat_recipes?: {
       categories?: Record<string, ChatCategoryRecipe>;
@@ -222,12 +224,15 @@ class ProviderRouter {
   currentFamily: string;
   forcedFamily?: string;
   forcedModel?: string;
+  /** Moteur de `chat()`. Toute autre valeur que `smart`, ou aucune, garde la cascade. */
+  chatEngine?: 'legacy' | 'smart';
   /** Failure score par modèle (non-quota) : plus haut = relégué en fin de rotation */
   modelFailureScore: Map<string, { score: number; lastFailureAt: number }>;
 
   constructor() {
     this.adapters = new Map();
     this.currentFamily = modelsConfig.reglages_generaux?.famille_active || 'openai';
+    this.chatEngine = modelsConfig.reglages_generaux.chat_engine;
     this.modelFailureScore = new Map(); // Reliability score par modèle
   }
 
@@ -517,7 +522,48 @@ class ProviderRouter {
     // cascade pour placer le primaire puis le fallback en tête.
     const orderedFamilies = this._applyCategoryRouting(options, availableFamilies);
 
+    if (this._isForSmartLayer(options)) {
+      return this._runSmartLayer(messages, options, orderedFamilies);
+    }
     return this._runCascade(messages, options, orderedFamilies, quotaManager);
+  }
+
+  private _isForSmartLayer({ family, model }: ChatOptions): boolean {
+    if (this.chatEngine !== 'smart') return false;
+    if (!family || !model || isServedBySmartLayer(model, family)) return true;
+    console.warn(`[Router] ${family}/${model} inconnu de SmartLayer : cascade utilisée.`);
+    return false;
+  }
+
+  /**
+   * Même ordre d'essai que la cascade. Les clés, les quotas, le délai et le nombre d'essais sont
+   * l'affaire de `SmartLayer`.
+   */
+  private async _runSmartLayer(
+    messages: unknown[],
+    options: ChatOptions,
+    families: string[],
+  ): Promise<ChatResponse> {
+    const candidates = families.flatMap((family) =>
+      this._resolveModelsToTry(family, options).filter((model) =>
+        isServedBySmartLayer(model, family),
+      ),
+    );
+    try {
+      return await chatThroughSmartLayer(messages, options, candidates);
+    } catch (error: unknown) {
+      const { signal } = options;
+      const isCancelled = signal instanceof AbortSignal && signal.aborted;
+      if (isCancelled || error instanceof BudgetExceededError) throw error;
+
+      const [family] = families;
+      const emergency = await this._retryWithoutForcedFamily(messages, options, families, family);
+      if (emergency) return emergency;
+      throw new Error(
+        `[Router] Échec total de SmartLayer. Dernière erreur: ${describeError(error)}`,
+        { cause: error },
+      );
+    }
   }
 
   /**

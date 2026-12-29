@@ -78,6 +78,8 @@ export const ModelsConfigSchema = z
       chat_recipes: z.record(z.string(), z.any()).optional(),
       model_capabilities: z.record(z.string(), z.any()).optional(),
       auto_router: AutoRouterSchema.optional(),
+      /** Moteur de `chat()` : la cascade d'origine, ou `SmartLayer`. */
+      chat_engine: z.enum(['legacy', 'smart']).default('legacy'),
     }),
     familles: z.record(z.string(), z.any()),
     voice_provider: z.record(z.string(), z.any()).optional(),

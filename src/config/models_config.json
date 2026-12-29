@@ -30,6 +30,7 @@
       "baseten"
     ],
     "mode_proactif": true,
+    "chat_engine": "legacy",
     "embeddings": {
       "primary": {
         "provider": "gemini",

@@ -16,6 +16,12 @@ export interface BilledCall {
   usage?: TokenUsage;
 }
 
+export interface Spending {
+  /** Whether the session is still within its budget. */
+  isWithinBudget: boolean;
+  costUsd?: number;
+}
+
 export class SpendingControl {
   constructor(
     private readonly resolveFinOps: () => Promise<FinOps> = async () => (await getRuntime()).finOps,
@@ -31,12 +37,12 @@ export class SpendingControl {
     return throttledMaxTokens(requestedMaxTokens, lambda);
   }
 
-  /** Returns whether the session is still within its budget. */
-  public async record(call: BilledCall): Promise<boolean> {
+  public async record(call: BilledCall): Promise<Spending> {
     const { prompt, completion } = tokensOf(call);
     await quotaManager.recordUsage(call.provider, call.modelId, prompt + completion, call.keyIndex);
     const finOps = await this.resolveFinOps();
-    return finOps.recordUsage(call.modelId, prompt, completion).budgetSafe;
+    const { budgetSafe, totalCost } = finOps.recordUsage(call.modelId, prompt, completion);
+    return { isWithinBudget: budgetSafe, costUsd: totalCost };
   }
 }
 

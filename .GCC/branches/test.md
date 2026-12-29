@@ -1121,6 +1121,13 @@ Status: **VERIFIED WORKING**
 - Trois défauts introduits exprès (repli par `chat()`, original envoyé en `enforce`, réponse non masquée) font échouer les tests.
 - Non testé : un vrai fournisseur, une vraie base Supabase, un démarrage réel du bot.
 
+## 📅 Date: 2026-12-29 (`chat()` sur `SmartLayer`, PR M5)
+
+- `chatEngineParity.test.ts` : 10 demandes passées aux deux moteurs avec les vrais adaptateurs et un `fetch` simulé ; mêmes requêtes envoyées, même modèle, même usage, mêmes clés bloquées.
+- Trois défauts introduits exprès (plafond non bridé, recette EXECUTOR par défaut, repli après budget dépassé) font échouer les tests.
+- Défaut trouvé, antérieur à cette PR : `adapters/gemini.ts` renvoie `usageMetadata` sans le convertir, la cascade compte donc 0 jeton et 0 $ pour chaque appel Gemini. `SmartLayer` estime les jetons. À corriger à part.
+- Non testé : de vrais fournisseurs.
+
 ## 📅 Date: 2026-12-29 (Envois hors `chat()`, PR A7)
 
 - `egress.test.ts` : une ligne d'audit par service et par fournisseur essayé, texte des embeddings masqué, aucun contenu enregistré.
