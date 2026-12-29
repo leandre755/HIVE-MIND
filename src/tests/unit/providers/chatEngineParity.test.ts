@@ -281,3 +281,15 @@ describe('moteur smart : écarts voulus avec la cascade', () => {
     expect(outcome.response?.usedFamily).toBe('mistral');
   });
 });
+
+it('seul `smart` écarte une réponse vide et passe au modèle suivant', async () => {
+  const empty = JSON.stringify({
+    choices: [{ message: { content: '' }, finish_reason: 'stop' }],
+    candidates: [{ content: { parts: [{ text: '' }] }, finishReason: 'STOP' }],
+  });
+  reply = ({ model }) => (model === PRIMARY.model ? new Response(empty) : undefined);
+  const { outcome } = await observe('smart', {});
+  expect(outcome.response).toMatchObject({ usedModel: FALLBACK.model, costUsd: 0.5 });
+  expect(outcome.sent.map(({ model }) => model)).toEqual([PRIMARY.model, FALLBACK.model]);
+  expect(outcome.blocked).toEqual([]);
+});
