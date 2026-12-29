@@ -40,10 +40,10 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
-- [2026-12-29] **Le message en cours ne part au modèle qu'une fois** : `addMessage` rend l'entrée qu'il range, `TieredContextLoader.load` la retire de l'historique relu, et la demande l'ajoute avec ses images. En groupe, seule la demande envoyée porte le préfixe `[nom] [hash]: ` ; le planificateur et le contrôle de fin lisent le texte sans nom.
-  - **Écarté** : retirer le dernier message de l'historique (un autre message de la conversation peut arriver entre-temps) ; préfixer `userContent` (un nom comme « Dupuis » contient « puis » et lancerait le planificateur) ; relire le contexte avant d'enregistrer (le message manquerait à la mémoire pendant le téléchargement des médias).
 - [2026-12-29] **Une clé d'IA de l'environnement suffit, quel que soit le fournisseur** : `<FAMILLE>_KEY[_n]`, ou `HF_TOKEN` pour Hugging Face, lus par le même résolveur au démarrage et à l'inférence. Sans clé, arrêt avec message dans le terminal ; une clé qui échoue donne seulement « Oups, j'ai bugué » à la conversation.
   - **Écarté** : exiger `<FAMILLE>_KEY` et ignorer `HF_TOKEN`.
+- [2026-12-29] **Le message en cours ne part au modèle qu'une fois** : `addMessage` rend l'entrée qu'il range, `TieredContextLoader.load` la retire de l'historique relu, et la demande l'ajoute avec ses images. En groupe, seule la demande envoyée porte le préfixe `[nom] [hash]: ` ; le planificateur et le contrôle de fin lisent le texte sans nom.
+  - **Écarté** : retirer le dernier message de l'historique (un autre message de la conversation peut arriver entre-temps) ; préfixer `userContent` (un nom comme « Dupuis » contient « puis » et lancerait le planificateur) ; relire le contexte avant d'enregistrer (le message manquerait à la mémoire pendant le téléchargement des médias).
 - [2026-12-29] **`credentials.json` supprimé : les secrets viennent de l'environnement seulement** : un exemplaire resté sur le disque est signalé au démarrage, jamais lu. `SUPABASE_KEY` passe avant `SUPABASE_SERVICE_ROLE_KEY`, comme avec l'ancien fichier.
   - **Écarté** : le garder en repli, ou brancher le routeur dessus (deux sources pour la même valeur, fichier suivi dans un dépôt public).
 - [2026-12-29] **`SUPABASE_KEY` reçoit la clé secrète `sb_secret_...`** : Supabase abandonne les clés `anon` et `service_role` début 2027. Messages et documentation mis à jour.

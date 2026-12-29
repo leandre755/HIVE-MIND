@@ -293,7 +293,7 @@ export class TieredContextLoader {
       systemContext: message.systemContext,
     });
 
-    const previousMessages = withoutRecordedMessage(recentMessages, currentEntry);
+    const previousMessages = withoutRecordedMessage(recentMessages || [], currentEntry);
     const context = {
       systemPrompt,
       recentMessages: previousMessages,

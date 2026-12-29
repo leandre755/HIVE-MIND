@@ -1212,8 +1212,9 @@ Status: **VERIFIED WORKING**
 ## 📅 Date: 2026-12-29 (Message en double dans la demande au modèle)
 
 - Reproduit avec la mémoire de travail réelle sur le double Redis en mémoire du dépôt : la première demande de la boucle contenait deux fois le message `user` (en groupe, une copie avec le nom et une sans).
-- `currentMessageOnce.test.ts` (12 cas) : privé, groupe, image, document, compression jusqu'au bilan des 10 étapes, Redis qui refuse ou fermé, message identique plus ancien, message arrivé entre-temps.
+- `currentMessageOnce.test.ts` (13 cas) : privé, groupe, image, document, compression jusqu'au bilan des 10 étapes, Redis qui refuse ou fermé, mémoire sans historique, message identique plus ancien, message arrivé entre-temps.
 - Contre-épreuve : sans le correctif, 12 tests sur 12 échouent ; sans la protection de la demande pendant la compression, seul son test échoue.
 - Relecture indépendante : aucun défaut de fonctionnement ; 3 trous de test comblés, 1 phrase de référence corrigée.
+- Revue du mainteneur : repli `|| []` du chargeur remis, avec un test qui échoue sans lui.
 - Windows, `src/tests/unit` : `169 passed` suites, `2282 passed` tests, sur `2ce4b2b`.
 - Non testé : un vrai serveur Redis, un vrai modèle.

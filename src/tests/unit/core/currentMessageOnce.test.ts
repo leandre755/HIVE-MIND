@@ -220,6 +220,13 @@ describe('Message en cours dans la demande au modèle', () => {
     expect(conversation()).toEqual([{ role: 'user', content: '[Alice] [A1]: à quelle heure ?' }]);
   });
 
+  it('part quand même quand la mémoire de travail ne rend aucun historique', async () => {
+    jest.spyOn(workingMemory, 'getContext').mockResolvedValue(undefined as never);
+    await receive('bonjour');
+
+    expect(conversation()).toEqual([{ role: 'user', content: 'bonjour' }]);
+  });
+
   it('n’écarte ni un message identique plus ancien, ni un message arrivé entre-temps', async () => {
     await workingMemory.addMessage(chatId, 'user', 'ok');
     await workingMemory.addMessage(chatId, 'assistant', 'Bien.');
