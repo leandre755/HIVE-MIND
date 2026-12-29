@@ -75,6 +75,12 @@ export interface ModelCapabilities {
   maxTokensField: MaxTokensField;
   /** Vrai quand le dialecte exige un plafond de jetons dans chaque requête. */
   maxTokensRequired: boolean;
+  /**
+   * `'zero-budget'` : le mode `'off'` émet un budget nul, pour un modèle qui
+   * réfléchit par défaut. Absent : aucun champ émis. À déclarer seulement après
+   * un appel réel, certains modèles refusant un budget nul.
+   */
+  thinkingDisable?: 'zero-budget';
 }
 
 /** Dialecte de protocole adressable par la traduction filaire. */
@@ -132,6 +138,7 @@ const CAPACITES_KEYS: readonly string[] = [
   'temperature_range',
   'max_tokens_field',
   'max_tokens_required',
+  'thinking_disable',
 ];
 
 /**
@@ -250,6 +257,29 @@ function parseMaxTokensField(value: unknown, owner: string): MaxTokensField {
 }
 
 /**
+ * Normalise `thinking_disable` : `"omit"` (défaut) ou `"zero-budget"`, réservé
+ * aux modèles à budget Gemini, seul format filaire où un budget nul a un sens.
+ *
+ * @param value Valeur brute du champ.
+ * @param thinking Kind de raisonnement déjà normalisé.
+ * @param owner Chemin JSON cité dans l'erreur.
+ * @returns `'zero-budget'`, ou `undefined` si rien ne doit être émis.
+ * @throws {GenerationParamsError} Sur valeur inconnue ou kind incompatible.
+ */
+function parseThinkingDisable(
+  value: unknown,
+  thinking: ThinkingKind,
+  owner: string,
+): 'zero-budget' | undefined {
+  if (value === undefined || value === 'omit') return undefined;
+  if (value === 'zero-budget' && thinking === 'gemini-budget') return value;
+  throw new GenerationParamsError(
+    `"${owner}.capacites.thinking_disable" doit valoir omit | zero-budget, et zero-budget ` +
+      `exige la capacité gemini-budget (reçu : ${String(value)}, capacité : ${thinking}).`,
+  );
+}
+
+/**
  * Valide strictement la forme d'un objet `capacites` JSON et le normalise
  * en `ModelCapabilities`. Fail-closed : clé inconnue ou type inattendu →
  * `GenerationParamsError`. Chaque champ est optionnel individuellement ; un
@@ -271,8 +301,10 @@ function validateCapabilitiesShape(value: unknown, owner: string): ModelCapabili
     }
   }
 
+  const thinking = parseThinkingKind(record['thinking'], owner);
   return {
-    thinking: parseThinkingKind(record['thinking'], owner),
+    thinking,
+    thinkingDisable: parseThinkingDisable(record['thinking_disable'], thinking, owner),
     promptCaching: parseBooleanField(
       record['prompt_caching'],
       owner,
@@ -607,19 +639,25 @@ function assignMaxTokensField(
 
 /**
  * Émet le bloc de raisonnement filaire du dialecte, le cas échéant. Le mode
- * `'off'` n'émet rien (défaut fournisseur) : jamais `{ type: 'disabled' }`
- * ni `thinkingBudget: 0`.
+ * `'off'` n'émet rien (défaut fournisseur), sauf capacité `thinkingDisable` :
+ * `thinkingBudget: 0` coupe alors un raisonnement actif par défaut.
  *
  * @param dialect Dialecte de protocole résolu.
  * @param thinking Bloc demandé (forme et capacité déjà validées).
+ * @param thinkingDisable Façon de couper le raisonnement, si déclarée.
  * @param wire Champs filaires en cours d'assemblage (muté en place).
  */
 function assignThinkingWire(
   dialect: ProtocolDialect,
   thinking: ThinkingParams | undefined,
+  thinkingDisable: ModelCapabilities['thinkingDisable'],
   wire: Record<string, unknown>,
 ): void {
-  if (thinking === undefined || thinking.mode === 'off') {
+  if (thinking === undefined) return;
+  if (thinking.mode === 'off') {
+    if (dialect === 'gemini-native' && thinkingDisable === 'zero-budget') {
+      wire.thinkingConfig = { thinkingBudget: 0 };
+    }
     return;
   }
   if (thinking.mode === 'effort') {
@@ -647,8 +685,8 @@ function assignThinkingWire(
  * sous `anthropic-compatible`).
  *
  * Sémantique du mode `'off'` : aucun champ de raisonnement n'est émis (le
- * défaut du fournisseur s'applique) — on n'écrit jamais
- * `{ type: 'disabled' }` ni `thinkingBudget: 0`.
+ * défaut du fournisseur s'applique), sauf si le modèle déclare
+ * `thinking_disable: "zero-budget"`.
  *
  * @param dialect Dialecte résolu de la famille.
  * @param params Paramètres normalisés demandés.
@@ -690,7 +728,7 @@ export function toWireParams(
   if (params.temperature !== undefined) {
     wire.temperature = params.temperature;
   }
-  assignThinkingWire(dialect, params.thinking, wire);
+  assignThinkingWire(dialect, params.thinking, caps.thinkingDisable, wire);
   return wire;
 }
 
