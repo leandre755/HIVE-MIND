@@ -1,5 +1,10 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-29 (Tables absentes de `supabase_setup.sql`)
+
+- PostgreSQL 19 (PGlite), hors dépôt : base neuve, base créée par l'ancien script, script lancé deux fois, anciennes tables du même nom conservées. Les cinq noms manquaient avant, aucun après.
+- `supabaseSchema.test.ts` vérifie que chaque table utilisée par le code est créée par le script.
+
 ## 📅 Date: 2026-12-27 (Correction #215 et image PNG du QR #216, branche `fix/whatsapp-qr-auth`)
 
 - `npx tsc --noEmit`, `lint:fast`, `eslint --max-warnings 0` et `prettier --check` sur les fichiers modifiés : sans erreur. `lint:arch` : 0 erreur, 1 avertissement déjà connu.
@@ -1011,6 +1016,12 @@ Status: **VERIFIED WORKING**
 - Tests ajoutés avec un vrai serveur HTTP local (401, 404, 400) et la vraie commande `status`.
 - Non testé : panne d'un vrai projet Supabase, macOS.
 
+## 📅 Date: 2026-12-29 (Catalogue du routeur, PR R1)
+
+- `catalogue.test.ts` : 25 tests, 100 % des lignes et branches du dossier `routing`.
+- Bug trouvé et corrigé : à midi, un relevé d'exactement 180 jours passait pour périmé.
+- Non testé : de vrais modèles, aucun bloc `routing` n'existe avant la PR R2.
+
 ## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
 
 - Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
@@ -1019,6 +1030,12 @@ Status: **VERIFIED WORKING**
 - Bug trouvé sous Linux et corrigé : le premier résultat d'un shell neuf contenait des messages de bash et la commande elle-même.
 - À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
 - Non testé : macOS, un vrai modèle, une vraie base Supabase.
+
+## 📅 Date: 2026-12-29 (Schéma et dépôt d'évaluation, PR A3)
+
+- `repository.test.ts` : 9 tests contre un vrai serveur HTTP local, dont un délai dépassé et la comparaison des champs avec les colonnes SQL.
+- Section 6 de `supabase_setup.sql` jouée deux fois sur un PostgreSQL jetable, avec les droits par défaut de Supabase : `anon` et `authenticated` sont refusés partout ; la purge vide le contenu après 30 jours et supprime après 365.
+- Non testé : le script entier (pgvector absent de ce poste) et une vraie base Supabase.
 
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
@@ -1046,3 +1063,13 @@ Status: **VERIFIED WORKING**
 - Défaut trouvé en revue de PR, corrigé : après `"api_key": null`, le nom suivant du JSON était pris pour la clé et masqué.
 - Limite : au-delà de 4 Mo, un JSON est masqué comme du texte simple ; un nombre masqué y perd ses guillemets.
 - Non testé : bot en marche ; le module n'est appelé par personne avant la PR A5.
+
+## 📅 Date: 2026-12-29 (Résultats, arguments et fin de tour)
+
+- Windows, unitaires et intégration : `1 failed, 1535 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
+- Contre-épreuve : 9 corrections retirées une par une, un test échoue à chaque fois.
+- Essai avec les vrais outils : une commande de 20 000 lignes est coupée, puis relue avec `read_file`, `grep_search` et bash.
+- Bug trouvé par cet essai et corrigé : `read_file` bloquait tout le bot au-delà de 519 lignes (`AnchorStateManager`, boucle sans fin).
+- Relecture indépendante : 20 remarques, 19 corrigées, dont un blocage sur un JSON coupé après une barre oblique inverse.
+- À traiter plus tard : `userOutput` n'est pas limité pour la voix ni les sous-agents (aucun outil n'en renvoie un long aujourd'hui).
+- Non testé : macOS, un vrai modèle, un vrai appel vocal.

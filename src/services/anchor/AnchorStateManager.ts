@@ -18,7 +18,7 @@
 // ============================================================================
 
 import { randomInt } from 'crypto';
-import { diffArrays } from 'diff';
+import { diffArrays, type ChangeObject } from 'diff';
 import { ANCHOR_WORDS } from './hashDictionary.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -39,6 +39,43 @@ interface TrackedDocument {
 const MAX_TRACKED_LINES = 50_000;
 const MAX_TRACKED_FILES = 1024;
 const MAX_TRACKED_TASKS = 50;
+// Au-delà, comparer bloquerait le programme plusieurs secondes : le fichier est traité comme neuf.
+const MAX_EDITED_LINES = 1_000;
+const COMBINED_BATCH_SIZE = 10_000;
+
+type LineChange = Pick<ChangeObject<number[]>, 'count' | 'added' | 'removed'>;
+
+/** Nombre de lignes identiques au début des deux listes. */
+function countCommonLines(before: Uint32Array, after: Uint32Array): number {
+  const length = Math.min(before.length, after.length);
+  let count = 0;
+  while (count < length && before.at(count) === after.at(count)) count++;
+  return count;
+}
+
+/**
+ * Compare deux versions d'un fichier, ou renvoie `null` si elles sont trop différentes. Le début et
+ * la fin communs sont mis de côté : ajouter des lignes à un journal ne coûte rien.
+ */
+function diffLines(before: Uint32Array, after: Uint32Array): LineChange[] | null {
+  const start = countCommonLines(before, after);
+  const [oldRest, newRest] = [before.slice(start), after.slice(start)];
+  const end = countCommonLines(oldRest.slice().reverse(), newRest.slice().reverse());
+  const oldLines = Array.from(oldRest.slice(0, oldRest.length - end));
+  const newLines = Array.from(newRest.slice(0, newRest.length - end));
+
+  const isOneSided = oldLines.length === 0 || newLines.length === 0;
+  const changes: LineChange[] | undefined = isOneSided
+    ? [
+        { count: oldLines.length, removed: true, added: false },
+        { count: newLines.length, removed: false, added: true },
+      ]
+    : diffArrays(oldLines, newLines, { maxEditLength: MAX_EDITED_LINES });
+  if (!changes) return null;
+
+  const unchanged = (count: number): LineChange => ({ count, added: false, removed: false });
+  return [unchanged(start), ...changes, unchanged(end)];
+}
 
 // ── AnchorStateManager (Singleton) ─────────────────────────────────────────
 
@@ -74,46 +111,23 @@ export class AnchorStateManager {
 
   // ── Pool Management ────────────────────────────────────────────────────
 
+  private static randomWord(): string {
+    return ANCHOR_WORDS.at(randomInt(0, ANCHOR_WORDS.length)) ?? '';
+  }
+
   /**
-   * Generates a batch of unique two-word combinations from the dictionary.
-  private static refill(usedWords: Set<string>, pool: string[]): void {
-    const dict = ANCHOR_WORDS;
-    const dictLen = dict.length;
-    const newWords: string[] = [];
-
-    let attempts = 0;
-    while (newWords.length < 10_000 && attempts < 50_000) {
-      const w1 = dict.at(randomInt(0, dictLen)) ?? '';
-      const w2 = dict.at(randomInt(0, dictLen)) ?? '';
-      const word = `${w1}${w2}`;
-      if (word && !usedWords.has(word)) {
-        newWords.push(word);
+   * Adds combinations of two words, or more once those run out: a file can have more lines than
+   * the dictionary has words.
+   */
+  private static addCombinedWords(usedWords: Set<string>, pool: string[]): void {
+    let size = 2;
+    while (pool.length === 0) {
+      for (let i = 0; i < COMBINED_BATCH_SIZE; i++) {
+        const word = Array.from({ length: size }, AnchorStateManager.randomWord).join('');
+        if (!usedWords.has(word)) pool.push(word);
       }
-      attempts++;
+      size++;
     }
-
-    // Fallback: three-word combinations if two-word space is exhausted
-    if (newWords.length < 100) {
-      for (let i = 0; i < 100; i++) {
-        const w1 = dict.at(randomInt(0, dictLen)) ?? '';
-        const w2 = dict.at(randomInt(0, dictLen)) ?? '';
-        const w3 = dict.at(randomInt(0, dictLen)) ?? '';
-        const word = `${w1}${w2}${w3}`;
-        if (word && !usedWords.has(word)) {
-          newWords.push(word);
-        }
-      }
-    }
-
-    // Fisher-Yates shuffle
-    for (let i = newWords.length - 1; i > 0; i--) {
-      const j = randomInt(0, i + 1);
-      const tempI = newWords.at(i) ?? '';
-      const tempJ = newWords.at(j) ?? '';
-      newWords[i] = tempJ;
-      newWords[j] = tempI;
-    }
-    pool.push(...newWords);
   }
 
   /**
@@ -227,7 +241,7 @@ export class AnchorStateManager {
   }
 
   private static _ensurePoolRefilled(newUsedWords: Set<string>, pool: string[]): void {
-    if (pool.length > 0 || newUsedWords.size >= ANCHOR_WORDS.length) return;
+    if (pool.length > 0) return;
     for (const word of ANCHOR_WORDS) {
       if (!newUsedWords.has(word)) {
         pool.push(word);
@@ -240,10 +254,11 @@ export class AnchorStateManager {
       Reflect.set(pool, i, tempJ);
       Reflect.set(pool, j, tempI);
     }
+    AnchorStateManager.addCombinedWords(newUsedWords, pool);
   }
 
   private static _applyDiffChange(
-    change: import('diff').ChangeObject<number[]>,
+    change: LineChange,
     tracked: TrackedDocument,
     newUsedWords: Set<string>,
     pool: string[],
@@ -271,11 +286,20 @@ export class AnchorStateManager {
 
   private static _reconcileDiff(
     absolutePath: string,
+    currentLines: readonly string[],
     currentHashes: Uint32Array,
     tracked: TrackedDocument,
     taskId?: string,
   ): string[] {
-    const changes = diffArrays(Array.from(tracked.hashes), Array.from(currentHashes));
+    const changes = diffLines(tracked.hashes, currentHashes);
+    if (!changes) {
+      return AnchorStateManager._reconcileFirstTime(
+        absolutePath,
+        currentLines,
+        currentHashes,
+        taskId,
+      );
+    }
     const newAnchors: string[] = [];
     const newUsedWords = new Set<string>(tracked.usedWords);
     const pool = tracked.availablePool || [];
@@ -339,7 +363,13 @@ export class AnchorStateManager {
       );
     }
 
-    return AnchorStateManager._reconcileDiff(absolutePath, currentHashes, tracked, taskId);
+    return AnchorStateManager._reconcileDiff(
+      absolutePath,
+      currentLines,
+      currentHashes,
+      tracked,
+      taskId,
+    );
   }
 
   /**

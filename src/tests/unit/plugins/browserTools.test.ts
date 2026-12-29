@@ -28,7 +28,7 @@ describe('BrowserTools', () => {
   });
 
   describe('browser_snapshot', () => {
-    it('should truncate large snapshots before returning them to the LLM context', async () => {
+    it('returns the whole snapshot: limitToolResult shortens it for the model', async () => {
       // Arrange
       snapshotMock.mockResolvedValue({
         success: true,
@@ -43,8 +43,7 @@ describe('BrowserTools', () => {
       // Assert
       expect(result.success).toBe(true);
       const snapResult = result.llmOutput as { snapshot: string };
-      expect(snapResult.snapshot).toContain('[TRUNCATED]');
-      expect(snapResult.snapshot.length).toBeLessThanOrEqual(12_200);
+      expect(snapResult.snapshot).toHaveLength(20_000);
     });
   });
 });

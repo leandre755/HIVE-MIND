@@ -282,14 +282,9 @@ export default {
     if (!json.success) throw new Error(json.error || 'Scraping failed');
 
     const markdown = json.markdown || '';
-    const truncated =
-      markdown.length > 25000
-        ? markdown.substring(0, 25000) + '\n\n[...Content truncated due to length...]'
-        : markdown;
-
     return {
       success: true,
-      llmOutput: truncated,
+      llmOutput: markdown,
       userOutput: `🌐 *Web page reading finished*\n📍 ${url}\n_Analyzing content..._ 🧠`,
     };
   },
@@ -400,13 +395,9 @@ export default {
             `#### ${d.metadata?.title || d.metadata?.sourceURL}\n${d.markdown || ''}`,
         )
         .join('\n\n---\n\n') || '';
-    const finalMarkdown =
-      combinedMarkdown.length > 30000
-        ? combinedMarkdown.substring(0, 30000) + '\n\n[...Content truncated due to length...]'
-        : combinedMarkdown;
     return {
       success: true,
-      message: `✅ Crawl finished (${count} pages found).\n\n${finalMarkdown}\n\n[Job ID: ${jobId}]`,
+      message: `✅ Crawl finished (${count} pages found).\n\n${combinedMarkdown}\n\n[Job ID: ${jobId}]`,
     };
   },
 
