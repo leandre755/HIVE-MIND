@@ -1031,6 +1031,12 @@ Status: **VERIFIED WORKING**
 - `retention.test.ts` : la tâche appelle la purge sur un vrai serveur HTTP local, avec les durées configurées puis par défaut ; refus de la base ; base absente.
 - Non testé : la tâche déclenchée par le planificateur à son heure, et une vraie base Supabase.
 
+## 📅 Date: 2026-12-29 (File d'audit, PR A4)
+
+- `audit.test.ts` : lots, file pleine, lot refusé, coupure à 64 Ko, historique modifié, délai d'arrêt.
+- Bugs de la conception corrigés : une ligne ajoutée à la toute fin d'un vidage restait en file ; un caractère nul ou un emoji coupé faisait refuser le lot entier.
+- Non testé : une vraie base Supabase et un arrêt réel du bot.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).
