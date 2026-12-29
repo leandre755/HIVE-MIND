@@ -3,16 +3,11 @@
 // Base URL: https://api.groq.com/openai/v1/audio/transcriptions
 
 import { safeCreateReadStream } from '../../utils/safeFs.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 interface GroqConfig {
   model?: string;
   language?: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 export class GroqTranscriptionService {

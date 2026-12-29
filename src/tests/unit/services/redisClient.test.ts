@@ -1,4 +1,9 @@
-import { InMemoryRedisMock, switchToMock } from '../../../services/redisClient.js';
+import {
+  InMemoryRedisMock,
+  checkHealth,
+  redis,
+  switchToMock,
+} from '../../../services/redisClient.js';
 import { workingMemory } from '../../../services/workingMemory.js';
 import { createClient } from 'redis';
 
@@ -619,6 +624,11 @@ describe('InMemoryRedisMock - Edge cases and advanced semantics', () => {
 });
 
 describe('switchToMock and WorkingMemory Integration', () => {
+  it('reports the local memory replacement in the health check', async () => {
+    switchToMock(redis);
+    expect(await checkHealth()).toMatchObject({ status: 'connected', isInMemory: true });
+  });
+
   it('should dynamically bind all mock methods, allow isReady mutation, and prevent rPush crashes in workingMemory', async () => {
     const dummyClient = createClient({ url: 'redis://localhost:6379' });
     switchToMock(dummyClient);

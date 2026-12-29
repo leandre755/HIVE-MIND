@@ -16,6 +16,7 @@ import { isSamePath, resolveDataDir, resolveSandboxDir } from '../../config/Conf
 import { resolveNodeModulesDir } from '../../config/workspacePaths.js';
 import { transportManager } from '../transport/TransportManager.js';
 import { adminService } from '../../services/adminService.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 // WHY: Only commands that enable privilege escalation are banned.
 // Network tools (curl, wget) are useful and allowed — the agent won't exfiltrate.
@@ -88,12 +89,6 @@ interface PendingRequest {
   resolve: (result: PermissionResult) => void;
   /** Timers actifs (timeout Hub / In-Band) : purgés par _cleanup à la résolution. */
   readonly timers: Set<NodeJS.Timeout>;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function safeRealPathOrSelf(pathStr: string): string {

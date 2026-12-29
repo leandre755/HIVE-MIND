@@ -6,11 +6,7 @@ import { redis } from './redisClient.js';
 import { extractNumericId } from '../utils/jidHelper.js';
 import { userService } from './userService.js';
 import { botIdentity } from '../utils/botIdentity.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface BotIdentity {
   name: string;

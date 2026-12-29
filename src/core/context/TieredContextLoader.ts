@@ -180,7 +180,7 @@ export class TieredContextLoader {
       this.factsMemory = container.get('facts') as {
         getAll(sender: string): Promise<Record<string, unknown>>;
       };
-      this.browser = container.get('browser');
+      this.browser = container.has('browser') ? container.get('browser') : null;
 
       console.log(
         `[TieredContext] ✅ V3 Unified Init. WM: ${!!this.workingMemory}, Browser: ${!!this.browser}`,

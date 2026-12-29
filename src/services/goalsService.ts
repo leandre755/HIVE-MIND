@@ -2,6 +2,7 @@
 // Service de gestion des objectifs autonomes du bot
 
 import { supabase } from './supabase.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -49,12 +50,6 @@ interface TriggerMessage {
   senderName?: string;
   text?: string;
   chatId?: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function requireSupabase(): NonNullable<typeof supabase> {

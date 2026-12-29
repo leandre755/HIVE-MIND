@@ -7,6 +7,7 @@
 
 import { supabase } from '../supabase.js';
 import { providerRouter } from '../../providers/index.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 interface ActionInput {
   id: string;
@@ -39,12 +40,6 @@ interface ToolPerformanceRow {
   tool: string;
   avg_score: number;
   total_uses: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 /**

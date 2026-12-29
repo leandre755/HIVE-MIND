@@ -40,6 +40,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-28] **Erreurs lisibles par défaut, brutes avec `HIVE_DEBUG=1`** : `describeError` (`src/utils/errorMessages.ts`) traduit les pannes connues, `installReadableConsole` l'applique à toute la console dès le lancement. `extractErrorMessage` n'existe plus qu'en un exemplaire (57 copies retirées, source des `[object Object]`).
+  - **Écarté** : modifier les 630 appels à `console.error` / `console.warn` un par un ; traduire aussi les erreurs rendues au modèle (il a besoin du message d'origine).
+- [2026-12-28] **Services facultatifs** : voix, MiniMax, transcription, audio en direct, rêve et navigateur. Leur panne n'arrête plus le démarrage (`ServiceContainer.registerOptional`). Mémoire, base, quotas et routeur de modèles restent indispensables.
 - [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
   - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
 - [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.

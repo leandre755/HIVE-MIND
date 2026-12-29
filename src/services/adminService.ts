@@ -5,6 +5,7 @@
 
 import { supabase, default as db } from './supabase.js';
 import { Logger } from '../utils/logger.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 const log = new Logger('AdminService');
 
@@ -33,15 +34,10 @@ interface ContainerLike {
 
 const adminCache = new Map<string, AdminRole>();
 const REFRESH_INTERVAL = 10 * 60 * 1000;
+const FIRST_RETRY_DELAY = 5000;
 let refreshIntervalId: ReturnType<typeof setInterval> | null = null;
 let retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
 let lifecycleGeneration = 0;
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
 
 /**
  * Service d'administration globale
@@ -59,13 +55,16 @@ export const adminService = {
 
   async init() {
     const generation = ++lifecycleGeneration;
+    let retryDelay = FIRST_RETRY_DELAY;
     const initialRefresh = async () => {
       const success = await this.refresh();
       if (generation !== lifecycleGeneration) return;
       if (!success) {
-        console.log('[AdminService] Retry refresh in 5s...');
-        retryTimeoutId = setTimeout(initialRefresh, 5000);
+        console.log(`[AdminService] Nouvel essai dans ${retryDelay / 1000} s...`);
+        retryTimeoutId = setTimeout(initialRefresh, retryDelay);
         retryTimeoutId.unref();
+        // Délai doublé à chaque échec : une panne longue ne doit pas remplir le terminal.
+        retryDelay = Math.min(retryDelay * 2, REFRESH_INTERVAL);
       } else {
         retryTimeoutId = null;
       }

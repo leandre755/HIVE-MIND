@@ -1,17 +1,8 @@
 import { randomBytes, randomInt } from 'crypto';
 import { redis } from '../redisClient.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === 'string') {
-    return error;
-  }
-  return 'Unknown error';
-}
 
 export class LockManager {
   prefix: string;

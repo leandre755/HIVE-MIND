@@ -1,13 +1,9 @@
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 // plugins/duckduck_search/index.ts
 
 interface DuckDuckSearchArgs {
   query: string;
   num_results?: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 export default {

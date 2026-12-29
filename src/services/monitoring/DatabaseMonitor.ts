@@ -4,11 +4,7 @@
 // ============================================================================
 
 import { supabase as supabaseClient } from '../supabase.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 function getSupabaseClient() {
   if (!supabaseClient) {

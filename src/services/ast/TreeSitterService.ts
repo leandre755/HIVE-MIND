@@ -19,15 +19,10 @@ import { fileURLToPath } from 'url';
 import { safeExistsSync, safeReadFileSync, resolveWithinRoot } from '../../utils/safeFs.js';
 import { Parser, Language, Query, Node as SyntaxNode } from 'web-tree-sitter';
 import { LANGUAGE_MAP } from './queries.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
-}
 
 function detectParentClass(defNode: SyntaxNode): string | undefined {
   let parentNode: SyntaxNode | null = defNode.parent;

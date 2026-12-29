@@ -14,6 +14,7 @@ import { resolveConfigPath } from '../../config/ConfigPathResolver.js';
 import { eventBus, BotEvents } from '../../core/events.js';
 import type { AgentBlueprint } from '../../core/blueprint/AgentBlueprint.js';
 import { enforceFormat } from '../../utils/ResponseFormatEnforcer.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 const localDirname = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(localDirname, '..', '..', 'persona', 'prompts', 'system.md');
@@ -125,12 +126,6 @@ interface ToolDefinition {
   readonly function?: {
     readonly name?: string;
   };
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 /**

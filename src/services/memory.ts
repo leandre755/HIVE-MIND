@@ -4,6 +4,7 @@
 import { supabase } from './supabase.js';
 import { GLOBAL_CONTEXT_ID } from './memory/constants.js';
 import { resolveMemoryContextId } from './memory/contextResolver.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface EmbeddingsService {
   embed(text: string, taskType: string): Promise<number[] | null>;
@@ -81,11 +82,6 @@ async function getEmbeddingsService(): Promise<EmbeddingsService | null> {
   }
 
   return embeddingsInstance;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 export const semanticMemory = {

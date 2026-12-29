@@ -4,6 +4,7 @@ import { workingMemory } from '../workingMemory.js';
 import { tryParseJson } from '../../utils/ResponseFormatEnforcer.js';
 import { eventBus, BotEvents } from '../../core/events.js';
 import { readSkillFiles } from './skillFiles.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 /** Chargées en permanence par `TieredContextLoader`, donc jamais routées. */
 const SURVIVAL_CATEGORY = 'survival';
@@ -19,12 +20,6 @@ interface SkillDefinition {
   readonly description: string;
   readonly path: string;
   readonly yamlBlock: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function parseYamlFrontmatter(frontmatter: string): Record<string, string> {

@@ -1,14 +1,9 @@
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const execFileAsync = promisify(execFile);
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
 
 interface SystemContext {
   transport?: unknown;
