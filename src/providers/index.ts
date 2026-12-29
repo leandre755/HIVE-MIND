@@ -327,6 +327,7 @@ class ProviderRouter {
 
         return result;
       } catch (error) {
+        if (error instanceof BudgetExceededError) throw error;
         console.warn(`[Router] ❌ ${serviceName}/${modelStr} échec: ${describeError(error)}`);
         lastError = error;
       }
@@ -884,6 +885,8 @@ class ProviderRouter {
         });
         return { response };
       } catch (error) {
+        // Le budget est commun à tous les modèles : le suivant serait payé, puis refusé lui aussi.
+        if (error instanceof BudgetExceededError) throw error;
         lastError = error;
         const errorMessage = describeError(error);
         console.warn(
@@ -936,9 +939,9 @@ class ProviderRouter {
   /**
    * Émet l'appel à l'adapter puis enregistre les compteurs de succès.
    *
-   * INVARIANT : à chaque retour normal, la consommation est enregistrée côté
-   * FinOps. Un dépassement de budget lève `BUDGET_EXCEEDED` **après**
-   * comptabilisation, jamais avant.
+   * INVARIANT : tout appel émis est enregistré, budget et quota compris. Un
+   * budget déjà épuisé lève `BUDGET_EXCEEDED` avant l'appel ; un appel qui le
+   * fait dépasser le lève après comptabilisation.
    */
   private async _invokeAdapter(context: {
     messages: unknown[];
@@ -952,6 +955,7 @@ class ProviderRouter {
     const { messages, options, family, adapter, model, keyIndex, quotaManager } = context;
 
     const { finOps } = await getRuntime();
+    if (finOps.calculateLambda() >= 1) throw new BudgetExceededError();
     const activeOptions = this._applyBudgetThrottling(options, finOps);
 
     // Traduction GenerationParams → champs filaires (injection limitée aux
@@ -979,15 +983,15 @@ class ProviderRouter {
     const completionTokens = result.usage?.completion_tokens || 0;
     const usageRecord = finOps.recordUsage(model, promptTokens, completionTokens);
 
-    if (!usageRecord.budgetSafe) {
-      throw new BudgetExceededError();
-    }
-
     // 📊 Enregistrer Usage (QuotaManager) — tokens estimés si usage absent
     if (quotaManager) {
       const estimatedTokens =
         promptTokens + completionTokens || estimateTokens(messages, result.content);
       await quotaManager.recordUsage(family, model, estimatedTokens, keyIndex);
+    }
+
+    if (!usageRecord.budgetSafe) {
+      throw new BudgetExceededError();
     }
 
     return {
