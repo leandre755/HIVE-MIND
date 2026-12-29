@@ -119,6 +119,8 @@ program
 
     process.on('SIGINT', () => shutdown('SIGINT'));
     process.on('SIGTERM', () => shutdown('SIGTERM'));
+    // Terminal fermé : sans cela, Node s'arrête sans arrêter les commandes bash en cours.
+    process.on('SIGHUP', () => shutdown('SIGHUP'));
 
     // Conflit de session WhatsApp (erreur 440) : arrêt gracieux du process
     eventBus.subscribe(BotEvents.FATAL_TRANSPORT_CONFLICT, (error: unknown) => {

@@ -461,7 +461,7 @@ async function executeLegacyMode(
       };
     }
 
-    const newContent = content.replace(old_string, new_string);
+    const newContent = content.replace(old_string, () => new_string);
     safeWriteFileSync(absolutePath, newContent, 'utf8');
 
     fileState.recordRead(absolutePath);

@@ -578,6 +578,12 @@ Finaliser la livraison de la branche `docs/tui-decoupling-and-readme-rework` (PR
 - **Validation Zod**: `ValidationRetryError` formatée en XML `<tool_use_error>` pour retry loop
 - **Constat**: Système fonctionnel mais le format wire (`role: 'tool'`) est incompatible Anthropic. Même bug que ci-dessus.
 
+### [2026-12-29] Fiabilité des appels d'outils
+- **Origine** : comparaison avec OpenCode 2.6.7. 8 défauts trouvés et corrigés, un test pour chacun.
+- **Arrêt d'une commande trop longue** : le shell et tous ses descendants sont arrêtés, puis un shell neuf démarre dans le même dossier. Écarté : écrire Ctrl+C dans le tube (sans effet) et `taskkill /T` seul (Git Bash casse le lien de parenté).
+- **Arrêt synchrone** : il bloque le bot un court instant, mais c'est la seule façon de finir le travail quand le bot s'arrête.
+- **Coupe des anciens résultats** : au-delà de la moitié de la fenêtre du modèle, entre 25 000 et 100 000 caractères. Avant : 25 000 dans tous les cas.
+
 ## 🌿 Active Branches / Plans
 
 - `plan_issue_134_config_consumers` : [Migration des consommateurs de configuration sur ConfigPathResolver (#134)](branches/plan_issue_134_config_consumers.md)

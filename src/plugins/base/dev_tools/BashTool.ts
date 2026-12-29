@@ -5,6 +5,7 @@ import { defineZodTool } from '../../../utils/toolExecution.js';
 import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const MAX_OUTPUT_LENGTH = 30000;
+const MAX_REASON_LENGTH = 300;
 
 export default {
   name: 'dev_tools_bash',
@@ -87,6 +88,10 @@ export default {
 
           return {
             success: isSuccess,
+            // Pour le journal des actions ; le modèle reçoit `llmOutput`.
+            message: isSuccess
+              ? undefined
+              : `Exit code ${exitCode}: ${stdout.slice(-MAX_REASON_LENGTH)}`,
             llmOutput: {
               stdout: finalOutput || (isSuccess ? 'No output (success)' : 'No output (error)'),
               exitCode,

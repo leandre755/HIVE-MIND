@@ -258,8 +258,8 @@ describe('validateToolArgs missing/edge', () => {
     });
   });
 
-  describe('empty string treated as missing', () => {
-    it('should treat empty string as missing for required param', () => {
+  describe('empty string', () => {
+    it('should accept an empty string for a required text param', () => {
       // Arrange
       const toolCall = {
         function: {
@@ -276,8 +276,18 @@ describe('validateToolArgs missing/edge', () => {
       );
 
       // Assert
-      expect(result.valid).toBe(false);
-      expect(result.missing).toEqual(['name']);
+      expect(result.valid).toBe(true);
+      expect(result.missing).toEqual([]);
+    });
+
+    it('should treat an empty string as missing for a required number', () => {
+      const tool = {
+        function: {
+          name: 'count',
+          parameters: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
+        },
+      };
+      expect(validateToolArgs('count', '{"n":""}', [tool]).missing).toEqual(['n']);
     });
 
     it('should treat null as missing for required param', () => {

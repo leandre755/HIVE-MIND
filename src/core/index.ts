@@ -52,6 +52,8 @@ import { blueprintManager, AgentBlueprint } from './blueprint/AgentBlueprint.js'
 import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
 import { resolveTempDir } from '../config/ConfigPathResolver.js';
+import { historyCharLimit, splitForCompaction } from './context/historyWindow.js';
+import { groupToolCalls, InvalidCallCounter, toolOutcome } from './toolCalls.js';
 
 const redisStatus = (isInMemory = false): string =>
   isInMemory ? "mémoire locale, effacée à l'arrêt" : 'connected';
@@ -1589,35 +1591,33 @@ RULES:
 
   private _checkToolValidation(
     toolName: string,
-    toolCallId: string,
     rawArgs: string,
     relevantTools: ToolDef[],
-    toolRetryCount: Map<string, number>,
+    toolRetryCount: InvalidCallCounter,
     MAX_TOOL_RETRIES: number,
   ): { invalid: boolean; errorResponse?: string } {
     const validation = validateToolArgs(toolName, rawArgs || '{}', relevantTools);
-    if (validation.valid) return { invalid: false };
-
-    const retryKey = `${toolName}:${toolCallId}`;
-    const currentRetries = toolRetryCount.get(retryKey) || 0;
-    if (currentRetries < MAX_TOOL_RETRIES) {
-      toolRetryCount.set(retryKey, currentRetries + 1);
-      console.warn(
-        `[ToolValidator] ⚠️ Validation failed for "${toolName}": ${validation.formattedError} (retry ${currentRetries + 1}/${MAX_TOOL_RETRIES})`,
-      );
-      return { invalid: true, errorResponse: validation.formattedError };
+    if (validation.valid) {
+      toolRetryCount.reset(toolName);
+      return { invalid: false };
     }
 
-    console.error(
-      `[ToolValidator] ❌ Max retries (${MAX_TOOL_RETRIES}) exceeded for "${toolName}". Proceeding with invalid args.`,
+    // L'identifiant de l'appel change à chaque essai : seul le nom de l'outil permet de compter.
+    const failures = toolRetryCount.record(toolName);
+    console.warn(
+      `[ToolValidator] ⚠️ Validation failed for "${toolName}": ${validation.formattedError} (${failures}/${MAX_TOOL_RETRIES + 1})`,
     );
-    return { invalid: false };
+    const stopRetrying =
+      failures > MAX_TOOL_RETRIES
+        ? `\nThis tool was called ${failures} times in a row with invalid arguments. Do not call it the same way again: use another approach, or tell the user what blocks you.`
+        : '';
+    return { invalid: true, errorResponse: `${validation.formattedError}${stopRetrying}` };
   }
 
   private async _validateAndExecuteSingleTool(
     toolCall: { id: string; function: { name: string; arguments?: string } },
     relevantTools: ToolDef[],
-    toolRetryCount: Map<string, number>,
+    toolRetryCount: InvalidCallCounter,
     MAX_TOOL_RETRIES: number,
     chatId: string,
     message: MessageData,
@@ -1630,7 +1630,6 @@ RULES:
     try {
       const valCheck = this._checkToolValidation(
         toolName,
-        toolCall.id,
         toolCall.function.arguments || '{}',
         relevantTools,
         toolRetryCount,
@@ -1874,14 +1873,15 @@ RULES:
   private async _optimizeReActHistory(
     history: Record<string, unknown>[],
     chatId: string,
+    request: unknown,
   ): Promise<void> {
     try {
-      const compacted = await this._compactHistory(history, chatId);
+      const compacted = await this._compactHistory(history, chatId, request);
       if (compacted !== history) {
         history.length = 0;
         history.push(...compacted);
       } else {
-        const optimized = this._optimizeHistory(history);
+        const optimized = this._optimizeHistory(history, this._historyCharLimit());
         if (optimized !== history) {
           history.length = 0;
           history.push(...optimized);
@@ -2006,7 +2006,7 @@ RULES:
     reasoningContent: string | undefined,
     history: Record<string, unknown>[],
     relevantTools: ToolDef[],
-    toolRetryCount: Map<string, number>,
+    toolRetryCount: InvalidCallCounter,
     MAX_TOOL_RETRIES: number,
     chatId: string,
     message: MessageData,
@@ -2023,27 +2023,7 @@ RULES:
     if (reasoningContent) historyEntry.reasoning_content = reasoningContent;
     history.push(historyEntry);
 
-    const READ_ONLY_TOOLS = new Set([
-      'read_file',
-      'list_directory',
-      'grep_search',
-      'get_file_skeleton',
-      'get_function',
-      'find_symbol_references',
-      'spawn_sub_agent',
-    ]);
-
-    const parallelBatch: typeof toolCalls = [];
-    const sequentialQueue: typeof toolCalls = [];
-
-    for (const tc of toolCalls) {
-      if (READ_ONLY_TOOLS.has(tc.function.name)) {
-        parallelBatch.push(tc);
-      } else {
-        sequentialQueue.push(tc);
-      }
-    }
-
+    toolRetryCount.startResponse();
     const executeAndRecord = (tc: { id: string; function: { name: string; arguments?: string } }) =>
       this._validateAndExecuteSingleTool(
         tc,
@@ -2058,19 +2038,10 @@ RULES:
         toolsUsedThisTurn,
       );
 
-    if (parallelBatch.length > 0) {
-      console.log(`[Agent] ⚡ Exécution parallèle de ${parallelBatch.length} outil(s) read-only`);
-      const parallelResults = await Promise.all(parallelBatch.map(executeAndRecord));
-      for (const result of parallelResults) {
-        history.push(result);
-        console.log(`[Agent] ✅ Résultat ${result.name} traité (parallel)`);
-      }
-    }
-
-    for (const toolCall of sequentialQueue) {
-      const result = await executeAndRecord(toolCall);
-      history.push(result);
-      console.log(`[Agent] ✅ Résultat ${result.name} traité (sequential, Dual Render: checked)`);
+    for (const batch of groupToolCalls(toolCalls)) {
+      const results = await Promise.all(batch.map(executeAndRecord));
+      history.push(...results);
+      console.log(`[Agent] ✅ Résultats traités : ${results.map(({ name }) => name).join(', ')}`);
 
       if (iterations > 1) {
         await this.transport.setPresence(chatId, 'composing', message.sourceChannel);
@@ -2089,7 +2060,7 @@ RULES:
     history: Record<string, unknown>[],
     userContent: string | Record<string, unknown>[],
     relevantTools: ToolDef[],
-    toolRetryCount: Map<string, number>,
+    toolRetryCount: InvalidCallCounter,
     MAX_TOOL_RETRIES: number,
     chatId: string,
     message: MessageData,
@@ -2194,7 +2165,7 @@ RULES:
       result_summary: string;
     }> = [];
 
-    const toolRetryCount = new Map<string, number>();
+    const toolRetryCount = new InvalidCallCounter();
     const MAX_TOOL_RETRIES = 2;
 
     let responseDefectRetries = 0;
@@ -2230,7 +2201,7 @@ RULES:
     while (keepThinking && iterations < MAX_ITERATIONS) {
       iterations++;
 
-      await this._optimizeReActHistory(history, chatId);
+      await this._optimizeReActHistory(history, chatId, userContent);
 
       const chatRes = await this._chatWithProviderRouter(history, relevantTools, usedFamily);
       usedFamily = chatRes.newFamily;
@@ -2829,12 +2800,14 @@ RULES:
         // Malformed JSON
       }
 
+      const { status, reason } = toolOutcome(toolResult);
       const actionLog = (await db.logAction(
         chatId || '',
         toolName,
         parsedParams,
         toolResult,
-        true,
+        status === 'success',
+        reason,
       )) as unknown as { id?: string } | null;
 
       if (actionLog?.id) {
@@ -3092,6 +3065,7 @@ RULES:
   async _compactHistory(
     history: Record<string, unknown>[],
     chatId: string,
+    request?: unknown,
   ): Promise<Record<string, unknown>[]> {
     let isThresholdReached: boolean;
     let usagePercent: number;
@@ -3119,9 +3093,7 @@ RULES:
     );
 
     const systemPrompt = history[0];
-    const lastInteraction = history.slice(-2);
-
-    const messagesToCompress = history.slice(1, -2);
+    const { compressed: messagesToCompress, kept } = splitForCompaction(history, request);
     if (messagesToCompress.length === 0) return history;
 
     this._populateFileStateCache(messagesToCompress);
@@ -3160,21 +3132,26 @@ ${textToCompress}`,
         content: `${systemPrompt.content}\n\n<session_memory_summary>\nRésumé condensé de la session en cours (contexte compressé automatiquement) :\n${summary}\n</session_memory_summary>`,
       };
 
-      return [enrichedSystemPrompt, ...lastInteraction];
+      return [enrichedSystemPrompt, ...kept];
     } catch (e: unknown) {
       console.error(
         '[ContextManager] ❌ Échec compression IA, fallback troncature:',
         e instanceof Error ? e.message : String(e),
       );
-      return this._optimizeHistory(history);
+      return this._optimizeHistory(history, this._historyCharLimit());
     }
+  }
+
+  private _historyCharLimit(): number {
+    return historyCharLimit(
+      container.has('contextWindow') ? container.get('contextWindow').getKnownLimit() : undefined,
+    );
   }
 
   /**
    * Gère intelligemment la fenêtre de contexte pour éviter l'explosion (Amnésie Progressive)
    */
-  _optimizeHistory(history: Record<string, unknown>[]) {
-    const TOTAL_CHAR_LIMIT = 25000;
+  _optimizeHistory(history: Record<string, unknown>[], TOTAL_CHAR_LIMIT = 25000) {
     const TOOL_OUTPUT_LIMIT = 2000;
 
     let currentSize = JSON.stringify(history).length;
@@ -3353,14 +3330,15 @@ ${textToCompress}`,
     try {
       const result = await pluginLoader.execute(name, args, context);
 
-      // [AGENTIC] Log succès dans la mémoire épisodique
+      // [AGENTIC] Log dans la mémoire épisodique
+      const { status, reason } = toolOutcome(result);
       await agentMemory.logAction(
         message.chatId,
         name,
         args,
         typeof result === 'object' ? result : { response: result },
-        'success',
-        null,
+        status,
+        reason,
       );
 
       return result;

@@ -89,6 +89,7 @@ describe('BashTool (MOD 3 + MOD 7 + MOD 8)', () => {
     expect(result!.success).toBe(false);
     const llmOut = result!.llmOutput as { stdout: string; exitCode: number };
     expect(llmOut.exitCode).toBe(1);
+    expect(result!.message).toBe('Exit code 1: not found');
     expect(result!.userOutput).toContain('❌');
   });
 
