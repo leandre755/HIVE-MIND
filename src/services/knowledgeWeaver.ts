@@ -1,5 +1,6 @@
 import { graphMemory } from './graphMemory.js';
 import { tryParseJson } from '../utils/ResponseFormatEnforcer.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface KnowledgeEntity {
   name: string;
@@ -16,11 +17,6 @@ interface KnowledgeRelationship {
 interface KnowledgeGraphData {
   entities?: KnowledgeEntity[];
   relationships?: KnowledgeRelationship[];
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 export const knowledgeWeaver = {

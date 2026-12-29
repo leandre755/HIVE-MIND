@@ -4,6 +4,7 @@
 import { eventBus, BotEvents } from '../core/events.js';
 import { supabase } from './supabase.js';
 import { agentMemory } from './agentMemory.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface ReactionData {
   chatId: string;
@@ -11,11 +12,6 @@ interface ReactionData {
   sender: string;
   reaction: string;
   timestamp: unknown;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
 }
 
 export const feedbackService = {

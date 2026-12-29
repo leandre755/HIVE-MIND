@@ -5,12 +5,7 @@
 import { createClient } from 'redis';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
-}
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // Chargement sécurisé de l'URL depuis les credentials
 const getRedisUrl = (): string => {
@@ -130,6 +125,7 @@ const checkHealth = async () => {
       latency: `${latency}ms`,
       memory: usedMemory,
       clients: connectedClients,
+      isInMemory: info.includes('mode:in-memory'),
     };
   } catch (e: unknown) {
     return { status: 'error', error: extractErrorMessage(e) };
@@ -755,7 +751,7 @@ class InMemoryRedisMock {
   }
 
   async info(): Promise<string> {
-    return 'used_memory_human:1MB connected_clients:1';
+    return 'used_memory_human:1MB connected_clients:1 mode:in-memory';
   }
 
   async quit(): Promise<void> {

@@ -15,6 +15,7 @@ import { StateManager } from './state/StateManager.js';
 import { IdentityMap } from './state/IdentityMap.js';
 import { supabase } from './supabase.js';
 import { redis } from './redisClient.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // ============================================================================
 // Type Definitions
@@ -48,20 +49,6 @@ interface GroupMember {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'message' in error &&
-    typeof error.message === 'string'
-  ) {
-    return error.message;
-  }
-  return String(error);
-}
 
 type CachedHashResult =
   { status: 'found'; hash: string } | { status: 'legacy'; hash: string } | { status: 'not_found' };

@@ -12,11 +12,7 @@ import { fileURLToPath } from 'url';
 import { agentMemory } from './agentMemory.js';
 import { supabase } from './supabase.js';
 import { resolveDataDir } from '../config/ConfigPathResolver.js';
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BUNDLED_LESSONS_PATH = join(__dirname, '..', 'persona', 'lessons_learned.md');

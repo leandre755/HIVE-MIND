@@ -30,15 +30,11 @@ export interface GroupServiceContainer {
   has(name: string): boolean;
 }
 import { logger } from '../utils/logger.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // ============================================================================
 // Type Definitions
 // ============================================================================
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 /** Participant brut tel que retourné par l'API WhatsApp */
 interface WaParticipant {

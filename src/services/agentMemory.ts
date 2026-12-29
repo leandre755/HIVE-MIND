@@ -3,6 +3,7 @@
 // Utilise la table Supabase agent_actions pour tracer et apprendre de chaque action
 
 import dbClient, { supabase } from './supabase.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 /**
  * Service de mémoire épisodique
@@ -41,12 +42,6 @@ interface LessonLearned {
 interface HasFailureResult {
   hasFailure: boolean;
   errorMessage: string | null;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 function requireSupabase(): NonNullable<typeof supabase> {

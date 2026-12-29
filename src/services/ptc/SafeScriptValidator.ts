@@ -14,6 +14,7 @@
 
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 // ─────────────────────────────────────────────────────────────
 // TYPES
@@ -153,12 +154,6 @@ interface AcornSyntaxError {
     readonly line: number;
     readonly column: number;
   };
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 // Globales JS toujours disponibles dans le sandbox

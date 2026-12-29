@@ -5,6 +5,7 @@
 
 import { SupabaseClient } from '@supabase/supabase-js';
 import { IEmbeddingsService } from '../ai/EmbeddingsService.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 export interface IMemoryLogger {
   warn(msg: string): void;
@@ -23,12 +24,6 @@ export interface MemoryRecord {
   content: string;
   role: string;
   similarity: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return 'Unknown error';
 }
 
 interface DbMemoryRow {

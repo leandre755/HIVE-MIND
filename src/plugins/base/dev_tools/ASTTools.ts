@@ -29,6 +29,7 @@ import {
   LANGUAGE_MAP,
 } from '../../../services/ast/index.js';
 import { hashLines } from '../../../services/anchor/index.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -65,13 +66,6 @@ interface SymbolReference {
 interface FunctionResult {
   startLine: number;
   endLine: number;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
 }
 
 // --- Helper functions to reduce complexity ---

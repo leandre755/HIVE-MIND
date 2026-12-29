@@ -1,3 +1,4 @@
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 // Wikipedia search plugin
 
 interface WikipediaContext {
@@ -16,13 +17,6 @@ interface WikipediaArgs {
 
 interface TextMatch {
   1: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
 }
 
 export default {

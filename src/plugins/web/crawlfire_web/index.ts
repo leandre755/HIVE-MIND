@@ -1,3 +1,4 @@
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 interface CrawlfireContext {
   transport?: TransportLike;
   chatId?: string;
@@ -48,12 +49,6 @@ type FirecrawlApiResponse = FirecrawlSuccessResponse | FirecrawlErrorResponse;
 interface CrawlPageData {
   metadata?: { title?: string; sourceURL?: string };
   markdown?: string;
-}
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === 'string') return error;
-  return String(error);
 }
 
 export default {

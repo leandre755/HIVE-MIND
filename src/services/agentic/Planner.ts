@@ -6,6 +6,7 @@
 import { providerRouter } from '../../providers/index.js';
 import { actionMemory } from '../memory/ActionMemory.js';
 import { tryParseJson } from '../../utils/ResponseFormatEnforcer.js';
+import { extractErrorMessage } from '../../utils/errorMessages.js';
 
 interface PlanStep {
   id: number;
@@ -339,11 +340,6 @@ const PLAN_SCHEMA: Record<string, unknown> = {
   },
   required: ['steps'],
 };
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 class CriticalFailureError extends Error {
   constructor(

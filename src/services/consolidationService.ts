@@ -2,6 +2,7 @@
 // Service de consolidation de la mémoire (Redis -> Supabase)
 
 import { workingMemory } from './workingMemory.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 interface ConsolidationMessage {
   role: string;
@@ -9,11 +10,6 @@ interface ConsolidationMessage {
 }
 
 const consolidationLocks = new Set<string>();
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 export const consolidationService = {
   /**

@@ -1,15 +1,11 @@
 import { supabase } from './supabase.js';
 import { redis } from './redisClient.js';
 import { workingMemory } from './workingMemory.js';
+import { extractErrorMessage } from '../utils/errorMessages.js';
 
 // ============================================================================
 // Type Definitions
 // ============================================================================
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 function requireSupabase(): NonNullable<typeof supabase> {
   if (!supabase) throw new Error('[ModerationService] Supabase client not initialized');

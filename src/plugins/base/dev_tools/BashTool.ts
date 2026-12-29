@@ -2,13 +2,9 @@ import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { persistentShell } from './PersistentShell.js';
 import { z } from 'zod';
 import { defineZodTool } from '../../../utils/toolExecution.js';
+import { extractErrorMessage } from '../../../utils/errorMessages.js';
 
 const MAX_OUTPUT_LENGTH = 30000;
-
-function extractErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
 
 export default {
   name: 'dev_tools_bash',
