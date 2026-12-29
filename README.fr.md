@@ -190,7 +190,7 @@ npm install
 <summary><b><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.iconify.design/lucide:key.svg?color=%23f0f6fc"><source media="(prefers-color-scheme: light)" srcset="https://api.iconify.design/lucide:key.svg?color=%231f2328"><img src="https://api.iconify.design/lucide:key.svg?color=%231f2328" alt="" width="18" style="vertical-align: middle; margin-right: 6px;" /></picture> 2 — Configurer l’Environnement</b></summary>
 
 ```bash
-# Copier le modèle et remplir au moins une clé LLM + Supabase + Redis
+# Copier le modèle, puis remplir Supabase et une clé d'IA (Redis facultatif)
 mkdir -p ~/.hivemind
 cp .env.example ~/.hivemind/.env
 nano ~/.hivemind/.env

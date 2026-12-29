@@ -2,10 +2,7 @@
 // Adaptateur pour Hugging Face Router (surface OpenAI-compatible via le SDK officiel)
 
 import OpenAI, { APIError } from 'openai';
-import { safeReadFileSync } from '../../utils/safeFs.js';
-import { resolveConfigPath } from '../../config/ConfigPathResolver.js';
-
-import { resolveApiKey } from '../../config/keyResolver.js';
+import { envResolver } from '../../services/envResolver.js';
 
 import type {
   AdapterChatOptions,
@@ -15,38 +12,10 @@ import type {
 } from '../types.js';
 import { requireModel } from '../requireModel.js';
 
-/** Forme du fichier `config/credentials.json` réellement lue par cet adapter. */
-interface CredentialsFile {
-  familles_ia?: {
-    HF_TOKEN?: string;
-    huggingface?: string;
-    [key: string]: unknown;
-  };
-}
-
 function isValidHfToken(token?: string | null): token is string {
   if (!token || typeof token !== 'string') return false;
   const trimmed = token.trim();
   return trimmed !== '' && !trimmed.startsWith('VOTRE') && !trimmed.startsWith('${');
-}
-
-function resolveHfToken(creds?: CredentialsFile | null): string | null {
-  const candidates: (string | undefined)[] = [
-    creds?.familles_ia?.huggingface,
-    creds?.familles_ia?.HF_TOKEN,
-    process.env.HF_TOKEN,
-    process.env.HUGGINGFACE_KEY,
-  ];
-
-  for (const candidate of candidates) {
-    if (!candidate || typeof candidate !== 'string') continue;
-    const resolved = resolveApiKey(candidate, 'huggingface');
-    if (isValidHfToken(resolved)) {
-      return resolved;
-    }
-  }
-
-  return null;
 }
 
 export class HuggingFaceAdapter {
@@ -61,16 +30,8 @@ export class HuggingFaceAdapter {
   }
 
   _initClient() {
-    let creds: CredentialsFile | null = null;
-    try {
-      const credsPath = resolveConfigPath('credentials.json');
-      creds = JSON.parse(safeReadFileSync(credsPath, 'utf-8')) as CredentialsFile;
-    } catch {
-      // Ignoré : creds conserve sa valeur initiale null
-    }
-
-    const token = resolveHfToken(creds);
-    if (token) {
+    const token = envResolver.resolveProviderKey('huggingface');
+    if (isValidHfToken(token)) {
       this.client = new OpenAI({
         baseURL: 'https://router.huggingface.co/v1',
         apiKey: token,

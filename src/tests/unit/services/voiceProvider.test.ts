@@ -1,4 +1,4 @@
-import { jest, describe, it, expect, beforeEach } from '@jest/globals';
+import { jest, describe, it, expect, beforeEach, afterAll } from '@jest/globals';
 
 type TypedMock<Args extends unknown[], Result> = jest.MockedFunction<(...args: Args) => Result>;
 const createTypedMock = <Args extends unknown[], Result>(
@@ -8,25 +8,20 @@ const createTypedMock = <Args extends unknown[], Result>(
     ? jest.fn<(...args: Args) => Result>(impl)
     : jest.fn<(...args: Args) => Result>()) as unknown as TypedMock<Args, Result>;
 
-const actualSafeFs = await import('../../../utils/safeFs.js');
-// La configuration est lue pour de vrai à l'import ; chaque test fixe ensuite sa réponse.
-const safeReadFileSyncMock = createTypedMock<[string, BufferEncoding], string>((path, encoding) =>
-  actualSafeFs.safeReadFileSync(path, encoding),
-);
-
-jest.unstable_mockModule('../../../utils/safeFs.js', () => ({
-  ...actualSafeFs,
-  safeReadFileSync: safeReadFileSyncMock,
-}));
-
 const { VoiceProvider } = await import('../../../services/voice/voiceProvider.js');
 const { envResolver } = await import('../../../services/envResolver.js');
 
 describe('VoiceProvider.healthCheck & quota alignment', () => {
+  const previousKey = process.env.GEMINI_KEY;
+  afterAll(() => {
+    if (previousKey === undefined) delete process.env.GEMINI_KEY;
+    else process.env.GEMINI_KEY = previousKey;
+  });
+
   beforeEach(() => {
     jest.restoreAllMocks();
     jest.clearAllMocks();
-    safeReadFileSyncMock.mockReturnValue(JSON.stringify({ familles_ia: { gemini: 'test-key' } }));
+    process.env.GEMINI_KEY = 'test-key';
   });
 
   it('reports gemini_live as unavailable when key-only without tts_models route', async () => {

@@ -1,15 +1,15 @@
 import { readOptionalJson } from '../utils/readOptionalJson.js';
-import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
+import { safeExistsSync } from '../utils/safeFs.js';
+import { isValidCredentialString, resolveEnvReference, stripQuotes } from '../utils/envValue.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import { resolveEnvFilePath } from '../config/workspacePaths.js';
-import { resolveApiKey } from '../config/keyResolver.js';
+import { envResolver } from '../services/envResolver.js';
 import { EmbeddingsService, EmbeddingConfig } from '../services/ai/EmbeddingsService.js';
 import { SemanticMemory, SemanticMemoryDependencies } from '../services/memory/SemanticMemory.js';
 import { logger } from '../utils/logger.js';
 import { describeError } from '../utils/errorMessages.js';
 import { db } from '../services/supabase.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { CredentialsSchema, Credentials } from '../config/credentials.schema.js';
 import { ModelsConfigSchema, ModelsConfig } from '../config/config.schema.js';
 import { config as appConfig } from '../config/index.js';
 
@@ -87,202 +87,39 @@ export interface ServiceRegistry {
 
 const DEFAULT_CONTAINER_OPTIONS: ContainerInitOptions = Object.freeze({ mode: 'full' });
 
-export function isValidCredentialString(val: unknown): val is string {
-  if (typeof val !== 'string') return false;
-  const unquoted = stripQuotes(val);
-  if (!unquoted) return false;
-  const upper = unquoted.toUpperCase();
-  if (
-    unquoted.startsWith('${') ||
-    upper === 'DUMMY' ||
-    upper === 'PLACEHOLDER' ||
-    upper === 'UNDEFINED' ||
-    upper === 'NULL' ||
-    upper.includes('SUPABASE_PROJECT_ID')
-  ) {
-    return false;
-  }
-
-  const isUrl =
-    unquoted.startsWith('http://') ||
-    unquoted.startsWith('https://') ||
-    unquoted.startsWith('redis://') ||
-    unquoted.startsWith('rediss://');
-
-  if (isUrl) {
-    if (
-      upper.includes('VOTRE_PROJET') ||
-      upper.includes('YOUR_PROJECT') ||
-      upper.includes('VOTRE_HOTE') ||
-      upper.includes('YOUR_HOST') ||
-      upper.includes('VOTRE_SERVEUR') ||
-      upper.includes('YOUR_SERVER') ||
-      upper.includes('VOTRE_REDIS') ||
-      upper.includes('YOUR_REDIS')
-    ) {
-      return false;
-    }
-  } else {
-    if (
-      upper.startsWith('VOTRE_') ||
-      upper.startsWith('YOUR_') ||
-      upper.includes('VOTRE_CLE') ||
-      upper.includes('YOUR_KEY') ||
-      upper.includes('VOTRE_TOKEN') ||
-      upper.includes('YOUR_TOKEN') ||
-      upper.includes('VOTRE_SECRET') ||
-      upper.includes('YOUR_SECRET')
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 function isValidHttpUrl(val: unknown): val is string {
   return isValidCredentialString(val) && stripQuotes(val).startsWith('http');
 }
 
-export function resolveSupabaseCredentials(rawCredentials?: Partial<Credentials>): {
-  url: string;
-  key: string;
-} | null {
-  const supabase = rawCredentials?.supabase;
-
+export function resolveSupabaseCredentials(): { url: string; key: string } | null {
+  const url = [process.env.SUPABASE_URL].find(isValidHttpUrl);
   // Chaque candidat est validé avant d'être retenu : un placeholder ne doit pas
-  // masquer une valeur exploitable placée plus loin dans l'ordre de priorité.
-  const url = [
-    resolveEnvReference(supabase?.project_url),
-    resolveEnvReference(supabase?.url),
-    process.env.SUPABASE_URL,
-  ].find(isValidHttpUrl);
-  const key = [
-    resolveEnvReference(supabase?.service_role_key),
-    resolveEnvReference(supabase?.key),
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    process.env.SUPABASE_KEY,
-  ].find(isValidCredentialString);
+  // masquer une valeur exploitable placée après lui.
+  const key = [process.env.SUPABASE_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY].find(
+    isValidCredentialString,
+  );
 
   return url && key ? { url: stripQuotes(url), key: stripQuotes(key) } : null;
 }
 
-function resolveKeyForProvider(provider: string, rawVal?: string): string | null {
-  const provLower = provider.toLowerCase();
-  let resolved: string | null = null;
-  if (typeof rawVal === 'string' && rawVal.trim()) {
-    resolved = resolveApiKey(rawVal, provLower);
-  }
-  if (!isValidCredentialString(resolved)) {
-    resolved = resolveApiKey('', provLower);
-  }
-  if (
-    !isValidCredentialString(resolved) &&
-    (provLower === 'huggingface' || provLower === 'hf_token')
-  ) {
-    const hfEnv = process.env.HF_TOKEN || process.env.HUGGINGFACE_KEY;
-    if (isValidCredentialString(hfEnv)) {
-      resolved = hfEnv;
-    }
-  }
-  return isValidCredentialString(resolved) ? resolved : null;
+/** Même lecture que le routeur : une clé acceptée ici est celle qu'il essaiera. */
+function providerKey(provider: string): string | undefined {
+  return envResolver.resolveProviderKey(provider) ?? undefined;
 }
 
-function getFamilleIaValue(
-  famillesIa: Record<string, string> | undefined,
-  provider: string,
-): string | undefined {
-  if (!famillesIa || typeof famillesIa !== 'object') return undefined;
-  const provLower = provider.toLowerCase();
-  for (const [k, v] of Object.entries(famillesIa)) {
-    if (k.toLowerCase() === provLower && typeof v === 'string') {
-      return v;
-    }
-  }
-  if (provLower === 'huggingface') {
-    for (const [k, v] of Object.entries(famillesIa)) {
-      const kLower = k.toLowerCase();
-      if ((kLower === 'hf_token' || kLower === 'huggingface_key') && typeof v === 'string') {
-        return v;
-      }
-    }
-  }
-  return undefined;
+export function isRedisConfigured(): boolean {
+  const url = resolveEnvReference(process.env.REDIS_URL);
+  return isValidCredentialString(url) && /^rediss?:\/\//.test(url);
 }
 
-export function countConfiguredAiKeys(famillesIa?: Record<string, string>): number {
-  const knownProviders = [
-    'gemini',
-    'openai',
-    'anthropic',
-    'mistral',
-    'groq',
-    'huggingface',
-    'minimax',
-    'codex',
-    'cohere',
-    'deepseek',
-    'openrouter',
-  ];
-
-  const evaluatedProviders = new Set<string>();
-
-  if (famillesIa && typeof famillesIa === 'object') {
-    for (const key of Object.keys(famillesIa)) {
-      const kLower = key.toLowerCase();
-      if (kLower === 'hf_token' || kLower === 'huggingface_key') {
-        evaluatedProviders.add('huggingface');
-      } else {
-        evaluatedProviders.add(kLower);
-      }
-    }
+/** `credentials.json` n'est plus lu : le dire à qui l'a rempli, plutôt que l'ignorer en silence. */
+function warnAboutCredentialsFile(): void {
+  const path = resolveConfigPath('credentials.json');
+  if (safeExistsSync(path)) {
+    console.warn(
+      `⚠️ ${path} n'est plus lu. Placez vos clés dans ${resolveEnvFilePath()}, puis supprimez ce fichier.`,
+    );
   }
-
-  for (const p of knownProviders) {
-    evaluatedProviders.add(p);
-  }
-
-  let count = 0;
-  for (const provider of evaluatedProviders) {
-    const rawVal = getFamilleIaValue(famillesIa, provider);
-    if (resolveKeyForProvider(provider, rawVal)) {
-      count++;
-    }
-  }
-
-  return count;
-}
-
-function resolveCandidateRedisUrl(rawUrl = ''): string | undefined {
-  const resolved = resolveEnvReference(rawUrl);
-  const isUnknownName = resolved === stripQuotes(rawUrl) && !/^rediss?:\/\//.test(resolved);
-  return resolved && !isUnknownName ? resolved : resolveEnvReference(process.env.REDIS_URL);
-}
-
-export function isRedisConfigured(rawCredentials?: Partial<Credentials>): boolean {
-  const url = resolveCandidateRedisUrl(rawCredentials?.redis?.url);
-  if (!url || !isValidCredentialString(url)) {
-    return false;
-  }
-
-  return url.startsWith('redis://') || url.startsWith('rediss://');
-}
-
-export function normalizeFamillesIa(
-  famillesIa?: Record<string, string>,
-): Record<string, string> | undefined {
-  if (!famillesIa || typeof famillesIa !== 'object') return undefined;
-  const normalized: Record<string, string> = {};
-  for (const [k, v] of Object.entries(famillesIa)) {
-    if (typeof v === 'string') {
-      const kLower = k.toLowerCase();
-      Reflect.set(normalized, kLower, v);
-      if (k !== kLower) {
-        Reflect.set(normalized, k, v);
-      }
-    }
-  }
-  return normalized;
 }
 
 /**
@@ -310,10 +147,10 @@ export class ServiceContainer {
     if (this.initialized) return;
     this.mode = options.mode;
 
-    const { credentials, modelsConfig } = this.loadConfig(options.mode);
+    const { supabase, modelsConfig } = this.loadConfig(options.mode);
 
-    await this.registerBaseServices(credentials);
-    this.registerEmbeddingService(credentials, modelsConfig);
+    await this.registerBaseServices(supabase);
+    this.registerEmbeddingService(modelsConfig);
     if (options.mode === 'minimal') {
       this.initialized = true;
       return;
@@ -322,15 +159,11 @@ export class ServiceContainer {
     await this.registerCoreMemoriesAndConsciousness();
     await this.registerQuotaManager();
     await this.registerOptional('Synthèse vocale', () => this.registerVoiceProvider(modelsConfig));
-    await this.registerOptional('Voix MiniMax', () =>
-      this.registerMinimaxVoice(credentials, modelsConfig),
-    );
-    await this.registerOptional('Transcription audio', () =>
-      this.registerGroqSTT(credentials, modelsConfig),
-    );
+    await this.registerOptional('Voix MiniMax', () => this.registerMinimaxVoice(modelsConfig));
+    await this.registerOptional('Transcription audio', () => this.registerGroqSTT(modelsConfig));
     await this.registerMemoryServices();
 
-    const geminiKey = resolveKeyForProvider('gemini', credentials.familles_ia?.gemini);
+    const geminiKey = providerKey('gemini') ?? null;
     await this.registerOptional('Audio en direct', () => this.registerGeminiLive(geminiKey));
     await this.registerOptional('Rêve', () => this.registerDream());
     await this.registerRuntimeServices();
@@ -341,53 +174,50 @@ export class ServiceContainer {
   }
 
   private loadConfig(mode: 'full' | 'minimal' = 'full'): {
-    credentials: Credentials;
+    supabase: { url: string; key: string };
     modelsConfig: ModelsConfig;
   } {
-    const parsedCredentials = CredentialsSchema.parse(
-      readOptionalJson(resolveConfigPath('credentials.json')),
-    );
+    warnAboutCredentialsFile();
     const parsedModelsConfig = ModelsConfigSchema.parse(
       readOptionalJson(resolveConfigPath('models_config.json')),
     );
-    parsedCredentials.familles_ia = normalizeFamillesIa(parsedCredentials.familles_ia);
 
-    const supabase = resolveSupabaseCredentials(parsedCredentials);
-    const needsAiKey = mode !== 'minimal';
+    const supabase = resolveSupabaseCredentials();
+    // Une famille à la liste de modèles vide ne peut répondre à rien : sa clé ne suffit pas.
+    const hasAiKey = Object.entries(parsedModelsConfig.familles ?? {}).some(
+      ([family, settings]) => settings?.modeles?.length !== 0 && providerKey(family) !== undefined,
+    );
     const missing: string[] = [];
     if (!supabase) {
       missing.push(
         'Configuration Supabase manquante ou incomplète : SUPABASE_URL et SUPABASE_KEY sont requis.',
       );
     }
-    if (needsAiKey && countConfiguredAiKeys(parsedCredentials.familles_ia) === 0) {
+    if (mode !== 'minimal' && !hasAiKey) {
       missing.push(
-        "Aucune clé API d'IA configurée : une seule suffit, par exemple GEMINI_KEY ou OPENAI_KEY.",
+        "Aucune clé API d'IA configurée : une seule suffit, par exemple GEMINI_KEY ou OPENAI_KEY",
       );
     }
     if (!supabase || missing.length > 0) throw new MissingConfigurationError(missing);
-    parsedCredentials.supabase = supabase;
 
-    if (!isRedisConfigured(parsedCredentials)) {
+    if (!isRedisConfigured()) {
       console.log(
         'ℹ️ [ServiceContainer] Redis non configuré : poursuite du démarrage en mode mémoire local (in-memory mock). Les budgets du jour et du mois repartiront de zéro à chaque redémarrage.',
       );
     }
 
-    return { credentials: parsedCredentials, modelsConfig: parsedModelsConfig };
+    return { supabase, modelsConfig: parsedModelsConfig };
   }
 
-  private async registerBaseServices(credentials?: Partial<Credentials>) {
+  private async registerBaseServices(supabase: { url: string; key: string }) {
     this.register('logger', logger);
-    if (credentials?.supabase?.url) {
-      db.reinit(credentials.supabase.url, credentials.supabase.key);
-    }
+    db.reinit(supabase.url, supabase.key);
     this.register('supabase', db);
     this.register('db', db);
     this.register('config', appConfig);
 
     const { redis, switchToMock } = await import('../services/redisClient.js');
-    if (!isRedisConfigured(credentials)) {
+    if (!isRedisConfigured()) {
       switchToMock(redis);
     }
     this.register('redis', redis);
@@ -420,14 +250,12 @@ export class ServiceContainer {
     this.register('moderation', moderationService);
   }
 
-  private registerEmbeddingService(credentials: Credentials, modelsConfig: ModelsConfig) {
-    const keyGemini = credentials.familles_ia?.gemini;
-    const keyOpenai = credentials.familles_ia?.openai;
+  private registerEmbeddingService(modelsConfig: ModelsConfig) {
     const cfg = modelsConfig.reglages_generaux.embeddings.primary;
 
     const embeddingConfig: EmbeddingConfig = {
-      geminiKey: resolveKeyForProvider('gemini', keyGemini) ?? undefined,
-      openaiKey: resolveKeyForProvider('openai', keyOpenai) ?? undefined,
+      geminiKey: providerKey('gemini'),
+      openaiKey: providerKey('openai'),
       model: cfg.model,
       dimensions: cfg.dimensions,
     };
@@ -460,18 +288,16 @@ export class ServiceContainer {
     this.register('voiceProvider', voiceProvider);
   }
 
-  private async registerMinimaxVoice(credentials: Credentials, modelsConfig: ModelsConfig) {
+  private async registerMinimaxVoice(modelsConfig: ModelsConfig) {
     const { MinimaxVoiceService } = await import('../services/voice/minimax.js');
-    const rawKey = credentials.familles_ia?.minimax;
-    const minimaxKey = resolveKeyForProvider('minimax', rawKey) ?? '';
+    const minimaxKey = providerKey('minimax') ?? '';
     const voiceConfig = modelsConfig.voice_provider?.minimax_config ?? {};
     this.register('voiceService', new MinimaxVoiceService(minimaxKey, voiceConfig));
   }
 
-  private async registerGroqSTT(credentials: Credentials, modelsConfig: ModelsConfig) {
+  private async registerGroqSTT(modelsConfig: ModelsConfig) {
     const { GroqTranscriptionService } = await import('../services/transcription/groqSTT.js');
-    const rawKey = credentials.familles_ia?.groq;
-    const groqKey = resolveKeyForProvider('groq', rawKey) ?? '';
+    const groqKey = providerKey('groq') ?? '';
     const sttConfig = modelsConfig.voice_provider?.stt_models?.[0] ?? {};
     this.register('transcriptionService', new GroqTranscriptionService(groqKey, sttConfig));
   }

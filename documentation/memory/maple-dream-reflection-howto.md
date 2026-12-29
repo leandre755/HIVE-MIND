@@ -9,7 +9,7 @@ Ce guide pratique décrit la démarche opérationnelle pour extraire automatique
 - Node.js $\ge 22.0.0$ (ESM natif).
 - Dépendances du projet installées (`npm install`).
 - Base de données Supabase accessible avec tables `facts`, `entities`, `relationships`, `bot_tools` et procédure `match_entities` (ou environnement de test avec mocks).
-- Clé d'API configurée (`GEMINI_API_KEY` ou provider équivalent dans `credentials.json`).
+- Au moins une clé de fournisseur dans l'environnement (`GEMINI_KEY` par exemple).
 
 ---
 

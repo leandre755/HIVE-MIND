@@ -39,7 +39,7 @@ hive-mind tui
 - Ajouter une commande `init` qui copie les configs utilisateur dans le dossier global unifié `~/.hivemind/config/`.
 - Charger les configs depuis l'ordre suivant :
   1. variables d'environnement explicites (`HIVE_CONFIG_<FILE>`, `HIVE_CONFIG_DIR`) ;
-  2. dossier projet courant (`./config/` ; `credentials.json`, `models_config.json`, `pricing.json`, `scheduler.json` et `services_config.json` nécessitent `HIVE_TRUST_PROJECT_CONFIG=true` ou `1`) ;
+  2. dossier projet courant (`./config/` ; `models_config.json`, `pricing.json`, `scheduler.json` et `services_config.json` nécessitent `HIVE_TRUST_PROJECT_CONFIG=true` ou `1`) ;
   3. `~/.hivemind/config/` (configuration utilisateur globale) ;
   4. defaults embarqués en lecture seule (`src/config/defaults/`).
 
@@ -48,7 +48,6 @@ hive-mind tui
 | Fichier de configuration | Emplacement utilisateur cible             | Template par défaut (`defaults/`)          | Comportement / Valeurs par défaut si absent                                                                                                                                                                        | Sensibilité projet (`./config/`)                      |
 | :----------------------- | :---------------------------------------- | :----------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------- |
 | `config.json`            | `~/.hivemind/config/config.json`          | `src/config/defaults/config.json`          | Protection anti-spam (10 msgs max, cooldown 2s, timeout 120s) et mode voix restreint                                                                                                                               | Non sensible (chargé directement)                     |
-| `credentials.json`       | `~/.hivemind/config/credentials.json`     | _Aucun (secrets exclus)_                   | `{}`. Si `./config/credentials.json` existe (avec opt-in), ses clés sont fusionnées sur les clés globales                                                                                                          | **Sensible** : requiert `HIVE_TRUST_PROJECT_CONFIG=1` |
 | `models_config.json`     | `~/.hivemind/config/models_config.json`   | `src/config/defaults/models_config.json`   | Catalogue exhaustif des modèles IA et routes (Gemini, Claude, GPT, Mistral, Groq...)                                                                                                                               | **Sensible** : requiert `HIVE_TRUST_PROJECT_CONFIG=1` |
 | `pricing.json`           | `~/.hivemind/config/pricing.json`         | `src/config/defaults/pricing.json`         | Fallback mémoire : $0.15/1M tokens (input), $0.60/1M tokens (output)                                                                                                                                               | **Sensible** : requiert `HIVE_TRUST_PROJECT_CONFIG=1` |
 | `scheduler.json`         | `~/.hivemind/config/scheduler.json`       | `src/config/defaults/scheduler.json`       | 15 tâches planifiées activées par défaut (exemples : dailyGreeting à 8h, reminderCheck à 1min, memoryCleanup à 3h, auto-goal execution...). Consulter `src/config/defaults/scheduler.json` pour la grille complète | **Sensible** : requiert `HIVE_TRUST_PROJECT_CONFIG=1` |
@@ -199,7 +198,7 @@ Distribuer une application locale qui installe le Core, lance la TUI et guide la
 - API locale stable entre UI d'installation et Core.
 - Commandes `init`, `doctor`, `login-provider`, `logout-provider`.
 - Stockage de secrets via keychain système quand possible.
-- Éviter d'écrire les secrets dans `src/config/credentials.json`.
+- Garder les secrets dans l'environnement (`~/.hivemind/.env`), jamais dans un fichier de configuration.
 
 ### Avantages
 
@@ -233,7 +232,8 @@ La résolution des configurations est désormais assurée de manière centralis�
 
 - Les templates embarqués par défaut en lecture seule dans `src/config/defaults/` (`config.json`, `models_config.json`, `pricing.json`, `scheduler.json`, `services_config.json`).
 - La configuration utilisateur globale sanctuarisée dans `~/.hivemind/config/`.
-- La configuration projet locale (`./config/`), soumise à l'opt-in de sécurité `HIVE_TRUST_PROJECT_CONFIG=1` pour tous les fichiers sensibles (`credentials.json`, `models_config.json`, `pricing.json`, `scheduler.json`, `services_config.json`).
+- La configuration projet locale (`./config/`), soumise à l'opt-in de sécurité `HIVE_TRUST_PROJECT_CONFIG=1` pour tous les fichiers sensibles (`models_config.json`, `pricing.json`, `scheduler.json`, `services_config.json`).
+- Les secrets, lus dans l'environnement seulement : `credentials.json` n'est plus lu, et un exemplaire resté sur le disque est signalé au démarrage.
 - La validation stricte au démarrage (0 valeur par défaut) : échec clair si Supabase ou les clés d'IA sont manquantes, et bascule non bloquante en mode mémoire local si Redis est absent.
 
 ### 2. Supprimer les chemins absolus utilisateur et émanciper HIVE-MIND des fichiers hôte

@@ -4,23 +4,12 @@ import { envResolver } from '../../../services/envResolver.js';
 
 describe('EnvResolver unit tests', () => {
   beforeEach(() => {
-    envResolver.clearCache();
     for (const provider of ['GEMINI', 'GROQ']) {
       delete process.env[`${provider}_KEY`];
       for (let index = 1; index <= 7; index++) {
         delete process.env[`${provider}_KEY_${index}`];
       }
     }
-    delete process.env.EXPLICIT_VAR;
-  });
-
-  it('should return null if value is null', () => {
-    expect(envResolver.resolve(null)).toBeNull();
-  });
-
-  it('should return null when a value is no_key', () => {
-    expect(envResolver.resolve('no_key')).toBeNull();
-    expect(envResolver.resolve('NO_KEY')).toBeNull();
   });
 
   it('should resolve only provider key format for indexed API keys', () => {

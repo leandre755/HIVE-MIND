@@ -92,7 +92,7 @@ describe('ConfigPathResolver Hierarchy (#133)', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const isLegacy = (f: string) => resolveConfigPath(f).endsWith(join('src', 'config', f));
-      expect(isLegacy('credentials.json') && isLegacy('models_config.json')).toBe(true);
+      expect(isLegacy('config.json') && isLegacy('models_config.json')).toBe(true);
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('Legacy config location in use'),
       );

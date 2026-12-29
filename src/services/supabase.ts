@@ -2,22 +2,9 @@
 // Client Supabase pour la persistance cloud - Omni-Channel Ready
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { readOptionalJson } from '../utils/readOptionalJson.js';
 import { resolveEnvReference, stripQuotes } from '../utils/envValue.js';
-import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 import ws from 'ws';
 import { describeError, extractErrorMessage } from '../utils/errorMessages.js';
-
-interface SupabaseCredentials {
-  project_url?: string;
-  url?: string;
-  service_role_key?: string;
-  key?: string;
-}
-
-interface Credentials {
-  supabase?: SupabaseCredentials;
-}
 
 interface ResolvedContext {
   context_id: string;
@@ -58,24 +45,13 @@ export function isSupabaseKeyValid(key?: string): boolean {
   );
 }
 
-export function selectSupabaseCredentials(supabaseConfig?: SupabaseCredentials): {
-  url?: string;
-  key?: string;
-} {
-  const { project_url, url, service_role_key, key } = supabaseConfig ?? {};
-  return {
-    url: [project_url, url].find((candidate) => isSupabaseUrlValid(resolveEnvReference(candidate))),
-    key: [service_role_key, key].find((candidate) =>
-      isSupabaseKeyValid(resolveEnvReference(candidate)),
-    ),
-  };
-}
-
 export function initSupabaseClient(url?: string, key?: string): SupabaseClient | null {
   const projUrl = resolveEnvReference(url) || stripQuotes(process.env.SUPABASE_URL ?? '');
-  const projKey =
-    resolveEnvReference(key) ||
-    stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '');
+  // Un placeholder dans SUPABASE_KEY ne doit pas masquer une clé valable sous l'ancien nom.
+  const envKey = [process.env.SUPABASE_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY]
+    .map((candidate) => stripQuotes(candidate ?? ''))
+    .find(isSupabaseKeyValid);
+  const projKey = resolveEnvReference(key) || envKey;
 
   if (isSupabaseUrlValid(projUrl) && isSupabaseKeyValid(projKey)) {
     // Il faut la clé secrète (sb_secret_...) : RLS est actif sans politique, la clé publique ne lit rien.
@@ -87,18 +63,8 @@ export function initSupabaseClient(url?: string, key?: string): SupabaseClient |
   return null;
 }
 
-export function loadSupabaseCredentials(): Credentials {
-  try {
-    return readOptionalJson<Credentials>(resolveConfigPath('credentials.json'));
-  } catch (error: unknown) {
-    console.warn(`⚠️ Erreur lecture credentials: ${extractErrorMessage(error)}`);
-    return {};
-  }
-}
-
 // Créer le client Supabase
-const initial = selectSupabaseCredentials(loadSupabaseCredentials().supabase);
-let supabase: SupabaseClient | null = initSupabaseClient(initial.url, initial.key);
+let supabase: SupabaseClient | null = initSupabaseClient();
 
 export function determineIfGroup(legacyId: string, isWhatsApp: boolean): boolean {
   if (isWhatsApp) {

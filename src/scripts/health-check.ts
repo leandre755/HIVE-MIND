@@ -3,7 +3,7 @@ import '../config/loadEnvironment.js';
 import { ServiceContainer } from '../core/ServiceContainer.js';
 import { providerRouter } from '../providers/index.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
-import { readOptionalJson } from '../utils/readOptionalJson.js';
+import { envResolver } from '../services/envResolver.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
 
 type HealthReport = {
@@ -14,33 +14,21 @@ type HealthReport = {
   infrastructure: Record<string, string>;
 };
 
-function maskCredentialValue(value: unknown, envValue: string | undefined): string {
-  if (typeof value !== 'string') return '❌ Missing/Placeholder';
-  const resolvedValue = value.startsWith('VOTRE_') && envValue ? envValue : value;
-  if (resolvedValue.length > 10 && !resolvedValue.startsWith('VOTRE')) {
-    return '✅ Present';
-  }
-  return '❌ Missing/Placeholder';
-}
-
 function checkConfigSection(report: HealthReport): void {
   console.log('--- 1. Configuration & Credentials ---');
   try {
     const modelsConfig = JSON.parse(safeReadFileSync(resolveConfigPath('models_config.json')));
-    const credentials = readOptionalJson<{ familles_ia: Record<string, unknown> }>(
-      resolveConfigPath('credentials.json'),
-    );
-
     report.config.status = '✅ Loaded';
     report.config.providers_defined = Object.keys(modelsConfig.familles).join(', ');
 
-    const keys = credentials.familles_ia || {};
-    const maskedKeys = new Map<string, string>();
-    for (const [k, v] of Object.entries(keys)) {
-      const envValue = v ? process.env[String(v)] : undefined;
-      maskedKeys.set(k, maskCredentialValue(v, envValue));
-    }
-    report.credentials = Object.fromEntries(maskedKeys);
+    // Présence seulement : la valeur d'une clé n'est jamais affichée.
+    // `minimax` ne sert qu'à la voix : sa clé n'est pas une famille de modèles.
+    report.credentials = Object.fromEntries(
+      [...Object.keys(modelsConfig.familles), 'minimax'].map((family) => [
+        family,
+        envResolver.resolveProviderKey(family) ? '✅ Present' : '❌ Missing',
+      ]),
+    );
     console.table(report.credentials);
   } catch (e: unknown) {
     const err = e instanceof Error ? e : new Error(String(e));

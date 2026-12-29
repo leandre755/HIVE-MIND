@@ -329,7 +329,7 @@ export class SchedulerHandler {
       const errMsg = getErrorMessage(err);
       console.error(`[Scheduler] ❌ Erreur exécution BAN planifié: ${errMsg}`);
       if (this.transport && typeof this.transport.sendText === 'function') {
-        await this.transport.sendText(chatId, `⚠️ Échec du ban planifié: ${errMsg}`);
+        await this.transport.sendText(chatId, '⚠️ Échec du ban planifié.');
       }
     }
   }

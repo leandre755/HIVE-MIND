@@ -100,7 +100,7 @@ export class GeminiTTSAdapter {
 
   /**
    * Indique si une clé exploitable est présente. `no_key` est le marqueur
-   * d'absence utilisé par `credentials.json`.
+   * d'absence utilisé dans `.env`.
    */
   isAvailable(): boolean {
     return (

@@ -56,11 +56,11 @@ describe('fatal errors of the command line', () => {
   }, 70_000);
 
   it('names a badly written settings file without showing its content', () => {
-    const credentials = join(config, 'credentials.json');
-    safeWriteFileSync(credentials, '{"familles_ia": secret-value}');
+    const settings = join(config, 'models_config.json');
+    safeWriteFileSync(settings, '{"familles": secret-value}');
     const { status, stderr } = runStatus();
     expect(status).toBe(1);
-    expect(stderr).toContain(`Fichier JSON mal écrit : ${credentials}`);
+    expect(stderr).toContain(`Fichier JSON mal écrit : ${settings}`);
     expect(stderr).not.toContain('secret');
     expect(hasStack(stderr)).toBe(false);
   }, 70_000);

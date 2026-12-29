@@ -87,7 +87,7 @@ Instancie un conteneur vierge avec une table associative interne `services: Map<
 public async init(options?: ContainerInitOptions): Promise<void>
 ```
 
-Initialise le conteneur en chargeant la configuration (`credentials.json` et `models_config.json`) et en enregistrant l'ensemble des fabriques de services selon le mode choisi.
+Initialise le conteneur à partir de l'environnement et de `models_config.json`, puis enregistre l'ensemble des fabriques de services selon le mode choisi.
 
 **Paramètres :**
 
@@ -190,32 +190,48 @@ Retourne les métriques d'instanciation du conteneur en temps réel.
 
 ## 3. Schéma de Configuration & Variables d'Environnement
 
-Le conteneur IoC (`ServiceContainer.ts:loadConfig`) lit ses configurations de démarrage via le résolveur hiérarchique universel `ConfigPathResolver` (`src/config/ConfigPathResolver.ts`) et valide leur contenu avec Zod.
+Le conteneur IoC (`ServiceContainer.ts:loadConfig`) lit les secrets dans l'environnement (`~/.hivemind/.env`) et `models_config.json` via le résolveur hiérarchique `ConfigPathResolver` (`src/config/ConfigPathResolver.ts`), qui est validé avec Zod.
 Le chargement applique une validation stricte sans valeur par défaut silencieuse :
 
-- **Supabase** requis (url + clé dans `credentials.json` ou via `SUPABASE_URL` / `SUPABASE_KEY`).
-- **Clés IA** requises (au moins 1 clé valide configurée dans `credentials.familles_ia` ou dans l'environnement).
+- **Supabase** requis (`SUPABASE_URL` et `SUPABASE_KEY`).
+- **Clé IA** requise : une seule suffit, de n'importe quelle famille de `models_config.json` qui déclare des modèles. MiniMax ne sert qu'à la voix.
 - **Redis** optionnel (si absent, le conteneur démarre normalement en mode mémoire local).
 
-La résolution s'articule ainsi :
+`models_config.json` (`ModelsConfigSchema`) est résolu depuis `HIVE_CONFIG_MODELS_CONFIG_JSON` $\to$ `./config/models_config.json` (soumis à `HIVE_TRUST_PROJECT_CONFIG=1`) $\to$ `~/.hivemind/config/models_config.json` $\to$ `src/config/defaults/models_config.json`.
 
-- `credentials.json` (`CredentialsSchema`) : résolu depuis `HIVE_CONFIG_CREDENTIALS_JSON` $\to$ `./config/credentials.json` (soumis à `HIVE_TRUST_PROJECT_CONFIG=1`) $\to$ `~/.hivemind/config/credentials.json` $\to$ `src/config/credentials.json`.
-- `models_config.json` (`ModelsConfigSchema`) : résolu depuis `HIVE_CONFIG_MODELS_CONFIG_JSON` $\to$ `./config/models_config.json` (soumis à `HIVE_TRUST_PROJECT_CONFIG=1`) $\to$ `~/.hivemind/config/models_config.json` $\to$ `src/config/defaults/models_config.json`.
+| Variable                                  | Obligatoire  | Utilisée par                                                                         |
+| :---------------------------------------- | :----------- | :----------------------------------------------------------------------------------- |
+| `SUPABASE_URL`                            | Oui          | Base de données                                                                      |
+| `SUPABASE_KEY`                            | Oui          | Base de données (`SUPABASE_SERVICE_ROLE_KEY` est lue à défaut)                       |
+| `<FAMILLE>_KEY`, `<FAMILLE>_KEY_1` à `_7` | Au moins une | Conversation (routeur). `<FAMILLE>` est le nom de la famille en majuscules           |
+| `HF_TOKEN`                                | Non          | Hugging Face, lue après `HUGGINGFACE_KEY`                                            |
+| `GEMINI_KEY`                              | Non          | Embeddings, synthèse vocale, audio en direct, journal quotidien |
+| `OPENAI_KEY`                              | Non          | Embeddings                                                                           |
+| `GROQ_KEY`                                | Non          | Transcription audio                                                                  |
+| `MINIMAX_KEY`                             | Non          | Synthèse vocale                                                                      |
+| `REDIS_URL`                               | Non          | Mémoire de travail                                                                   |
 
-| Variable / Clé Config             | Type     | Obligatoire | Description                                            |
-| :-------------------------------- | :------- | :---------- | :----------------------------------------------------- |
-| `credentials.familles_ia.gemini`  | `string` | Non         | Clé API Google Gemini (ou nom d'environnement résolu). |
-| `credentials.familles_ia.openai`  | `string` | Non         | Clé API OpenAI.                                        |
-| `credentials.familles_ia.groq`    | `string` | Non         | Clé API Groq (utilisée pour transcription audio STT).  |
-| `credentials.familles_ia.minimax` | `string` | Non         | Clé API Minimax (synthèse vocale TTS).                 |
+Les services annexes acceptent aussi les formes numérotées `_1` à `_7`.
+
+### Ancien fichier `credentials.json`
+
+`credentials.json` n'est pas lu. Un fichier de ce nom trouvé au démarrage produit un avertissement dans le terminal.
+
+| Ancienne entrée                             | Variable       |
+| :------------------------------------------ | :------------- |
+| `supabase.url`, `supabase.project_url`      | `SUPABASE_URL` |
+| `supabase.key`, `supabase.service_role_key` | `SUPABASE_KEY` |
+| `redis.url`                                 | `REDIS_URL`    |
+| `familles_ia.<nom>`                         | `<NOM>_KEY`    |
 
 ## 4. Codes d'Erreur & États Internes
 
-| Erreur / Message                                                           | Signification                            | Comportement Système                                 |
-| :------------------------------------------------------------------------- | :--------------------------------------- | :--------------------------------------------------- |
-| `[ServiceContainer] Service non trouvé: <name>`                            | Accès à un service absent du conteneur   | Lance une exception bloquante `Error`                |
-| `[ServiceContainer] ❌ Tentative d'enregistrement de service NULL: <name>` | Appel à `register` avec une valeur falsy | Annule l'enregistrement et conserve l'état antérieur |
-| `[ServiceContainer] Service <name> déjà enregistré - remplacement`         | Réenregistrement d'une clé existante     | Avertissement console et remplacement de l'entrée    |
+| Erreur / Message                                                           | Signification                                  | Comportement Système                                    |
+| :------------------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------------ |
+| `MissingConfigurationError` : `Aucune clé API d'IA configurée`             | Aucune clé de fournisseur dans l'environnement | Arrêt au démarrage, message dans le terminal uniquement |
+| `[ServiceContainer] Service non trouvé: <name>`                            | Accès à un service absent du conteneur         | Lance une exception bloquante `Error`                   |
+| `[ServiceContainer] ❌ Tentative d'enregistrement de service NULL: <name>` | Appel à `register` avec une valeur falsy       | Annule l'enregistrement et conserve l'état antérieur    |
+| `[ServiceContainer] Service <name> déjà enregistré - remplacement`         | Réenregistrement d'une clé existante           | Avertissement console et remplacement de l'entrée       |
 
 ## 5. Exemple d'Utilisation Minimal
 

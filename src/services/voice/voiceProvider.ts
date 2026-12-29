@@ -2,9 +2,6 @@
 // Unified Voice Provider - Routes TTS/STT to appropriate adapters
 // Features: Dynamic quota-based switching, multi-model support
 
-import { safeReadFileSync } from '../../utils/safeFs.js';
-import { resolveConfigPath } from '../../config/ConfigPathResolver.js';
-import { resolveCredentials } from '../../config/keyResolver.js';
 import { envResolver } from '../envResolver.js';
 
 import { MinimaxTTSAdapter } from '../../providers/adapters/minimaxTTS.js';
@@ -63,12 +60,6 @@ interface QuotaManager {
   recordUsage(provider: string, model: string, tokens: number, keyIndex: number): Promise<void>;
 }
 
-interface Credentials {
-  minimax?: string;
-  gemini?: string;
-  [key: string]: string | undefined;
-}
-
 function synthesizeAudited(
   adapter: TTSAdapter,
   provider: string,
@@ -87,41 +78,27 @@ function stripInlineAudioTags(text: string): string {
     .trim();
 }
 
-function loadCredentials(): Credentials {
-  try {
-    const credsPath = resolveConfigPath('credentials.json');
-    const creds = JSON.parse(safeReadFileSync(credsPath, 'utf-8'));
-    const resolved = resolveCredentials(creds);
-    return (resolved.familles_ia as Credentials) ?? {};
-  } catch (error: unknown) {
-    console.warn(`[VoiceProvider] Erreur chargement credentials: ${extractErrorMessage(error)}`);
-    return {};
-  }
-}
-
 export class VoiceProvider {
   private config: VoiceProviderConfig;
   private quotaManager: QuotaManager | null;
   private adapters: Map<string, TTSAdapter>;
-  private credentials: Credentials;
 
   constructor(config: VoiceProviderConfig, quotaManager: QuotaManager | null = null) {
     this.config = config ?? {};
     this.quotaManager = quotaManager;
     this.adapters = new Map();
-    this.credentials = loadCredentials();
     this._initializeAdapters();
   }
 
   private _initializeAdapters(): void {
-    const minimaxKey = this.credentials.minimax;
+    const minimaxKey = envResolver.resolveProviderKey('minimax') ?? undefined;
     const minimaxConfig = this.config.minimax_config ?? {};
     this.adapters.set(
       'minimax',
       new MinimaxTTSAdapter(minimaxKey, minimaxConfig) as unknown as TTSAdapter,
     );
 
-    const geminiKey = this.credentials.gemini;
+    const geminiKey = envResolver.resolveProviderKey('gemini') ?? undefined;
     this.adapters.set('gemini', new GeminiTTSAdapter(geminiKey, {}) as unknown as TTSAdapter);
 
     this.adapters.set('gtts', new GttsTTSAdapter({}) as unknown as TTSAdapter);

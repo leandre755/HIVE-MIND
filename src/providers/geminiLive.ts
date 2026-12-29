@@ -85,11 +85,6 @@ export interface GeminiLiveResponse {
   filePath?: string;
 }
 
-/** Identifiants tels que lus dans `config/credentials.json`. */
-export interface GeminiLiveCredentials {
-  familles_ia?: { gemini?: string };
-}
-
 function normalizeGeminiApiKey(rawKey: unknown): string {
   const k = typeof rawKey === 'string' ? rawKey.trim() : '';
   if (!k || k.toLowerCase() === 'no_key') throw new Error('[GeminiLive] Clé API Gemini manquante');
@@ -478,16 +473,16 @@ export class GeminiLiveProvider {
 }
 
 /**
- * Construit le provider depuis les identifiants du dépôt.
+ * Construit le provider avec la clé Gemini fournie.
  *
- * @throws {Error} Si `familles_ia.gemini` est absent : échec fermé plutôt
- *   qu'une session ouverte sans clé.
+ * @throws {Error} Si la clé est absente : échec fermé plutôt qu'une session
+ *   ouverte sans clé.
  */
 export function createGeminiLiveProvider(
-  credentials: GeminiLiveCredentials,
+  rawApiKey: string | null,
   options: GeminiLiveAdapterOptions = {},
 ): GeminiLiveProvider {
-  const apiKey = normalizeGeminiApiKey(credentials?.familles_ia?.gemini);
+  const apiKey = normalizeGeminiApiKey(rawApiKey);
   const model = requireModel(options.model, 'GeminiLiveProvider').trim();
   return new GeminiLiveProvider(apiKey, { ...options, model });
 }
