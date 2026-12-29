@@ -225,6 +225,28 @@ describe('B. resolveCapabilities', () => {
     ).toThrow(/clé inconnue "surprise"/);
   });
 
+  it('B.4a-bis thinking_disable : zero-budget coupe un raisonnement Gemini actif par défaut', () => {
+    const declare = (capacites: Record<string, unknown>): ModelCapabilities =>
+      resolveCapabilities('m', {
+        capacites: { max_tokens_field: 'maxOutputTokens', ...capacites },
+      });
+    const off = { thinking: { mode: 'off' } } as const;
+    const gemini = { thinking: 'gemini-budget' };
+
+    const cutting = declare({ ...gemini, thinking_disable: 'zero-budget' });
+    expect(toWireParams('gemini-native', off, cutting)).toEqual({
+      thinkingConfig: { thinkingBudget: 0 },
+    });
+    expect(toWireParams('gemini-native', {}, cutting)).toEqual({});
+    for (const omitting of [gemini, { ...gemini, thinking_disable: 'omit' }]) {
+      expect(toWireParams('gemini-native', off, declare(omitting))).toEqual({});
+    }
+    expect(() => declare({ ...gemini, thinking_disable: 'oui' })).toThrow(/thinking_disable/);
+    expect(() =>
+      declare({ thinking: 'anthropic-budget', thinking_disable: 'zero-budget' }),
+    ).toThrow(/gemini-budget/);
+  });
+
   it('B.4b capacités malformées (temperature_range [3,1]) -> GenerationParamsError', () => {
     expect(() => resolveCapabilities('m', { capacites: { temperature_range: [3, 1] } })).toThrow(
       GenerationParamsError,
