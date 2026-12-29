@@ -40,6 +40,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-29] **`domutils` forcé en 4.1 et `cheerio` retiré** : l'audit npm bloquait tous les push (9 alertes hautes). `cheerio` n'était importé nulle part et apportait `parse5`. `telegram` charge `domutils` 4 (ESM seul) par `require()`, permis dès Node 22.12 ; Jest ne le sait qu'à partir de Node 24.9, donc `jest.config.js` convertit ce paquet.
+  - **Écarté** : garder `cheerio` avec les versions corrigées (il plante : `adapter.isTag is not a function`) ; `npm audit fix --force` (`telegram` 1.6.5 et `cheerio` 0.22).
 - [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
   - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
 - [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.

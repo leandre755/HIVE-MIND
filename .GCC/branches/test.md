@@ -1009,3 +1009,11 @@ Status: **VERIFIED WORKING**
 - Bug trouvé sous Linux et corrigé : le premier résultat d'un shell neuf contenait des messages de bash et la commande elle-même.
 - À traiter plus tard : `db.logAction` ne renvoie rien, donc `ActionEvaluator` n'est jamais appelé ; chaque action est écrite deux fois dans `agent_actions` ; les derniers résultats très longs peuvent être coupés avant d'être lus.
 - Non testé : macOS, un vrai modèle, une vraie base Supabase.
+
+## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
+
+- `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).
+- Analyse HTML de `telegram` : même résultat avant et après, sous Node 24 et 26. `telegramHtmlParser.test.ts` la surveille.
+- Bug évité : sous Node 22, Jest ne pouvait plus charger `telegram`. Reproduit sous Node 24 en masquant les fonctions absentes de Node 22, puis suite unitaire complète réussie dans cette condition.
+- Bug trouvé en revue et corrigé : la clé `transform` de Jest ne reconnaissait pas les chemins Windows. Motif vérifié sur des chemins Windows et Linux.
+- Non testé : vraie connexion Telegram, Node 22 en local, Windows.
