@@ -7,18 +7,15 @@
  * avec `usageMetadata`. L'authentification passe par l'en-tête
  * `x-goog-api-key` (famille `headers/XGoogApiKeyHeaders.ts`).
  *
- * Module autonome : n'importe que les contrats routeur et les primitives
- * d'IDs de `../../toolIds.js` — aucun import depuis `src/providers/index.ts`.
+ * Module autonome : n'importe que les contrats routeur, les primitives d'IDs
+ * de `../../toolIds.js` et le comptage de `../../geminiUsage.js` — aucun import
+ * depuis `src/providers/index.ts`.
  */
 
+import type { GeminiUsageMetadata } from '../../geminiTypes.js';
+import { toTokenUsage } from '../../geminiUsage.js';
 import { generateSafeToolId } from '../../toolIds.js';
-import type {
-  AdapterChatResult,
-  ApiErrorResponse,
-  ChatMessage,
-  TokenUsage,
-  ToolCall,
-} from '../../types.js';
+import type { AdapterChatResult, ApiErrorResponse, ChatMessage, ToolCall } from '../../types.js';
 import type { ProtocolContext, ProtocolFamily, ProtocolOptions } from '../types.js';
 
 /** Nom public du moteur, réutilisé dans tous les messages d'erreur. */
@@ -63,11 +60,7 @@ interface GeminiResponse {
     content?: { role?: string; parts?: GeminiPart[] };
     finishReason?: string;
   }[];
-  usageMetadata?: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-  };
+  usageMetadata?: GeminiUsageMetadata;
 }
 
 /** Corps d'erreur natif Gemini : `{ error: { code, message, status } }`. */
@@ -369,13 +362,8 @@ export const geminiNativeProtocol: ProtocolFamily = {
       result.finishReason = candidate.finishReason;
     }
 
-    const usageMetadata = response.usageMetadata;
-    if (usageMetadata) {
-      const usage: TokenUsage = {
-        prompt_tokens: usageMetadata.promptTokenCount ?? 0,
-        completion_tokens: usageMetadata.candidatesTokenCount ?? 0,
-        total_tokens: usageMetadata.totalTokenCount ?? 0,
-      };
+    const usage = toTokenUsage(response.usageMetadata);
+    if (usage) {
       result.usage = usage;
     }
 

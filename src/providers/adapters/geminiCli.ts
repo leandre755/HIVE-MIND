@@ -24,6 +24,7 @@ import type {
   GoogleOAuthTokenResponse,
   LoadCodeAssistResponse,
 } from '../geminiTypes.js';
+import { toTokenUsage } from '../geminiUsage.js';
 import { requireModel } from '../requireModel.js';
 
 // --- CONFIGURATION D'AUTHENTIFICATION (IDENTIFIANTS GOOGLE OAUTH CLIENT) ---
@@ -438,7 +439,7 @@ function parseGeminiCliResponse(data: CodeAssistResponse): AdapterChatResult {
     thought: thoughtContent,
     toolCalls: extractToolCalls(parts),
     finishReason: candidate.finishReason || 'stop',
-    usage: responseRoot.usageMetadata,
+    usage: toTokenUsage(responseRoot.usageMetadata),
   };
 }
 

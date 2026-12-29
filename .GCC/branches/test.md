@@ -1171,3 +1171,11 @@ Status: **VERIFIED WORKING**
 - Relecture indépendante : 20 remarques, 19 corrigées, dont un blocage sur un JSON coupé après une barre oblique inverse.
 - À traiter plus tard : `userOutput` n'est pas limité pour la voix ni les sous-agents (aucun outil n'en renvoie un long aujourd'hui).
 - Non testé : macOS, un vrai modèle, un vrai appel vocal.
+
+## 📅 Date: 2026-12-29 (Comptage des jetons Gemini)
+
+- Linux, `src/tests/unit` : `162 passed` suites, `2201 passed` tests.
+- Contre-épreuve : sans la conversion, 6 tests échouent, dont celui du coût inscrit au budget de session.
+- Bug corrigé : `gemini`, `geminiCli` et `antigravity` renvoyaient les noms de Google, donc 0 jeton et 0 $ ; `GeminiNativeProtocol` oubliait les jetons de raisonnement.
+- Défaut antérieur, non corrigé ici : `BUDGET_EXCEEDED` n'arrête pas la cascade, qui essaie et paie les modèles suivants (`_tryModelAcrossKeys`).
+- Non testé : un vrai appel Gemini.
