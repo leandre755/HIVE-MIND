@@ -40,6 +40,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-29] **`SUPABASE_KEY` reçoit la clé secrète `sb_secret_...`** : Supabase abandonne les clés `anon` et `service_role` début 2027. Messages et documentation mis à jour.
+  - **Écarté** : retirer `SUPABASE_SERVICE_ROLE_KEY` et `service_role_key` (les installations existantes cesseraient de démarrer) ; renommer le rôle Postgres `service_role` dans le SQL (les clés `sb_secret_...` l'utilisent aussi).
 - [2026-12-29] **Cinq noms absents de `supabase_setup.sql`** : `system_alerts` et `db_health_reports` sont des tables ; `tool_performance` est une vue sur `action_scores` ; `messages` et `semantic_memory` existent mais restent vides, car aucun code ne les remplit.
   - **Écarté** : relier `semantic_memory` à `memories` (le nettoyage de 3 h supprimerait chaque nuit les souvenirs au-delà des 100 derniers) ; ajouter `exec_sql` (une fonction qui exécute n'importe quel SQL).
   - **Reste** : `exec_sql` et `cleanup_old_data` sont appelées par la surveillance de la base mais n'existent pas.

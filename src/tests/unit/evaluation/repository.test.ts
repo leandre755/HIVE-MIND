@@ -118,7 +118,7 @@ describe('EvaluationRepository', () => {
     [
       403,
       '{"code":"42501","message":"permission denied for table evaluation_calls"}',
-      /SUPABASE_SERVICE_ROLE_KEY/,
+      /sb_secret_.*SUPABASE_KEY/,
     ],
     [404, '{"code":"PGRST205","message":"Could not find the table"}', /supabase_setup\.sql/],
     [401, '{"message":"Invalid API key"}', /clé est refusée/],

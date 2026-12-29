@@ -910,7 +910,15 @@ describe('Supabase Validation & Group Resolution', () => {
       'UNDEFINED',
       'NULL',
     ].forEach((key) => expect(isSupabaseKeyValid(key)).toBe(false));
-    expect(isSupabaseKeyValid('valid_service_role_key_12345')).toBe(true);
+    expect(isSupabaseKeyValid('sb_secret_valid_key_12345')).toBe(true);
+  });
+
+  it('should not mistake the key of .env.example for a real one', () => {
+    const example = String(safeReadFileSync(join(process.cwd(), '.env.example'), 'utf-8'));
+    const key = /^SUPABASE_KEY=(.*?)\r?$/m.exec(example)?.[1];
+    expect(key).toBeTruthy();
+    expect(isSupabaseKeyValid(key)).toBe(false);
+    expect(isValidCredentialString(key)).toBe(false);
   });
 
   it('should resolve environment variables and handle unquoted or missing values', () => {
