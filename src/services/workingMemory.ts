@@ -79,31 +79,36 @@ interface ActionHistoryEntry {
 type AudioPermission = 'all' | 'admins_only' | 'none';
 
 export const workingMemory = {
+  /**
+   * Range le message et le rend tel qu'il est mis en forme, même si Redis l'a refusé :
+   * l'appelant s'en sert pour le reconnaître dans le contexte relu.
+   */
   async addMessage(
     chatId: string,
     role: 'user' | 'assistant',
     content: string,
     speakerHash: string | null = null,
     speakerName: string | null = null,
-  ): Promise<void> {
+  ): Promise<WorkingMemoryMessage> {
+    const isSpeaker = role === 'user' && speakerHash && speakerName;
+    const entry: WorkingMemoryMessage = {
+      role,
+      content: isSpeaker ? `[${speakerName}] [${speakerHash}]: ${content}` : content,
+      timestamp: Date.now(),
+    };
+
     try {
       await ensureConnected();
-      if (!redis.isOpen) return;
-
-      let formattedContent = content;
-      if (role === 'user' && speakerHash && speakerName) {
-        formattedContent = `[${speakerName}] [${speakerHash}]: ${content}`;
+      if (redis.isOpen) {
+        const key = `chat:${chatId}:context`;
+        await redis.rPush(key, JSON.stringify(entry));
+        await redis.lTrim(key, -15, -1);
+        await redis.expire(key, 86400); // 24h — prevents amnesia on sleep >15min
       }
-
-      const key = `chat:${chatId}:context`;
-      const message = JSON.stringify({ role, content: formattedContent, timestamp: Date.now() });
-
-      await redis.rPush(key, message);
-      await redis.lTrim(key, -15, -1);
-      await redis.expire(key, 86400); // 24h — prevents amnesia on sleep >15min
     } catch (error: unknown) {
       console.error('[WorkingMemory] addMessage error:', extractErrorMessage(error));
     }
+    return entry;
   },
 
   async getContext(chatId: string, limit = 15): Promise<WorkingMemoryMessage[]> {

@@ -55,6 +55,7 @@ import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
 import { resolveTempDir } from '../config/ConfigPathResolver.js';
 import { historyCharLimit, splitForCompaction } from './context/historyWindow.js';
+import { withSpeakerLabel, type MemoryEntry } from './context/currentMessage.js';
 import { describeStoppedWork, STEP_LIMIT_INSTRUCTION } from './stepLimit.js';
 import {
   limitToolResult,
@@ -1039,10 +1040,11 @@ export class BotCore {
     sender: string,
     senderName: string,
     isGroup: boolean,
-  ): Promise<void> {
+  ): Promise<MemoryEntry | null> {
     const { workingMemory, userService } = this;
     await userService.recordInteraction(sender, senderName, isGroup ? chatId : null);
 
+    let recorded: MemoryEntry | null;
     if (isGroup) {
       const groupService = container.get('groupService');
       groupService.trackActivity(chatId, sender).catch((err: unknown) => {
@@ -1050,9 +1052,9 @@ export class BotCore {
         console.error('[Core] trackActivity failed for chatId=%s:', chatId, msg);
       });
       const speakerHash = await userService.getSpeakerHash(sender);
-      await workingMemory.addMessage(chatId, 'user', text, speakerHash, senderName);
+      recorded = await workingMemory.addMessage(chatId, 'user', text, speakerHash, senderName);
     } else {
-      await workingMemory.addMessage(chatId, 'user', text);
+      recorded = await workingMemory.addMessage(chatId, 'user', text);
     }
 
     if (isStorable(text, 'user')) {
@@ -1064,6 +1066,7 @@ export class BotCore {
     }
 
     await this.transport.setPresence(chatId, 'composing', message.sourceChannel);
+    return recorded;
   }
 
   private async _handleNativeAudioFlow(
@@ -1803,7 +1806,7 @@ RULES:
     );
     if (!check.process) return;
 
-    await this._recordUserMessageAndPresence(
+    const recorded = await this._recordUserMessageAndPresence(
       message,
       text,
       chatId,
@@ -1817,7 +1820,12 @@ RULES:
         return;
       }
       await runInNewTrace(this.currentBlueprint.metadata.id, chatId, () =>
-        this._executeReActLoopAndResponse(message, check.mentionsBot, check.isContextualReply),
+        this._executeReActLoopAndResponse(
+          message,
+          check.mentionsBot,
+          check.isContextualReply,
+          recorded,
+        ),
       );
     } catch (e: unknown) {
       const eMsg = e instanceof Error ? e.message : String(e);
@@ -2203,12 +2211,12 @@ RULES:
   private async _summarizeAtStepLimit(
     history: Record<string, unknown>[],
     chatId: string,
-    userContent: unknown,
+    request: unknown,
     relevantTools: ToolDef[],
     usedFamily: string | null,
   ): Promise<string | null> {
     try {
-      await this._optimizeReActHistory(history, chatId, userContent);
+      await this._optimizeReActHistory(history, chatId, request);
       // Les outils restent déclarés : certains fournisseurs l'exigent si l'historique en contient.
       const { response } = await this._chatWithProviderRouter(
         [...history, { role: 'user', content: STEP_LIMIT_INSTRUCTION }],
@@ -2238,6 +2246,9 @@ RULES:
     relevantTools: ToolDef[],
     fullContext: { authority?: unknown; blueprint?: string },
     activeBlueprint: string,
+    // La demande telle qu'elle figure dans l'historique. En groupe, elle porte le nom de qui
+    // parle, que le planificateur ne doit pas lire dans `userContent`.
+    request: unknown = userContent,
   ): Promise<{
     finalResponse: string | null;
     iterations: number;
@@ -2260,7 +2271,6 @@ RULES:
     let iterations = 0;
     const MAX_ITERATIONS = 10;
     let usedFamily: string | null = null;
-
     console.log(`[ReAct] 🚀 Démarrage de la boucle ReAct (max ${MAX_ITERATIONS} itérations)`);
 
     if (keepThinking) {
@@ -2285,7 +2295,7 @@ RULES:
     while (keepThinking && iterations < MAX_ITERATIONS) {
       iterations++;
 
-      await this._optimizeReActHistory(history, chatId, userContent);
+      await this._optimizeReActHistory(history, chatId, request);
 
       const chatRes = await this._chatWithProviderRouter(history, relevantTools, usedFamily);
       usedFamily = chatRes.newFamily;
@@ -2334,7 +2344,7 @@ RULES:
       const summary = await this._summarizeAtStepLimit(
         history,
         chatId,
-        userContent,
+        request,
         relevantTools,
         usedFamily,
       );
@@ -2427,8 +2437,10 @@ RULES:
     isGroup: boolean,
     mentionsBot: boolean,
     isContextualReply: boolean,
+    recorded?: MemoryEntry | null,
   ): Promise<{
     userContent: string | Record<string, unknown>[];
+    request: string | Record<string, unknown>[];
     replyOptions: Record<string, unknown>;
     fullContext: {
       authority?: unknown;
@@ -2474,6 +2486,7 @@ RULES:
         systemContext?: string;
         [key: string]: unknown;
       },
+      recorded,
     );
     const rawBP = fullContextRes.blueprint || this.currentBlueprint;
     const activeBlueprint = typeof rawBP === 'string' ? rawBP : JSON.stringify(rawBP);
@@ -2491,7 +2504,8 @@ RULES:
     const history: Record<string, unknown>[] = [];
     history.push({ role: 'system', content: systemPrompt });
     if (fullContext.history) history.push(...fullContext.history);
-    history.push({ role: 'user', content: userContent });
+    const request = withSpeakerLabel(userContent, text, recorded);
+    history.push({ role: 'user', content: request });
 
     let relevantTools = await pluginLoader.getRelevantTools(text, 5, 10);
 
@@ -2510,6 +2524,7 @@ RULES:
 
     return {
       userContent,
+      request,
       replyOptions,
       fullContext,
       activeBlueprint,
@@ -2609,6 +2624,7 @@ RULES:
     },
     mentionsBot: boolean,
     isContextualReply: boolean,
+    recorded?: MemoryEntry | null,
   ): Promise<void> {
     const { chatId, senderName, text, isGroup } = message;
 
@@ -2621,6 +2637,7 @@ RULES:
         isGroup,
         mentionsBot,
         isContextualReply,
+        recorded,
       );
 
       await runAsAgent(
@@ -2665,6 +2682,7 @@ RULES:
       prep.relevantTools,
       prep.fullContext,
       prep.activeBlueprint,
+      prep.request,
     );
 
     let finalResponse = loopResult.finalResponse;

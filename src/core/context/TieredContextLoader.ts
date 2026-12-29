@@ -29,6 +29,7 @@ import {
 } from '../../constants/systemPromptSections.js';
 import { sensitiveDataRules } from '../../services/evaluation/sensitiveDataRules.js';
 import { learningEngine } from '../../services/learning/LearningEngine.js';
+import { withoutRecordedMessage, type MemoryEntry } from './currentMessage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -206,6 +207,7 @@ export class TieredContextLoader {
    *
    * @param {string} chatId
    * @param {Object} message - { sender, text, sourceChannel, ... }
+   * @param {MemoryEntry} [currentEntry] - message en cours, déjà rangé : retiré de l'historique
    * @returns {Promise<UnifiedContext>}
    */
   async load(
@@ -216,6 +218,7 @@ export class TieredContextLoader {
       systemContext?: string;
       [key: string]: unknown;
     },
+    currentEntry?: MemoryEntry | null,
   ): Promise<UnifiedContext> {
     const startTime = Date.now();
     const isGroup = chatId?.endsWith('@g.us');
@@ -290,10 +293,11 @@ export class TieredContextLoader {
       systemContext: message.systemContext,
     });
 
+    const previousMessages = withoutRecordedMessage(recentMessages, currentEntry);
     const context = {
       systemPrompt,
-      recentMessages: recentMessages || [],
-      history: (recentMessages || []).map((m: { role: string; content: string }) => ({
+      recentMessages: previousMessages,
+      history: previousMessages.map((m: { role: string; content: string }) => ({
         role: m.role,
         content: m.content,
       })),
