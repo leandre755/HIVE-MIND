@@ -443,7 +443,7 @@ describe('Layer 1 - SmartLayer (Streaming & Advanced Candidates)', () => {
       }),
     ).rejects.toThrow('Quota exceeded');
 
-    expect(recordQuotaSpy).toHaveBeenCalledWith('gemini-2.5-flash', 2);
+    expect(recordQuotaSpy).toHaveBeenCalledWith('gemini-2.5-flash', 2, 60);
     chatSpy.mockRestore();
   });
 });

@@ -35,26 +35,9 @@ export class CredentialProvider {
   ): Promise<CredentialResolution | null> {
     if (!providerName) return null;
 
-    // 1. Proactive healthy key selection via QuotaManager when modelId is supplied
-    if (modelId) {
-      try {
-        const healthyKeyIndex = await quotaManager.getAvailableKeyForModel(modelId, providerName);
-        if (healthyKeyIndex !== null) {
-          const apiKey = envResolver.resolveProviderKey(providerName, healthyKeyIndex);
-          if (apiKey) {
-            return {
-              apiKey,
-              keyIndex: healthyKeyIndex,
-              provider: providerName,
-            };
-          }
-        }
-      } catch {
-        // Fallback to envResolver rotation if quotaManager fails
-      }
-    }
+    if (modelId) return this.getKeyWithinQuota(providerName, modelId);
 
-    // 2. Round-robin rotation over keys available in envResolver
+    // Without a model there is no quota to check: rotate over the available keys.
     const availableIndices = envResolver.getAvailableKeysForProvider(providerName);
     if (!availableIndices || availableIndices.length === 0) {
       return null;
@@ -76,6 +59,28 @@ export class CredentialProvider {
       keyIndex,
       provider: providerName,
     };
+  }
+
+  /**
+   * `null` means every key is over quota, or that the quota cannot be read. Handing out a
+   * key anyway would turn a refusal into a burst of 429s.
+   */
+  private async getKeyWithinQuota(
+    provider: string,
+    modelId: string,
+  ): Promise<CredentialResolution | null> {
+    try {
+      const keyIndex = await quotaManager.getAvailableKeyForModel(modelId, provider);
+      if (keyIndex === null) return null;
+      const apiKey = envResolver.resolveProviderKey(provider, keyIndex);
+      return apiKey ? { apiKey, keyIndex, provider } : null;
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `[CredentialProvider] Quota illisible pour ${modelId}, modèle sauté : ${reason}`,
+      );
+      return null;
+    }
   }
 
   public async recordQuotaExceeded(

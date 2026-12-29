@@ -24,10 +24,48 @@ export interface ResolvedModelConfig {
   provider: string;
   base_url?: string;
   protocol_family: ProtocolDialect;
+  /** Name of the dedicated adapter, for providers whose API follows no shared protocol. */
+  native_adapter?: string;
   header_family: string;
   capabilities: ModelCapabilities;
   familyConfig?: Record<string, unknown>;
   modelMeta?: Record<string, unknown>;
+}
+
+/**
+ * Families served by a file in `providers/adapters` without declaring a `protocol_family`.
+ * Their `base_url` is informative: only their adapter knows how to call them.
+ */
+const NATIVE_ADAPTER_FAMILIES: ReadonlySet<string> = new Set([
+  'groq',
+  'cohere',
+  'cloudflare',
+  'huggingface',
+  'modal',
+]);
+
+/** `undefined` when nothing tells how to call the family: its models are not indexed. */
+function dialectOf(
+  providerName: string,
+  familyEntry: Record<string, unknown>,
+  isNative: boolean,
+): ProtocolDialect | undefined {
+  try {
+    return resolveProtocolDialect(providerName, familyEntry);
+  } catch {
+    const baseUrl = familyEntry['base_url'];
+    const hasBaseUrl = typeof baseUrl === 'string' && baseUrl.length > 0;
+    return isNative || hasBaseUrl ? 'openai-compatible' : undefined;
+  }
+}
+
+/** A model listed by several families belongs to the first one, in priority order. */
+function familyOrder(configData: Record<string, unknown>, familyNames: string[]): string[] {
+  const settings = configData['reglages_generaux'] as Record<string, unknown> | undefined;
+  const priority = settings?.['familles_prioritaires'];
+  const known = new Set(familyNames);
+  const first = Array.isArray(priority) ? priority.filter((name) => known.has(name)) : [];
+  return [...new Set([...first, ...familyNames])];
 }
 
 export function defaultModelsConfigPath(): string {
@@ -116,7 +154,9 @@ export class ModelRegistry {
       string,
       Record<string, unknown>
     >;
-    for (const [providerName, familyEntry] of Object.entries(familles)) {
+    const familyEntries = new Map(Object.entries(familles));
+    for (const providerName of familyOrder(configData, [...familyEntries.keys()])) {
+      const familyEntry = familyEntries.get(providerName);
       if (typeof familyEntry === 'object' && familyEntry !== null) {
         this.indexFamily(providerName, familyEntry);
       }
@@ -124,16 +164,10 @@ export class ModelRegistry {
   }
 
   private indexFamily(providerName: string, familyEntry: Record<string, unknown>): void {
-    let protocolFamily: ProtocolDialect;
-    try {
-      protocolFamily = resolveProtocolDialect(providerName, familyEntry);
-    } catch {
-      if (typeof familyEntry['base_url'] === 'string' && familyEntry['base_url'].length > 0) {
-        protocolFamily = 'openai-compatible';
-      } else {
-        return;
-      }
-    }
+    const isNative =
+      NATIVE_ADAPTER_FAMILIES.has(providerName) && familyEntry['protocol_family'] === undefined;
+    const protocolFamily = dialectOf(providerName, familyEntry, isNative);
+    if (protocolFamily === undefined) return;
 
     const headerFamily = this.resolveHeaderFamily(familyEntry);
     const rawBaseUrl = familyEntry['base_url'];
@@ -146,14 +180,16 @@ export class ModelRegistry {
       const modelId = mObj['id'];
       if (typeof modelId !== 'string' || modelId.length === 0) continue;
 
+      if (this.modelMap.has(modelId)) continue;
+
       const capabilities = resolveCapabilities(modelId, familyEntry);
-      this.warnIfCollision(modelId, providerName);
 
       this.modelMap.set(modelId, {
         modelId,
         provider: providerName,
         base_url: baseUrl,
         protocol_family: protocolFamily,
+        ...(isNative ? { native_adapter: providerName } : {}),
         header_family: headerFamily,
         capabilities,
         familyConfig: familyEntry,
@@ -168,21 +204,6 @@ export class ModelRegistry {
       return rawHeaderName.trim();
     }
     return 'standard-bearer';
-  }
-
-  private warnIfCollision(modelId: string, providerName: string): void {
-    if (!this.modelMap.has(modelId)) return;
-    const existing = this.modelMap.get(modelId);
-    if (existing) {
-      console.warn(
-        '[ModelRegistry] Collision: ' +
-          modelId +
-          ' dans ' +
-          existing.provider +
-          ' et ' +
-          providerName,
-      );
-    }
   }
 
   public getModelConfig(modelId: string): ResolvedModelConfig {
