@@ -2351,6 +2351,7 @@ RULES:
     };
     activeBlueprint: string;
     agentId: string;
+    allowedTools: readonly string[];
     history: Record<string, unknown>[];
     relevantTools: ToolDef[];
   }> {
@@ -2391,7 +2392,7 @@ RULES:
     const activeBlueprint = typeof rawBP === 'string' ? rawBP : JSON.stringify(rawBP);
     const parsedBlueprint = (typeof rawBP === 'object' && rawBP !== null ? rawBP : undefined) as
       AgentBlueprint | undefined;
-    const agentId = parsedBlueprint?.metadata.id ?? this.currentBlueprint.metadata.id;
+    const { metadata, action_space } = parsedBlueprint ?? this.currentBlueprint;
     const systemPrompt = fullContextRes.systemPrompt || '';
     const fullContext = {
       authority: fullContextRes.authority,
@@ -2425,7 +2426,8 @@ RULES:
       replyOptions,
       fullContext,
       activeBlueprint,
-      agentId,
+      agentId: metadata.id,
+      allowedTools: action_space.allowed_tools,
       history,
       relevantTools: relevantTools as unknown as ToolDef[],
     };
@@ -2534,7 +2536,11 @@ RULES:
         isContextualReply,
       );
 
-      await runAsAgent(prep.agentId, () => this._runPreparedTurnAndRespond(message, prep));
+      await runAsAgent(
+        prep.agentId,
+        () => this._runPreparedTurnAndRespond(message, prep),
+        prep.allowedTools,
+      );
     } catch (error: unknown) {
       console.error('[Core] Erreur traitement:', error);
       const errObj = error as { message?: string };

@@ -1037,6 +1037,11 @@ Status: **VERIFIED WORKING**
 - Bugs de la conception corrigés : une ligne ajoutée à la toute fin d'un vidage restait en file ; un caractère nul ou un emoji coupé faisait refuser le lot entier.
 - Non testé : une vraie base Supabase et un arrêt réel du bot.
 
+## 📅 Date: 2026-12-29 (Résultats des outils, PR G1)
+
+- `registry.test.ts` : succès, échec signalé, exception, masquage avant coupure, outil hors liste, écouteur en erreur, colonnes identiques à la table SQL.
+- Non testé : une vraie conversation avec un sous-agent et une vraie base Supabase.
+
 ## 📅 Date: 2026-12-29 (Alertes `domutils` et `parse5`)
 
 - `npm audit --omit=dev` : de 9 hautes et 2 modérées à 1 modérée (`semver`).

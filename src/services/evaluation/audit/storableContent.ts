@@ -76,9 +76,9 @@ class ContentLimiter {
 }
 
 /**
- * `jsonb` refuse le caractère nul et une moitié d'emoji, qu'une coupure peut produire. Une seule
+ * PostgreSQL refuse le caractère nul et une moitié d'emoji, qu'une coupure peut produire. Une seule
  * de ces lignes ferait perdre tout son lot.
  */
-function withoutUnstorableCharacters(text: string): string {
+export function withoutUnstorableCharacters(text: string): string {
   return text.replaceAll('\u0000', '').replaceAll(/\p{Surrogate}/gu, '\uFFFD');
 }

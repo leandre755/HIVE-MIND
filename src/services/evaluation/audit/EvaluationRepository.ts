@@ -24,7 +24,20 @@ export interface EvaluationCallRecord {
   readonly is_truncated: boolean;
 }
 
+/** Une ligne de `public.evaluation_events`. */
+export interface EvaluationEventRecord {
+  readonly id: string;
+  readonly created_at: string;
+  readonly agent_id: string;
+  readonly trace_id: string | null;
+  readonly kind: 'tool_success' | 'tool_failure' | 'out_of_topology_tool';
+  readonly name: string;
+  /** Message d'erreur masqué. */
+  readonly detail: string | null;
+}
+
 const CALLS_TABLE = 'evaluation_calls';
+const EVENTS_TABLE = 'evaluation_events';
 const PERMISSION_DENIED = '42501';
 const DEFAULT_TIMEOUT_MS = 5_000;
 /** La purge parcourt toute la table : elle a droit à plus de temps qu'une écriture. */
@@ -60,10 +73,18 @@ export class EvaluationRepository {
     if (error) throw toError(error, status);
   }
 
-  async insertCalls(records: readonly EvaluationCallRecord[]): Promise<void> {
+  insertCalls(records: readonly EvaluationCallRecord[]): Promise<void> {
+    return this.insert(CALLS_TABLE, records);
+  }
+
+  insertEvents(records: readonly EvaluationEventRecord[]): Promise<void> {
+    return this.insert(EVENTS_TABLE, records);
+  }
+
+  private async insert(table: string, records: readonly object[]): Promise<void> {
     if (records.length === 0) return;
     const { error, status } = await this.client
-      .from(CALLS_TABLE)
+      .from(table)
       .insert([...records])
       .abortSignal(AbortSignal.timeout(this.timeoutMs));
     if (error) throw toError(error, status);

@@ -188,7 +188,7 @@ describe('AuditTrail', () => {
   let logError: jest.SpiedFunction<typeof console.error>;
   const insertCalls = jest.fn<(records: readonly EvaluationCallRecord[]) => Promise<void>>();
   const verifyAccess = jest.fn<() => Promise<void>>();
-  const repository = { insertCalls, verifyAccess };
+  const repository = { insertCalls, verifyAccess, insertEvents: async () => undefined };
   const written = () => insertCalls.mock.calls.flatMap(([records]) => records);
 
   beforeEach(() => {
@@ -205,8 +205,10 @@ describe('AuditTrail', () => {
     await trail.start(repository);
     trail.record(CALL);
     trail.record({ ...CALL, maskedMessages: [QUESTION, ANSWER] });
+    trail.record({ ...CALL, maskedMessages: undefined });
     await trail.close();
-    expect(written().map(({ request_delta }) => request_delta)).toEqual([[QUESTION], [ANSWER]]);
+    const deltas = written().map(({ request_delta }) => request_delta);
+    expect(deltas).toEqual([[QUESTION], [ANSWER], null]);
     expect(logError).not.toHaveBeenCalled();
   });
 
@@ -254,6 +256,7 @@ describe('AuditTrail', () => {
 
   it('démarré deux fois, ne vérifie l’accès qu’une fois', async () => {
     const trail = new AuditTrail();
+    expect(trail.lostRecords).toBe(0);
     expect(await trail.start(repository)).toBe(true);
     expect(await trail.start(repository)).toBe(true);
     expect(verifyAccess).toHaveBeenCalledTimes(1);
