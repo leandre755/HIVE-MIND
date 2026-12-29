@@ -42,6 +42,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 - [2026-12-29] **`domutils` forcé en 4.1 et `cheerio` retiré** : l'audit npm bloquait tous les push (9 alertes hautes). `cheerio` n'était importé nulle part et apportait `parse5`. `telegram` charge `domutils` 4 (ESM seul) par `require()`, permis dès Node 22.12 ; Jest ne le sait qu'à partir de Node 24.9, donc `jest.config.js` convertit ce paquet.
   - **Écarté** : garder `cheerio` avec les versions corrigées (il plante : `adapter.isTag is not a function`) ; `npm audit fix --force` (`telegram` 1.6.5 et `cheerio` 0.22).
+- [2026-12-29] **Identité de l'agent et trace portées par `AsyncLocalStorage`** (`src/services/evaluation/agentContext.ts`) : une trace par message, partagée par l'agent du groupe et ses sous-agents. Un sous-agent s'identifie par son nom, sans horodatage, pour que ses mesures s'additionnent. La conversation n'apparaît que sous forme de HMAC (`EVALUATION_HASH_KEY`), ou pas du tout sans clé.
+  - **Écarté** : un paramètre ajouté à chaque appel de `providerRouter.chat()` (plus de 20 appelants à modifier) ; un simple hachage du `chatId` (un numéro de téléphone se retrouve par essais successifs).
 - [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
   - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
 - [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.
