@@ -736,4 +736,134 @@ BEGIN
 END;
 $$;
 
+-- ============================================================================
+-- SECTION 6: EVALUATION (audit des appels, scores, recommandations, blocages)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.evaluation_calls (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  trace_id uuid NOT NULL,
+  chat_ref text,
+  family text,
+  model text,
+  status text NOT NULL CHECK (status IN ('success', 'failure', 'blocked')),
+  latency_ms integer NOT NULL CHECK (latency_ms >= 0),
+  tokens_in integer,
+  tokens_out integer,
+  cost_usd numeric(12, 6),
+  redactions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  quality_issues text[] NOT NULL DEFAULT '{}',
+  routing jsonb,
+  -- Contenu masqué, vidé au bout de 30 jours.
+  prefix_hash text,
+  request_delta jsonb,
+  response jsonb,
+  is_truncated boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS evaluation_calls_agent_time_idx
+  ON public.evaluation_calls (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS evaluation_calls_time_idx ON public.evaluation_calls (created_at);
+CREATE INDEX IF NOT EXISTS evaluation_calls_trace_idx ON public.evaluation_calls (trace_id);
+
+CREATE TABLE IF NOT EXISTS public.evaluation_events (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  trace_id uuid,
+  kind text NOT NULL CHECK (kind IN ('tool_success', 'tool_failure', 'out_of_topology_tool')),
+  name text NOT NULL,
+  detail text
+);
+CREATE INDEX IF NOT EXISTS evaluation_events_agent_time_idx
+  ON public.evaluation_events (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS evaluation_events_time_idx ON public.evaluation_events (created_at);
+
+CREATE TABLE IF NOT EXISTS public.evaluation_scores (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  window_start timestamptz NOT NULL,
+  window_end timestamptz NOT NULL,
+  severity text NOT NULL CHECK (severity IN ('ok', 'warning', 'critical')),
+  score smallint CHECK (score BETWEEN 0 AND 100),
+  anomalies jsonb NOT NULL DEFAULT '[]'::jsonb,
+  UNIQUE (agent_id, window_start),
+  CHECK (window_end > window_start)
+);
+
+CREATE TABLE IF NOT EXISTS public.optimization_recommendations (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  score_id uuid REFERENCES public.evaluation_scores (id) ON DELETE SET NULL,
+  target text NOT NULL CHECK (target IN ('prompt', 'tools', 'model', 'configuration')),
+  diagnosis text NOT NULL,
+  proposal text NOT NULL,
+  status text NOT NULL DEFAULT 'proposed'
+    CHECK (status IN ('proposed', 'accepted', 'rejected', 'applied')),
+  decided_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS public.agent_blocks (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  agent_id text NOT NULL,
+  reason text NOT NULL,
+  approved_by text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  lifted_at timestamptz,
+  CHECK (expires_at > created_at)
+);
+CREATE INDEX IF NOT EXISTS agent_blocks_active_idx
+  ON public.agent_blocks (agent_id, expires_at) WHERE lifted_at IS NULL;
+
+-- Aucune politique, et aucun droit pour les clés publiques : Supabase en accorde par défaut à
+-- `anon` et `authenticated`. Seule la clé service_role accède à ces tables.
+ALTER TABLE public.evaluation_calls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.evaluation_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.evaluation_scores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.optimization_recommendations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_blocks ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON
+  public.evaluation_calls, public.evaluation_events, public.evaluation_scores,
+  public.optimization_recommendations, public.agent_blocks
+  FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.evaluation_calls, public.evaluation_events, public.evaluation_scores,
+  public.optimization_recommendations, public.agent_blocks
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.purge_evaluation_data(
+  content_days integer DEFAULT 30,
+  metadata_days integer DEFAULT 365
+) RETURNS TABLE (emptied bigint, deleted bigint)
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF content_days < 1 OR metadata_days < content_days THEN
+    RAISE EXCEPTION 'Durées de rétention invalides : % / %', content_days, metadata_days;
+  END IF;
+  UPDATE public.evaluation_calls
+     SET request_delta = NULL, response = NULL, prefix_hash = NULL
+   WHERE created_at < now() - make_interval(days => content_days)
+     AND (request_delta IS NOT NULL OR response IS NOT NULL OR prefix_hash IS NOT NULL);
+  GET DIAGNOSTICS emptied = ROW_COUNT;
+  UPDATE public.evaluation_events SET detail = NULL
+   WHERE created_at < now() - make_interval(days => content_days) AND detail IS NOT NULL;
+  DELETE FROM public.evaluation_events
+   WHERE created_at < now() - make_interval(days => metadata_days);
+  DELETE FROM public.evaluation_calls
+   WHERE created_at < now() - make_interval(days => metadata_days);
+  GET DIAGNOSTICS deleted = ROW_COUNT;
+  RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.purge_evaluation_data(integer, integer)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_evaluation_data(integer, integer) TO service_role;
+
 COMMIT;

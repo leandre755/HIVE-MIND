@@ -142,7 +142,7 @@ The HIVE-MIND codebase has been audited and decoupled into **26 autonomous, extr
 - `src/providers/`: Two-layer routing architecture (Layer 0 execution adapters, Layer 1 SmartLayer router, protocol families, `messageConverter.ts`).
 - `src/scheduler/`: Task scheduling and database monitoring.
 - `src/services/`: Memory management (L1 Redis, L2 Supabase, graph memory), agentic planner, sub-agent engine, PTC VM engine, and runtime safety infrastructure.
-- `src/supabase/`: Single idempotent database setup script (`supabase_setup.sql`) supporting fresh installs and in-place upgrades without migrations, and pgvector match functions.
+- `src/supabase/`: Single idempotent database setup script (`supabase_setup.sql`) supporting fresh installs and in-place upgrades without migrations, pgvector match functions, and the evaluation tables (reserved to the `service_role` key).
 - `src/utils/`: Safe filesystem wrappers (`safeFs.ts`), cryptography, logger, PID lock, and tool execution error handlers.
 - `src/tests/`: Unit (`src/tests/unit/`), Integration (`src/tests/integration/`), and E2E suites (`src/tests/e2e/`).
 

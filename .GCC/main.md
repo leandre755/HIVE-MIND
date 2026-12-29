@@ -49,6 +49,8 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
   - **Écarté** : un paramètre ajouté à chaque appel de `providerRouter.chat()` (plus de 20 appelants à modifier) ; un simple hachage du `chatId` (un numéro de téléphone se retrouve par essais successifs).
 - [2026-12-28] **bash trouvé par `resolveBash()` et lancé à la première commande** : Git Bash sous Windows, `/bin/bash` puis le PATH ailleurs. Le bot démarre donc sans bash.
   - **Écarté** : le `bash.exe` de System32 ou de WindowsApps (il ouvre WSL, un autre système de fichiers) ; une variable de réglage (Git est déjà retrouvé par le PATH).
+- [2026-12-29] **Tables d'évaluation dans `supabase_setup.sql`** (section 6) : cinq tables et la purge, réservées à la clé `service_role`. `EvaluationRepository.verifyAccess()` lit la table au démarrage : une clé publique reçoit un refus explicite.
+  - **Écarté** : un dossier `src/supabase/migrations/`, prévu par la spec mais supprimé du dépôt ; `REVOKE … FROM PUBLIC` seul (Supabase accorde ses droits directement à `anon`, qui lisait 0 ligne sans erreur et pouvait lancer la purge) ; décoder la clé pour en deviner le rôle (deux formats de clés).
 - [2026-12-28] **Arrêt net si la configuration est incomplète** : `_initServices` relance l'erreur, `MissingConfigurationError` liste tout ce qui manque et le fichier à remplir.
   - **Écarté** : continuer sans les services (plantage plus loin sur `actionMemory`, avec un message trompeur).
 - [2026-12-28] **Scripts npm valables sous Linux, macOS et Windows** : `npm start` échouait sous Windows (`NODE_NO_WARNINGS=1` n'existe pas dans `cmd`). Les options passent à `tsx` et `node` en arguments, les variables de test sont fixées dans `src/tests/isolateWorkspace.ts`.
