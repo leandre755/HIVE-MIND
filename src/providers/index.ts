@@ -4,6 +4,7 @@
 
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { resolveConfigPath } from '../config/ConfigPathResolver.js';
+import { getRuntime, type FinOps } from './activeRuntime.js';
 import { adapterRegistry } from './adapters/registry.js';
 // LLM classifier permanently disabled — category is now always
 // provided by the caller (e.g. category: 'AGENTIC') or defaults to AGENTIC.
@@ -17,39 +18,18 @@ import {
   type ThinkingParams,
 } from './GenerationParams.js';
 import { GenericProviderAdapter } from './GenericProviderAdapter.js';
+import {
+  BudgetExceededError,
+  CHARS_PER_TOKEN,
+  estimateTokens,
+  throttledMaxTokens,
+} from './tokenBudget.js';
 import type {
   AdapterChatOptions,
   AdapterChatResult,
   AdapterEmbedResult,
   ChatMessage,
 } from './types.js';
-
-let activeRuntime: unknown = null;
-async function getRuntime() {
-  if (activeRuntime) return activeRuntime;
-  try {
-    const serviceContainer = (
-      globalThis as unknown as {
-        container?: {
-          has(name: string): boolean;
-          get(name: string): unknown;
-        };
-      }
-    ).container;
-    if (serviceContainer?.has('runtime')) {
-      activeRuntime = serviceContainer.get('runtime');
-      return activeRuntime;
-    }
-  } catch {
-    /* ignore */
-  }
-  const { AIRuntimeInfrastructure } =
-    (await import('../services/runtime/RuntimeInfrastructure.js')) as {
-      AIRuntimeInfrastructure: new () => unknown;
-    };
-  activeRuntime = new AIRuntimeInfrastructure();
-  return activeRuntime;
-}
 
 // Les formes de configuration sont déclarées en alias de type (et non en
 // `interface`) : TypeScript ne dote d'une signature d'index implicite que les
@@ -182,21 +162,6 @@ interface EmbedQuotaManager {
   recordUsage(family: string, modelId: string, estimatedTokens: number): Promise<void>;
 }
 
-/**
- * Surface de `AIRuntimeInfrastructure` consommée par le routeur (KKT + FinOps).
- * Déclarée localement pour la même raison de cycle que {@link ChatQuotaManager}.
- */
-interface RuntimeWithFinOps {
-  finOps: {
-    calculateLambda(): number;
-    recordUsage(
-      modelId: string,
-      promptTokens: number,
-      completionTokens: number,
-    ): { budgetSafe: boolean };
-  };
-}
-
 /** Marges du filtrage de santé nominal (niveau 2 du routage). */
 const PRIMARY_HEALTH_THRESHOLDS: QuotaThresholds = { rpm: 0.2, tpm: 0.1, rpd: 0.05 };
 /** Marges relâchées du mode secours, quand aucune famille prioritaire ne passe. */
@@ -211,37 +176,14 @@ const EXCLUDED_ROTATION_TYPES: readonly string[] = [
   'audio',
   'transcription',
 ];
-/** Seuil de λ (KKT) au-delà duquel `max_tokens` est bridé. */
-const BUDGET_THROTTLE_LAMBDA = 0.05;
-/** `max_tokens` retenu quand l'appelant n'en fournit pas. */
-const DEFAULT_MAX_TOKENS = 4096;
-/** Plancher de `max_tokens` sous bridage, pour garder une réponse exploitable. */
-const MIN_THROTTLED_MAX_TOKENS = 200;
 /** Signature d'une erreur de quota / limite de débit, tous fournisseurs. */
 const QUOTA_ERROR_PATTERN = /(quota|limit|rate|429|insufficient)/;
 /** Blocage par défaut d'un couple modèle+clé quand l'API ne précise pas l'attente. */
 const DEFAULT_QUOTA_WAIT_SECONDS = 60;
-/** Ratio caractères → jetons utilisé quand la réponse ne porte pas d'`usage`. */
-const CHARS_PER_TOKEN = 4;
 
 /** Message lisible d'une valeur levée, `Error` ou non. */
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Estimation grossière des jetons consommés, utilisée uniquement quand
- * l'adapter ne renvoie pas d'`usage` : somme des longueurs de contenu divisée
- * par {@link CHARS_PER_TOKEN}.
- */
-function estimateTokens(messages: unknown[], responseContent: string | null): number {
-  const promptChars = messages
-    .map((entry) => {
-      const message = entry as { content?: string };
-      return message.content || '';
-    })
-    .join(' ').length;
-  return Math.ceil((promptChars + (responseContent || '').length) / CHARS_PER_TOKEN);
 }
 
 // Charger les configurations
@@ -952,8 +894,8 @@ class ProviderRouter {
   }): Promise<ChatResponse> {
     const { messages, options, family, adapter, model, keyIndex, quotaManager } = context;
 
-    const runtimeInstance = (await getRuntime()) as RuntimeWithFinOps;
-    const activeOptions = this._applyBudgetThrottling(options, runtimeInstance);
+    const { finOps } = await getRuntime();
+    const activeOptions = this._applyBudgetThrottling(options, finOps);
 
     // Traduction GenerationParams → champs filaires (injection limitée aux
     // familles déclaratives : `protocol_family` ou `capacites` dans le JSON).
@@ -978,12 +920,10 @@ class ProviderRouter {
     // 💰 [FINOPS] Enregistrer le coût via AIRuntimeInfrastructure (Kill Switch)
     const promptTokens = result.usage?.prompt_tokens || 0;
     const completionTokens = result.usage?.completion_tokens || 0;
-    const usageRecord = runtimeInstance.finOps.recordUsage(model, promptTokens, completionTokens);
+    const usageRecord = finOps.recordUsage(model, promptTokens, completionTokens);
 
     if (!usageRecord.budgetSafe) {
-      throw new Error(
-        'BUDGET_EXCEEDED: Le budget maximum de la session a été atteint. Arrêt de sécurité.',
-      );
+      throw new BudgetExceededError();
     }
 
     // 📊 Enregistrer Usage (QuotaManager) — tokens estimés si usage absent
@@ -1002,24 +942,9 @@ class ProviderRouter {
    *
    * INVARIANT : `options` n'est jamais muté ; une copie est renvoyée.
    */
-  private _applyBudgetThrottling(
-    options: ChatOptions,
-    runtimeInstance: RuntimeWithFinOps,
-  ): ChatOptions {
-    const activeOptions = { ...options };
-    const lambda = runtimeInstance.finOps.calculateLambda();
-    if (lambda <= BUDGET_THROTTLE_LAMBDA) return activeOptions;
-
-    const baseMaxTokens = options.max_tokens || DEFAULT_MAX_TOKENS;
-    const throttledMaxTokens = Math.max(
-      MIN_THROTTLED_MAX_TOKENS,
-      Math.floor(baseMaxTokens * (1 - lambda)),
-    );
-    activeOptions.max_tokens = throttledMaxTokens;
-    console.log(
-      `[Router:KKT] ⚠️ Budget Slack depletion detected (λ = ${lambda.toFixed(2)}). Throttling max_tokens: ${baseMaxTokens} → ${throttledMaxTokens}`,
-    );
-    return activeOptions;
+  private _applyBudgetThrottling(options: ChatOptions, finOps: FinOps): ChatOptions {
+    const maxTokens = throttledMaxTokens(options.max_tokens, finOps.calculateLambda());
+    return maxTokens === undefined ? { ...options } : { ...options, max_tokens: maxTokens };
   }
 
   /**
