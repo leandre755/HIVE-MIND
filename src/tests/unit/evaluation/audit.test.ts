@@ -10,6 +10,7 @@ import { MessageHistory } from '../../../services/evaluation/audit/MessageHistor
 import {
   MAX_CONTENT_LENGTH,
   storableMessages,
+  storableObject,
 } from '../../../services/evaluation/audit/storableContent.js';
 import { safeReadFileSync } from '../../../utils/safeFs.js';
 
@@ -122,6 +123,16 @@ describe('contenu conservé', () => {
   });
 });
 
+describe('storableObject', () => {
+  it('garde les nombres et les booléens tels quels, et les compte dans la limite', () => {
+    const value = { index: 12, done: true, text: 'a'.repeat(MAX_CONTENT_LENGTH) };
+    const { content, isTruncated } = storableObject(value);
+    expect(content).toMatchObject({ index: 12, done: true });
+    expect(String(content.text)).toHaveLength(MAX_CONTENT_LENGTH - '12true'.length);
+    expect(isTruncated).toBe(true);
+  });
+});
+
 describe('MessageHistory', () => {
   it('ne renvoie que les messages ajoutés, avec l’empreinte des précédents', () => {
     const history = new MessageHistory();
@@ -222,6 +233,30 @@ describe('AuditTrail', () => {
       prefix_hash: null,
       request_delta: [QUESTION, ANSWER],
     });
+  });
+
+  it('réenregistre l’historique complet d’un appel refusé par la file pleine', async () => {
+    const trail = new AuditTrail();
+    await trail.start(repository);
+    const refused = { ...CALL, context: { ...CALL.context, trace_id: 'trace-2' } };
+    for (let index = 0; index < 500; index += 1) trail.record(CALL);
+    trail.record(refused);
+    expect(trail.lostRecords).toBe(1);
+    await trail.close();
+    trail.record({ ...refused, maskedMessages: [QUESTION, ANSWER] });
+    await trail.close();
+    expect(written()).toHaveLength(501);
+    expect(written().at(-1)).toMatchObject({
+      prefix_hash: null,
+      request_delta: [QUESTION, ANSWER],
+    });
+  });
+
+  it('démarré deux fois, ne vérifie l’accès qu’une fois', async () => {
+    const trail = new AuditTrail();
+    expect(await trail.start(repository)).toBe(true);
+    expect(await trail.start(repository)).toBe(true);
+    expect(verifyAccess).toHaveBeenCalledTimes(1);
   });
 
   it('ne lève rien pour un message impossible à enregistrer', async () => {
