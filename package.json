@@ -106,7 +106,7 @@
     "@types/ws": "^8.18.2",
     "@typescript-eslint/parser": "^8.77.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "dependency-cruiser": "^18.2.0",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-import-resolver-typescript": "^4.4.5",
