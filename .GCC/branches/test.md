@@ -1033,6 +1033,11 @@ Status: **VERIFIED WORKING**
 - `generation_params.test.ts` : `thinking_disable`.
 - Non testé : un appel réel. Aucun modèle ne déclare encore `thinking_disable`.
 
+## 📅 Date: 2026-12-29 (Appariement du routeur, PR R6)
+
+- `matcher.test.ts` : 13 tests, cas 1, 2, 5, 6 et 7 de la spec, cinq paliers, 500 catalogues aléatoires rejouables.
+- Non testé : la qualité du choix entre de vrais modèles, mesurée plus tard en mode `shadow`.
+
 ## 📅 Date: 2026-12-29 (Fiabilité des appels d'outils)
 
 - Windows, unitaires et intégration : `1 failed, 1370 passed`, plus trois suites média qui ne se chargent pas. Mêmes échecs que sur `master`.
