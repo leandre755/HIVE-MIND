@@ -14,6 +14,8 @@ export const AppConfigSchema = z.object({
   name: z.string().optional(),
   evaluation: z
     .object({
+      mode: z.enum(['off', 'observe', 'enforce']).default('off'),
+      allowlist: z.array(z.string()).default([]),
       retention: z
         .object({
           content_days: z.number().int().positive(),

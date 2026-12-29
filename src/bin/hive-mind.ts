@@ -22,6 +22,7 @@ import { isErrorDebugEnabled } from '../utils/errorMessages.js';
 import { baileysTransport } from '../core/transport/baileys.js';
 import { actionEvaluator } from '../services/agentic/ActionEvaluator.js';
 import { auditTrail } from '../services/evaluation/audit/AuditTrail.js';
+import { startEvaluation } from '../services/evaluation/startEvaluation.js';
 import * as logger from '../utils/logger.js';
 import { safeReadFileSync } from '../utils/safeFs.js';
 import { join, dirname } from 'path';
@@ -140,6 +141,7 @@ program
     });
 
     try {
+      await startEvaluation();
       await botCore.init();
 
       // Worker Loop: Sync DB toutes les 30s
