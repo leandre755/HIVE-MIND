@@ -152,22 +152,20 @@ function exhaustedBudgetMessage(): string {
   return budgetPauseMessage(activeFinOps()?.exhaustedPeriod() ?? null);
 }
 
-const BLOCKED_AGENT_MESSAGE = "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
-
 function failedTurnMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('BUDGET_EXCEEDED')) {
     return exhaustedBudgetMessage();
   }
   if (message.includes('AGENT_BLOCKED')) {
-    return BLOCKED_AGENT_MESSAGE;
+    return "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
   }
   return "Oups, j'ai bugué 😅 Réessaie !";
 }
 
-function failedVoiceTurnMessage(error: string): string {
-  return error.includes('AGENT_BLOCKED')
-    ? BLOCKED_AGENT_MESSAGE
+function failedVoiceTurnMessage(error: unknown): string {
+  return String(error).includes('AGENT_BLOCKED')
+    ? failedTurnMessage(error)
     : "⚠️ Une erreur technique s'est produite avec l'API vocale (timeout ou déconnexion). Peux-tu reformuler ?";
 }
 
@@ -1156,7 +1154,7 @@ export class BotCore {
     } catch (apiError: unknown) {
       const apiMsg = apiError instanceof Error ? apiError.message : String(apiError);
       console.error('[Core] ❌ Erreur API Gemini Live:', apiMsg);
-      await this.transport.sendText(chatId, failedVoiceTurnMessage(apiMsg));
+      await this.transport.sendText(chatId, failedVoiceTurnMessage(apiError));
       return true;
     }
 

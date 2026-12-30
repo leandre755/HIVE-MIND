@@ -150,8 +150,6 @@ describe('BotCore Media & Audio Lifecycle', () => {
     } as unknown as Awaited<ReturnType<typeof tieredContextLoader.load>>);
     const core = botCore as unknown as Record<string, () => Promise<unknown>>;
     const steps = {
-      _checkAutonomousEventTriggers: undefined,
-      _performIdentityLinking: undefined,
       _handleTextCommandOrInterception: false,
       _shouldProcessMessage: { process: true },
       _recordUserMessageAndPresence: null,
@@ -167,24 +165,24 @@ describe('BotCore Media & Audio Lifecycle', () => {
       sent.push(currentAgentContext(), systemPrompt, await toolExecutor('outil', {}));
       return { audioFile: null, transcribedText: null };
     };
-    container.register('geminiLiveProvider', () => ({ processAudioWithTools }), {
-      singleton: true,
-    });
-    container.register('config', () => ({ models: {} }), { singleton: true });
-    container.register('workingMemory', () => ({}), { singleton: true });
+    const live = { processAudioWithTools };
+    const services = { geminiLiveProvider: live, config: {}, workingMemory: {} };
+    for (const [name, service] of Object.entries(services)) {
+      container.register(name, () => service, { singleton: true });
+    }
     const sendText = jest.spyOn(botCore.transport, 'sendText').mockResolvedValue(undefined);
     const isAllowed = jest.spyOn(agentBlockGate, 'assertCurrentAgentAllowed').mockResolvedValue();
     const data = { chatId: 'c', text: '', useNativeAudio: true, audioBuffer: Buffer.from('voix') };
     const event = { data } as unknown as Parameters<typeof botCore._handleMessage>[0];
-
     await botCore._handleMessage(event);
     expect(sent[0]).toMatchObject({ agent_id: 'agent_du_groupe', chat_ref: expect.any(String) });
     expect(JSON.stringify(sent)).not.toContain('awa.diop');
-
-    isAllowed.mockRejectedValue(new Error('AGENT_BLOCKED'));
-    await botCore._handleMessage(event);
+    for (const [error, reply] of Object.entries({ AGENT_BLOCKED: 'suspendu', panne: 'vocale' })) {
+      isAllowed.mockRejectedValue(new Error(error));
+      await botCore._handleMessage(event);
+      expect(sendText).toHaveBeenLastCalledWith('c', expect.stringContaining(reply));
+    }
     expect(sent).toHaveLength(3);
-    expect(sendText).toHaveBeenCalledWith('c', expect.stringContaining('suspendu'));
   });
 
   it('loggue une erreur si safeUnlink échoue avec une erreur autre que ENOENT lors du nettoyage', async () => {

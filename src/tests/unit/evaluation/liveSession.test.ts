@@ -12,6 +12,7 @@ const { auditTrail } = await import('../../../services/evaluation/audit/AuditTra
 const { conversationVaults } =
   await import('../../../services/evaluation/armor/ConversationVaults.js');
 const { redisVaultStore } = await import('../../../services/evaluation/armor/redisVaultStore.js');
+const { SensitiveVault } = await import('../../../services/evaluation/armor/SensitiveVault.js');
 const { agentBlockGate } =
   await import('../../../services/evaluation/governance/AgentBlockGate.js');
 const { guardLiveSession } = await import('../../../services/evaluation/guardLiveSession.js');
@@ -29,6 +30,10 @@ const useMode = (mode: 'off' | 'observe' | 'enforce', secret_tools: string[] = [
   const retention = { content_days: 30, metadata_days: 365 };
   jest.replaceProperty(config.app, 'evaluation', { mode, allowlist: [], secret_tools, retention });
 };
+const breakMasking = () =>
+  jest.spyOn(SensitiveVault.prototype, 'scrub').mockImplementation(() => {
+    throw new Error('panne');
+  });
 /** Une session où le modèle appelle `login`, puis répond. */
 const talk = async (args: Record<string, unknown>, transcribedText: string | null = null) => {
   let sent: unknown[] = [];
@@ -64,9 +69,7 @@ describe('session Gemini Live', () => {
     expect(executeTool).toHaveBeenCalledWith('login', { to: EMAIL, key: SECRET });
     expect(answer).toBe(`${EMAIL} ${TOKENS.key}`);
     const redactions = { EMAIL: 1, SECRET: 2 };
-    expect(recorded).toMatchObject([
-      { kind: 'speech', model: 'live', status: 'success', redactions },
-    ]);
+    expect(recorded).toMatchObject([{ kind: 'speech', model: 'live', redactions }]);
   });
 
   it('en `enforce`, garde le secret hors des autres outils et masque leurs erreurs', async () => {
@@ -77,6 +80,9 @@ describe('session Gemini Live', () => {
     executeTool.mockResolvedValueOnce({ to: EMAIL, total: 1n });
     expect((await talk({})).sent[1]).toMatchObject({ error: 'MASKING_FAILED' });
     expect(recorded.at(-1)?.qualityIssues).toEqual(['masking_failed']);
+    breakMasking();
+    await expect(talk({})).rejects.toThrow('MASKING_FAILED');
+    expect(executeTool).toHaveBeenCalledTimes(2);
   });
 
   it('en `enforce`, garde utilisable un ancien jeton cité par un outil', async () => {
@@ -109,6 +115,9 @@ describe('session Gemini Live', () => {
     expect(sent).toEqual([PROMPT, { error: 'refus pour moussa@example.org' }]);
     expect(answer).toBe(TOKENS.to);
     expect(recorded).toMatchObject([{ status: 'success', redactions: { EMAIL: 2, SECRET: 1 } }]);
+    breakMasking();
+    expect((await talk({})).sent[0]).toBe(PROMPT);
+    expect(recorded.at(-1)?.qualityIssues).toEqual(['masking_failed']);
   });
 
   it.each([

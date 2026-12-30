@@ -22,11 +22,8 @@ export interface OpenVault {
   readonly keep: () => Promise<void>;
 }
 
-/** Pour une session qui dure : de nouveaux textes y arrivent après l'ouverture du coffre. */
-export interface SessionVault extends OpenVault {
-  /** Relit les jetons cités dans un texte reçu en cours de session. Ne lève jamais. */
-  readonly recall: (content: unknown) => Promise<void>;
-}
+/** `recall` relit les jetons cités dans un texte reçu après l'ouverture. Ne lève jamais. */
+export type SessionVault = OpenVault & { readonly recall: (content: unknown) => Promise<void> };
 
 const keepNothing = (): Promise<void> => Promise.resolve();
 
