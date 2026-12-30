@@ -1,29 +1,31 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: une commande texte ne doit jamais faire lire une erreur technique dans la conversation ; le modèle, lui, la reçoit toujours.
-- **Functional Status**: SUCCESS en test. Correctif reporté par `git cherry-pick` sur `master` (`5ac79f5`), branche `fix/text-command-error-leak-v2`. Ni poussé ni en PR : le mainteneur décide. L'ancienne branche `fix/text-command-error-leak` (`1fc152b`) reste intacte.
-- **Behavioral Proof**: `textCommandErrors.test.ts` (modules réels) ; voir la dernière entrée de `.GCC/branches/test.md`. Bot jamais lancé sur WhatsApp.
+- **Requested Task**: que `git commit` et `git push` exécutent les hooks jusqu'au bout sur un clone Windows neuf, sans copie temporaire ni conversion à la main.
+- **Functional Status**: SUCCESS sur clone jetable ; le `pre-push` réel depuis un clone neuf est joint à la PR.
+- **Behavioral Proof**: `QUALITY_GATE_SCOPE=full` sur 512 fichiers, code 0 ; cinq fautes injectées, toutes refusées.
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **`src/core/commandReply.ts`** : `textCommandReply`, `GENERIC_FAILURE_MESSAGE`.
-- **`src/core/index.ts`** : `_replyToTextCommand` sert les deux chemins de commande ; `container` transmis au module ; `failedVoiceTurnMessage` rend le message générique hors suspension.
-- **Modules** : `userFacing: true` sur les refus et modes d'emploi, `userFacing: false` sur le succès de `.tts`.
-- **Ban planifié** (`schedulerHandler.ts`) : `master` l'avait déjà rendu générique, son libellé est conservé.
-- **Tests de `master` ajusté** : `BotCoreMedia.test.ts` attend le message générique à la place du message vocal technique.
+- **File**: `.gitattributes`
+- **Exact Technical Change**: `* text=auto eol=lf`, PDF et DOCX déclarés binaires.
+- **File**: `.githooks/pre-commit`
+- **Scope**: `on_js_files()`, listes de fichiers, garde `.env`
+- **Exact Technical Change**: `xargs -0` (paquets de 4 000 caractères pour `npx`), `core.quotePath=false`.
+- **File**: `.githooks/_common/run-tests.sh`, `.githooks/pre-push`
+- **Exact Technical Change**: limite des tests de 300 à 1 200 secondes.
+- **File**: `documentation/how-to/activer-hooks-git-howto.md`, `documentation/00_index.md`, `CONTRIBUTING.md`
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `npm run build`, `npm run lint:fast`, `npm run test:unit`, ESLint, Prettier `--end-of-line auto`.
-- **Linter/Compiler Status**: build et lint sans erreur. Tests : voir `.GCC/branches/test.md`, des échecs de délai apparaissent sur machine chargée.
-- **Dépendances**: tests lancés avec le `node_modules` du dépôt principal (`tar 8.1.8`, `semver 6.3.1`), antérieur aux montées de version de `master`.
+- **Verification Command Run**: `QUALITY_GATE_SCOPE=full git hook run pre-commit`.
+- **Linter/Compiler Status**: Oxlint, Prettier, ESLint, Semgrep et `tsc` sans erreur ; dependency-cruiser : 0 erreur, 4 avertissements.
 
 ## 🚧 Unfinished Work & Technical Failures
-- Commandes qui échouent toujours (ban, tagall, devcontact, sticker), filtre quand l'IA est en panne, réponses sur le mauvais canal : traités sur `fix/transport-group-commands`, `fix/filter-llm-fallback` et `fix/command-channel-routing`, qui toucheront les mêmes fichiers.
-- `.tts` et `.gtts` répondent désormais à tout le monde, sans limite de longueur : à confirmer par le mainteneur.
-- `_processSingleReminder` (`src/core/index.ts`) envoie encore la cause d'un ban raté ; code mort, `_handleScheduledJob` n'ayant aucun appelant.
-- `core.hooksPath` n'est pas réglé dans ce clone : les hooks git ne tournent pas d'eux-mêmes.
+- Sans Visual Studio Build Tools, `npm ci` échoue sur `hnswlib-node` : sur ce poste, le binaire a été copié du dossier principal.
+- Le `pre-push` dure environ une heure sur ce portable à 2 cœurs (ESLint et Semgrep : environ 22 minutes chacun, machine chargée).
+- `core.hooksPath` n'est pas réglé sur ce poste : à faire après la fusion.
+- La garde `.env` ne voit que la racine du dépôt ; l'aide d'installation de gitleaks dans `detect-secrets.sh` ne vise que Linux.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `src/core/commandReply.ts`
-2. **Immediate Action**: après accord, pousser `fix/text-command-error-leak-v2` et ouvrir la PR.
-3. **Verification Command**: `npm test -- src/tests/unit/core/textCommandErrors.test.ts` (dans un worktree, lier d'abord `node_modules` au dépôt principal).
+1. **Target File**: `.githooks/pre-commit`
+2. **Immediate Action**: lire la revue et la CI de la PR de `fix/windows-git-hooks`.
+3. **Verification Command**: `git hook run pre-push`

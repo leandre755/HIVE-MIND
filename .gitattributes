@@ -1,3 +1,10 @@
 # Résolution automatique des conflits pour les fichiers de suivi de contexte (GCC)
 .GCC/resume.md merge=union
 .GCC/main.md merge=union
+
+# LF dans la copie de travail sur toutes les plateformes, même avec core.autocrlf=true :
+# Prettier rejette les fins de ligne CRLF.
+* text=auto eol=lf
+# Un PDF sans octet nul passerait pour du texte : sa conversion déplacerait ses index.
+*.pdf binary
+*.docx binary

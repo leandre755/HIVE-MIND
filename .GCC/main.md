@@ -40,6 +40,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-30] **Hooks Git sous Windows** (accord du mainteneur pour `.githooks/`) : copie de travail en LF (`.gitattributes`), fichiers donnés à `npx` par paquets de 4 000 caractères (`cmd.exe` en refuse plus de 8 191 et allonge les noms avec espaces ou parenthèses) et à Semgrep selon la limite du système, noms accentués lus avec `core.quotePath=false`, limite des tests portée de 5 à 20 minutes (6 à 12 minutes mesurées sur 2 cœurs).
+  - **Écarté** : `endOfLine: auto` dans Prettier (accepterait le CRLF) ; donner des dossiers aux outils au lieu de la liste (le contrôle changerait de périmètre) ; lancer les outils sans `npx` (limite de 32 767 caractères, atteinte vers 800 fichiers).
+  - **Reste** : sans Visual Studio Build Tools, `npm ci` échoue sur `hnswlib-node`.
 - [2026-12-29] **Hugging Face reçoit les outils en natif, et ses deux modèles configurés sont remplacés** : le routeur ne les sert plus (`providers: []`, 400 `model_not_supported`). `Qwen/Qwen3.5-9B` et `moonshotai/Kimi-K2.6` sont servis par 4 et 7 fournisseurs, tous avec les outils.
   - **Écarté** : `meta-llama/Llama-3.1-8B-Instruct` (deux fournisseurs sur quatre sans outils, et le routeur choisit seul) ; `openai/gpt-oss-20b` (identifiant déjà dans la famille `groq`).
 - [2026-12-29] **Une clé d'IA de l'environnement suffit, quel que soit le fournisseur** : `<FAMILLE>_KEY[_n]`, ou `HF_TOKEN` pour Hugging Face, lus par le même résolveur au démarrage et à l'inférence. Sans clé, arrêt avec message dans le terminal ; une clé qui échoue donne seulement « Oups, j'ai bugué » à la conversation.
