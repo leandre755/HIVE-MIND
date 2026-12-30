@@ -140,6 +140,7 @@ interface ProcessAudioOptions {
   systemPrompt?: string;
   tools?: ToolDefinition[];
   voice?: string;
+  toolExecutor: ToolExecutorFn;
 }
 
 /* ------------------------------------------------------------------ */
@@ -661,29 +662,32 @@ export class GeminiLiveProvider {
   }
 
   /**
-   * Process audio avec tools (méthode principale — point d'entrée depuis le Core)
+   * Process audio avec tools (méthode principale — point d'entrée depuis le Core).
+   * Le service est partagé : une instance par session évite que deux conversations simultanées
+   * échangent leur connexion, leurs outils et les données que ceux-ci reçoivent.
    */
   async processAudioWithTools(options: ProcessAudioOptions): Promise<GeminiLiveResponse> {
-    const { audioBuffer, systemPrompt, tools, voice } = options;
+    const { audioBuffer, systemPrompt, tools, voice, toolExecutor } = options;
+    const session = new GeminiLiveProvider({
+      apiKey: this.apiKey ?? undefined,
+      model: this.model,
+      toolExecutor,
+    });
 
     try {
       // 1. Connexion + setup (attend setupComplete)
-      await this.connect({ systemPrompt, tools, voice });
+      await session.connect({ systemPrompt, tools, voice });
 
       // 2. Envoyer l'audio (conversion OGG→PCM automatique)
-      await this.sendAudio(audioBuffer);
+      await session.sendAudio(audioBuffer);
 
       // 3. Attendre la réponse (timeout 30s, rejeté aussi si WS ferme)
-      const response = await this.waitForResponse();
-
-      // 4. Fermer proprement
-      await this.disconnect();
-
-      return response;
+      return await session.waitForResponse();
     } catch (error: unknown) {
       console.error('[GeminiLive] ❌ Process error:', extractErrorMessage(error));
-      await this.disconnect();
       throw error;
+    } finally {
+      await session.disconnect();
     }
   }
 }

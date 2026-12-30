@@ -22,6 +22,9 @@ export interface OpenVault {
   readonly keep: () => Promise<void>;
 }
 
+/** `recall` relit les jetons cités dans un texte reçu après l'ouverture. Ne lève jamais. */
+export type SessionVault = OpenVault & { readonly recall: (content: unknown) => Promise<void> };
+
 const keepNothing = (): Promise<void> => Promise.resolve();
 
 async function withinTimeout<T>(action: Promise<T>): Promise<T> {
@@ -43,18 +46,24 @@ async function withinTimeout<T>(action: Promise<T>): Promise<T> {
 export class ConversationVaults {
   constructor(private readonly store: VaultStore) {}
 
-  async open(messages: readonly unknown[], settings: EvaluationSettings): Promise<OpenVault> {
+  async open(messages: readonly unknown[], settings: EvaluationSettings): Promise<SessionVault> {
     const allowlist = new Set(settings.allowlist);
     const { chat_ref: chatRef } = currentAgentContext();
     const masterKey = evaluationHashKey();
-    if (!chatRef || !masterKey) return { vault: new SensitiveVault(allowlist), keep: keepNothing };
+    if (!chatRef || !masterKey) {
+      return { vault: new SensitiveVault(allowlist), keep: keepNothing, recall: keepNothing };
+    }
 
     const cipher = conversationCipher(masterKey, chatRef);
     const keyOf = (token: string): string => `vault:${chatRef}:${token}`;
     const known = await this.load(messages, cipher, keyOf);
     const vault = new SensitiveVault(allowlist, { nameOf: cipher.nameOf, known });
     const ttlSeconds = (settings.placeholder_ttl_days ?? DEFAULT_TTL_DAYS) * SECONDS_PER_DAY;
-    return { vault, keep: () => this.save(vault, cipher, keyOf, ttlSeconds) };
+    return {
+      vault,
+      keep: () => this.save(vault, cipher, keyOf, ttlSeconds),
+      recall: async (content) => vault.recall(await this.load([content], cipher, keyOf)),
+    };
   }
 
   /** Seuls les jetons cités dans les messages sont relus : le modèle n'en connaît pas d'autres. */
