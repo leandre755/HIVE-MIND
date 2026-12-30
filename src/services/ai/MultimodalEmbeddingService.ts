@@ -532,15 +532,10 @@ export class MultimodalEmbeddingService {
       }
     };
 
+    // `exit` is enough: the central shutdown of `src/bin/hive-mind.ts` ends with `process.exit`.
+    // A signal listener that exits would cut that shutdown at its first await; one that only saves
+    // would keep Ctrl+C from ending a script that has no central shutdown.
     process.on('exit', saveDirtyInstances);
-    process.on('SIGINT', () => {
-      saveDirtyInstances();
-      process.exit(0);
-    });
-    process.on('SIGTERM', () => {
-      saveDirtyInstances();
-      process.exit(0);
-    });
     MultimodalEmbeddingService.shutdownHooksRegistered = true;
   }
 }

@@ -1252,3 +1252,16 @@ Status: **VERIFIED WORKING**
 - Revue du mainteneur : repli `|| []` du chargeur remis, avec un test qui échoue sans lui.
 - Windows, `src/tests/unit` : `169 passed` suites, `2282 passed` tests, sur `2ce4b2b`.
 - Non testé : un vrai serveur Redis, un vrai modèle.
+
+## 📅 Date: 2026-12-30 (Gestionnaires de signaux du service média)
+
+- Défaut : les gestionnaires `SIGINT` et `SIGTERM` de `MultimodalEmbeddingService` appelaient `process.exit(0)` et coupaient l'arrêt central à sa première attente. Retirés ; le crochet `exit` reste.
+- Test ajouté (`MultimodalEmbeddingService.shutdown.test.ts`) : réussi avec le correctif ; en échec sur l'ancien code, avec un `addListener` qui quitte, sans le crochet `exit`, et si l'index est déjà écrit avant le signal.
+- Vrai processus Node, avec un adaptateur pour charger `hnswlib-node` : avant, arrêt coupé après sa première étape ; après, les trois étapes passent, en `SIGINT` et en `SIGTERM`.
+- Windows, `npm run test:unit` depuis Git Bash : `171 passed` suites, `2297 passed` tests. `npm run build`, `npm run lint:fast` et ESLint sans erreur.
+- Deux échecs passagers de `fatalErrors` (délai dépassé) pendant qu'une relecture occupait la machine. Depuis PowerShell, 3 autres tests échouent (`spawn grep ENOENT`).
+- Relecture indépendante : 7 remarques, toutes corrigées.
+- Bug trouvé, non corrigé : le service média ne se charge pas avec `npm start` (import ESM de `hnswlib-node`).
+- Bug trouvé, non corrigé : sous Windows, `process.kill(process.pid, 'SIGTERM')` tue le bot sans arrêt propre.
+- Bugs trouvés, non corrigés : après `removeEntry`, la recherche média rend de mauvaises entrées ; la limite par conversation ne s'applique jamais.
+- Non testé : un vrai signal du système (Windows n'en envoie pas à un autre processus), le bot en marche, Linux.
