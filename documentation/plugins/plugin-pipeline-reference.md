@@ -34,6 +34,7 @@ export interface PluginResult {
   readonly message: string;
   readonly error?: string;
   readonly gracefulDegradation?: boolean;
+  readonly userFacing?: boolean;
   readonly [key: string]: unknown;
 }
 
@@ -79,6 +80,19 @@ export interface ValidationResult {
   formattedError?: string;
 }
 ```
+
+### Réponse d'une commande texte (`src/core/commandReply.ts`)
+
+Ce que la conversation reçoit selon le résultat du plugin. Appelé comme outil, le modèle reçoit le résultat inchangé.
+
+| `success` | `userFacing`      | `message`   | Envoyé à la conversation           |
+| :-------- | :---------------- | :---------- | :--------------------------------- |
+| `true`    | absent ou `true`  | présent     | `message`                          |
+| `true`    | `false`           | indifférent | rien                               |
+| `false`   | `true`            | présent     | `message`                          |
+| `false`   | absent ou `false` | présent     | « Oups, j'ai bugué 😅 Réessaie ! » |
+| `false`   | absent ou `false` | absent      | rien                               |
+| exception | —                 | —           | « Oups, j'ai bugué 😅 Réessaie ! » |
 
 ## 2. Classes & Méthodes Publiques
 

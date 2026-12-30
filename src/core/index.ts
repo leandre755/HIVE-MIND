@@ -32,6 +32,7 @@ import { extractNumericId, jidMatch } from '../utils/jidHelper.js';
 // DTC Refactor: Inclusion du ServiceContainer
 import { container } from './ServiceContainer.js';
 import { budgetPauseMessage } from './budgetPauseMessage.js';
+import { GENERIC_FAILURE_MESSAGE, textCommandReply, type CommandResult } from './commandReply.js';
 import type { MessageData, BotEvent } from './types/BotTypes.js';
 
 // Group Manager (filtrage hybride)
@@ -160,13 +161,13 @@ function failedTurnMessage(error: unknown): string {
   if (message.includes('AGENT_BLOCKED')) {
     return "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
   }
-  return "Oups, j'ai bugué 😅 Réessaie !";
+  return GENERIC_FAILURE_MESSAGE;
 }
 
 function failedVoiceTurnMessage(error: unknown): string {
   return String(error).includes('AGENT_BLOCKED')
     ? failedTurnMessage(error)
-    : "⚠️ Une erreur technique s'est produite avec l'API vocale (timeout ou déconnexion). Peux-tu reformuler ?";
+    : GENERIC_FAILURE_MESSAGE;
 }
 
 export class BotCore {
@@ -892,6 +893,16 @@ export class BotCore {
     }
   }
 
+  /** Une commande texte ne répond à la conversation que par ici. */
+  private async _replyToTextCommand(
+    chatId: string,
+    command: string,
+    run: () => Promise<CommandResult | undefined>,
+  ): Promise<void> {
+    const reply = await textCommandReply(command, run);
+    if (reply) await this.transport.sendText(chatId, reply);
+  }
+
   async _handleGroupTaskCommand(
     text: string,
     message: MessageData,
@@ -909,12 +920,13 @@ export class BotCore {
     if (!parsed) return false;
 
     console.log(`[Core] Commande .task détectée: ${parsed.name}`);
-    const result = await groupManager.execute(
-      parsed.args as Record<string, unknown>,
-      { transport: this.transport, message, chatId, sender },
-      parsed.name,
+    await this._replyToTextCommand(chatId, parsed.name, () =>
+      groupManager.execute(
+        parsed.args as Record<string, unknown>,
+        { transport: this.transport, message, chatId, sender },
+        parsed.name,
+      ),
     );
-    await this.transport.sendText(chatId, result.message);
     return true;
   }
 
@@ -979,17 +991,16 @@ export class BotCore {
     );
     if (textCommand) {
       console.log(`[Core] ⌨️ Commande textuelle détectée: ${textCommand.name}`);
-      const result = await pluginLoader.execute(textCommand.name, textCommand.args, {
-        transport: this.transport,
-        message,
-        chatId,
-        sender,
-        isGroup,
-      });
-
-      if (result && result.message) {
-        await this.transport.sendText(chatId, result.message);
-      }
+      await this._replyToTextCommand(chatId, textCommand.name, () =>
+        pluginLoader.execute(textCommand.name, textCommand.args, {
+          transport: this.transport,
+          container,
+          message,
+          chatId,
+          sender,
+          isGroup,
+        }),
+      );
       return true;
     }
 

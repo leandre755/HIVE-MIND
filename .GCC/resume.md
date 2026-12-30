@@ -1,27 +1,29 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: que Hugging Face reçoive les outils et que ses `tool_calls` soient exécutés.
-- **Functional Status**: PARTIAL. Corrigé et testé ; aucun `tool_calls` d'un vrai modèle reçu, le compte Hugging Face n'ayant pas de crédit (402).
-- **Behavioral Proof**: requête réelle avec `tools` reçue par le routeur ; boucle ReAct vérifiée avec un réseau simulé ; 169 suites et 2283 tests passés.
+- **Requested Task**: une commande texte ne doit jamais faire lire une erreur technique dans la conversation ; le modèle, lui, la reçoit toujours.
+- **Functional Status**: SUCCESS en test. Correctif reporté par `git cherry-pick` sur `master` (`5ac79f5`), branche `fix/text-command-error-leak-v2`. Ni poussé ni en PR : le mainteneur décide. L'ancienne branche `fix/text-command-error-leak` (`1fc152b`) reste intacte.
+- **Behavioral Proof**: `textCommandErrors.test.ts` (modules réels) ; voir la dernière entrée de `.GCC/branches/test.md`. Bot jamais lancé sur WhatsApp.
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **File**: `src/providers/adapters/huggingface.ts`
-- **Scope**: `chat()`, `toWireHistory()`, `toWireTool()`
-- **Exact Technical Change**: transmet les outils au format OpenAI, rend `toolCalls`, `reasoningContent`, `finishReason`, `usage` ; utilise la clé du routeur.
-- **File**: `src/config/models_config.json`, `pricing.json` (et `defaults/`)
-- **Exact Technical Change**: `Qwen/Qwen3.5-9B` et `moonshotai/Kimi-K2.6` remplacent les deux modèles que le routeur ne sert plus.
+- **`src/core/commandReply.ts`** : `textCommandReply`, `GENERIC_FAILURE_MESSAGE`.
+- **`src/core/index.ts`** : `_replyToTextCommand` sert les deux chemins de commande ; `container` transmis au module ; `failedVoiceTurnMessage` rend le message générique hors suspension.
+- **Modules** : `userFacing: true` sur les refus et modes d'emploi, `userFacing: false` sur le succès de `.tts`.
+- **Ban planifié** (`schedulerHandler.ts`) : `master` l'avait déjà rendu générique, son libellé est conservé.
+- **Tests de `master` ajusté** : `BotCoreMedia.test.ts` attend le message générique à la place du message vocal technique.
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `npm run build`, `npm run lint:fast`, ESLint sur les fichiers modifiés, `npm run test:unit`.
-- **Linter/Compiler Status**: sans erreur.
+- **Verification Command Run**: `npm run build`, `npm run lint:fast`, `npm run test:unit`, ESLint, Prettier `--end-of-line auto`.
+- **Linter/Compiler Status**: build et lint sans erreur. Tests : voir `.GCC/branches/test.md`, des échecs de délai apparaissent sur machine chargée.
+- **Dépendances**: tests lancés avec le `node_modules` du dépôt principal (`tar 8.1.8`, `semver 6.3.1`), antérieur aux montées de version de `master`.
 
 ## 🚧 Unfinished Work & Technical Failures
-- Essai réussi à faire après ajout de crédit sur le compte Hugging Face.
-- `openai.ts` et `groq.ts` envoient aussi `_zodSchema` dans les définitions d'outils, et rendent une réponse vide quand `message` manque.
-- Le champ `reasoning` (au lieu de `reasoning_content`) n'est lu par aucun adaptateur compatible OpenAI cité ici.
+- Commandes qui échouent toujours (ban, tagall, devcontact, sticker), filtre quand l'IA est en panne, réponses sur le mauvais canal : traités sur `fix/transport-group-commands`, `fix/filter-llm-fallback` et `fix/command-channel-routing`, qui toucheront les mêmes fichiers.
+- `.tts` et `.gtts` répondent désormais à tout le monde, sans limite de longueur : à confirmer par le mainteneur.
+- `_processSingleReminder` (`src/core/index.ts`) envoie encore la cause d'un ban raté ; code mort, `_handleScheduledJob` n'ayant aucun appelant.
+- `core.hooksPath` n'est pas réglé dans ce clone : les hooks git ne tournent pas d'eux-mêmes.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `src/providers/adapters/huggingface.ts`
-2. **Immediate Action**: lire la revue et la CI de la PR de `fix/huggingface-tool-calls`.
-3. **Verification Command**: `npm run build && npm run lint:fast && npm run test:unit`
+1. **Target File**: `src/core/commandReply.ts`
+2. **Immediate Action**: après accord, pousser `fix/text-command-error-leak-v2` et ouvrir la PR.
+3. **Verification Command**: `npm test -- src/tests/unit/core/textCommandErrors.test.ts` (dans un worktree, lier d'abord `node_modules` au dépôt principal).

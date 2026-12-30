@@ -233,6 +233,7 @@ export default {
     if (!isGlobalAdmin) {
       return {
         success: false,
+        userFacing: true,
         message: 'DENIED: Command reserved for super-administrators.',
       };
     }
@@ -391,6 +392,7 @@ export default {
       if (!['restricted', 'full'].includes(mode)) {
         return {
           success: false,
+          userFacing: true,
           message: 'Invalid mode. Use: .voice restricted | .voice full | .voice status',
         };
       }
@@ -436,6 +438,7 @@ export default {
       if (!isGroup) {
         return {
           success: false,
+          userFacing: true,
           message:
             '❌ This command only works in **groups**.\n\n' +
             'To manage private chat audio, use:\n' +
@@ -512,6 +515,7 @@ export default {
       if (!isGlobalAdmin) {
         return {
           success: false,
+          userFacing: true,
           message:
             '❌ **Access denied**\n\nOnly **Global Admins** can enable/disable private chat voice notes.',
         };

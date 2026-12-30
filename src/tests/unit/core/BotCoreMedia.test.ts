@@ -1,6 +1,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import path from 'path';
 import { resolveTempDir } from '../../../config/ConfigPathResolver.js';
+import { GENERIC_FAILURE_MESSAGE } from '../../../core/commandReply.js';
 
 process.env.SUPABASE_URL = 'http://localhost:54321';
 process.env.SUPABASE_KEY = 'dummy';
@@ -177,7 +178,10 @@ describe('BotCore Media & Audio Lifecycle', () => {
     await botCore._handleMessage(event);
     expect(sent[0]).toMatchObject({ agent_id: 'agent_du_groupe', chat_ref: expect.any(String) });
     expect(JSON.stringify(sent)).not.toContain('awa.diop');
-    for (const [error, reply] of Object.entries({ AGENT_BLOCKED: 'suspendu', panne: 'vocale' })) {
+    for (const [error, reply] of Object.entries({
+      AGENT_BLOCKED: 'suspendu',
+      panne: GENERIC_FAILURE_MESSAGE,
+    })) {
       isAllowed.mockRejectedValue(new Error(error));
       await botCore._handleMessage(event);
       expect(sendText).toHaveBeenLastCalledWith('c', expect.stringContaining(reply));

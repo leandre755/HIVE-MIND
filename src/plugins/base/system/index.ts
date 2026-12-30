@@ -109,6 +109,7 @@ export default {
     if (toolName !== 'os_system_info' && !isSuperUser) {
       return {
         success: false,
+        userFacing: true,
         message: '⛔ DENIED: Only the Creator (SuperUser) can touch the system.',
       };
     }

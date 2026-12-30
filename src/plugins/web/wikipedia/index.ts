@@ -65,6 +65,7 @@ export default {
     if (!query) {
       return {
         success: false,
+        userFacing: true,
         message: 'Tell me what you want to search for!',
       };
     }
@@ -83,6 +84,7 @@ export default {
         if (response.status === 404) {
           return {
             success: false,
+            userFacing: true,
             message: `No results found for "${query}" on Wikipedia.`,
           };
         }
@@ -112,6 +114,7 @@ export default {
       if (errorMessage.includes('page does not exist')) {
         return {
           success: false,
+          userFacing: true,
           message: `The article "${query}" does not exist on Wikipedia.`,
         };
       }

@@ -896,6 +896,7 @@ export default {
     if (!targetJid) {
       return {
         success: false,
+        userFacing: true,
         message: "❌ Mentionnez l'utilisateur à mute.",
       };
     }
@@ -1357,7 +1358,7 @@ export default {
       }
 
       if (!targetJid) {
-        return { success: false, message: '❌ No user specified.' };
+        return { success: false, userFacing: true, message: '❌ No user specified.' };
       }
 
       const muteKey = `mute:${groupJid}:${targetJid}`;

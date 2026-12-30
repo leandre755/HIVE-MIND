@@ -124,7 +124,11 @@ export default {
         console.log(
           `[Security] .shutdown refusé : expéditeur non autorisé (${sender ?? 'inconnu'})`,
         );
-        return { success: false, message: 'UNAUTHORIZED: global admin required for .shutdown' };
+        return {
+          success: false,
+          userFacing: true,
+          message: 'UNAUTHORIZED: global admin required for .shutdown',
+        };
       }
 
       console.log('🛑 Shutdown requested via .shutdown command');

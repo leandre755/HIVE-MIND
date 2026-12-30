@@ -328,8 +328,10 @@ export default {
         text.length,
       );
 
+      // L'audio est la réponse : ce compte rendu, qui nomme le fournisseur, est pour le modèle.
       return {
         success: true,
+        userFacing: false,
         message: `Audio generated via ${result.provider} (${send_as}).`,
       };
     } catch (error: unknown) {
