@@ -196,9 +196,9 @@ Objet singleton exposant les opérations de mémoire vive L1.
 #### Méthodes Principales
 
 ```typescript
-addMessage(chatId: string, role: 'user' | 'assistant', content: string, speakerHash?: string | null, speakerName?: string | null): Promise<void>
+addMessage(chatId: string, role: 'user' | 'assistant', content: string, speakerHash?: string | null, speakerName?: string | null): Promise<WorkingMemoryMessage>
 ```
-Insère un message dans `chat:{chatId}:context`, applique un élagage à 15 éléments (`lTrim(-15, -1)`) et réinitialise l'expiration à 86400 s (24 h).
+Insère un message dans `chat:{chatId}:context`, applique un élagage à 15 éléments (`lTrim(-15, -1)`) et réinitialise l'expiration à 86400 s (24 h). Retourne l'entrée telle qu'elle est mise en forme (préfixe `[nom] [hash]: ` pour un orateur de groupe), y compris quand Redis la refuse.
 
 ```typescript
 getContext(chatId: string, limit?: number): Promise<WorkingMemoryMessage[]>

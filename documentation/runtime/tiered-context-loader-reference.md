@@ -8,32 +8,40 @@ Located in `src/core/context/TieredContextLoader.ts`.
 
 ```typescript
 export class TieredContextLoader {
-  loadContext(params: LoadContextParams): Promise<AssembledContext>;
-  estimateTokens(payload: unknown): number;
+  init(): void;
+  load(
+    chatId: string,
+    message: { sender: string; sourceChannel?: string; systemContext?: string; text?: unknown },
+    currentEntry?: MemoryEntry | null,
+  ): Promise<UnifiedContext>;
+  clearAuthorityCache(): void;
 }
 
-export interface LoadContextParams {
-  chatId: string;
-  senderName: string;
-  isGroup: boolean;
-  activeModel: string;
-  history: MessageTurn[];
-  blueprint?: AgentBlueprint;
+export interface MemoryEntry {
+  readonly role: string;
+  readonly content: string;
+  readonly timestamp?: number;
 }
 
-export interface AssembledContext {
+export interface UnifiedContext {
   systemPrompt: string;
-  turns: MessageTurn[];
-  estimatedTotalTokens: number;
-  strataBreakdown: {
-    strata1Tokens: number;
-    strata2Tokens: number;
-    strata3Tokens: number;
-    strata4Tokens: number;
-    strata5Tokens: number;
-  };
+  recentMessages: Array<{ role: string; content: string }>;
+  history: Array<{ role: string; content: string }>;
+  authority: Authority;
+  userSnapshot: UserSnapshot | null;
+  groupBasics: GroupBasics | null;
+  blueprint: Record<string, unknown>;
+  mode: string;
 }
 ```
+
+| Parameter | Required | Description |
+| :--- | :--- | :--- |
+| `chatId` | Yes | Conversation to load. An identifier ending in `@g.us` is a group. |
+| `message` | Yes | Message being processed. |
+| `currentEntry` | No | Entry returned by `workingMemory.addMessage` for that message. |
+
+`load` reads the last 5 entries of working memory. It removes `currentEntry` from `recentMessages` and `history`. The ReAct caller passes it, then appends the current message itself, with its images and file notice; in a group, the appended text keeps the `[name] [hash]: ` prefix of the entry. The native audio flow passes no `currentEntry` and only uses `systemPrompt`.
 
 ### `ContextWindowService`
 
