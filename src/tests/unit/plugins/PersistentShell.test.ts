@@ -67,13 +67,15 @@ describe('PersistentShell Lifecycle & Execution', () => {
     shell = new PersistentShell();
     await shell.execute('mkdir -p slow && cd slow && rm -f late', 10000);
     const cwd = shell.getCwd();
-    const slow = shell.execute('(sleep 3; echo x > late) | cat; echo FIRST', 1000);
+    // La commande écrirait son fichier 8 s après son départ et l'arrêt part à 1 s : sous Windows
+    // chargé, il peut prendre plusieurs secondes.
+    const slow = shell.execute('(sleep 8; echo x > late) | cat; echo FIRST', 1000);
     await expect(slow).rejects.toThrow(/timed out after 1000ms and was stopped.*\n.*restarted in/);
 
     expect(await shell.execute('echo SECOND', 10000)).toEqual({ stdout: 'SECOND', exitCode: 0 });
     expect(shell.getCwd()).toBe(cwd);
     // Au-delà de la durée prévue : la commande arrêtée n'a pas continué en arrière-plan.
-    await shell.execute('sleep 3', 10000);
+    await shell.execute('sleep 8', 20000);
     expect(safeExistsSync(join(cwd, 'late'))).toBe(false);
   }, 40_000);
 

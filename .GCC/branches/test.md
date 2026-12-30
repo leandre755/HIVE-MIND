@@ -9,6 +9,7 @@
 - Relecture indépendante : aucun défaut bloquant, 9 points corrigés, dont le débordement de `cmd.exe` à 6 000 caractères avec des noms à espaces ou parenthèses (512 fichiers reçus à 4 000, 140 à 6 000). Aussi corrigé : `.env.é` passait la garde `.env`.
 - Après ces corrections : Oxlint et Prettier en 6 paquets (code 0), Semgrep lancé sur les 512 fichiers d'un coup avec une règle minimale (code 0), PDF et DOCX inchangés.
 - Trouvé, hors hooks : sans Visual Studio Build Tools, `npm ci` échoue sur `hnswlib-node` et 3 suites ne se chargent pas.
+- Premier `pre-push` réel : 2 368 tests sur 2 369, en 324 s. Le test d'arrêt d'une commande trop longue ne laissait que 2 s à l'arrêt. Arrêt ralenti de 3 s : il échoue à l'identique ; avec 7 s de marge il passe, et échoue toujours si l'arrêt ne tue rien.
 
 ## 📅 Date: 2026-12-30 (Documentation du service d'évaluation, PR G6)
 
