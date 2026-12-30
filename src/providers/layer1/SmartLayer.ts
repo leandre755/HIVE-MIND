@@ -25,6 +25,7 @@ import { CredentialProvider, CredentialResolution } from './CredentialProvider.j
 import { ModelHealthRegistry } from './ModelHealthRegistry.js';
 import { SpendingControl } from './SpendingControl.js';
 import { isRateLimit, waitSecondsOf } from './rateLimit.js';
+import { findResponseDefects, isEmptyResponse, type ResponseDefect } from './responseDefects.js';
 import { ServiceRegistry, type ResolvedRecipe } from './ServiceRegistry.js';
 
 export interface SmartExecutionRequest extends ExecutionRequest {
@@ -52,8 +53,10 @@ export interface SmartExecuteResult {
   usedModel: string;
   usedProvider: string;
   attemptsCount: number;
-  /** Estimated by FinOps. */
+  /** Estimated by FinOps, rejected attempts included. */
   costUsd?: number;
+  /** Why earlier answers were rejected. Absent when none was. */
+  rejectedFor?: readonly ResponseDefect[];
 }
 
 /** Below this output limit, thinking would leave no room for the answer. */
@@ -70,6 +73,42 @@ interface Candidate {
   attempt: number;
   /** Set by the caller when only this key is exhausted, not the model. */
   retryWithAnotherKey: boolean;
+}
+
+/** Unknown stays unknown: zero would claim that the call was free. */
+function addCosts(first: number | undefined, second: number | undefined): number | undefined {
+  if (first === undefined) return second;
+  return second === undefined ? first : first + second;
+}
+
+/** Answers that were paid for but could not be used. */
+class RejectedAnswers {
+  private readonly defects = new Set<ResponseDefect>();
+  private costUsd: number | undefined;
+  private best: SmartExecuteResult | undefined;
+
+  add(answer: SmartExecuteResult, defects: readonly ResponseDefect[]): void {
+    for (const defect of defects) this.defects.add(defect);
+    this.costUsd = addCosts(this.costUsd, answer.costUsd);
+    if (!this.best || isEmptyResponse(this.best.result)) this.best = answer;
+  }
+
+  /** Adds what the rejected answers cost to the one that is served. */
+  serve(answer: SmartExecuteResult): SmartExecuteResult {
+    if (!this.best) return answer;
+    const costUsd = addCosts(this.costUsd, answer.costUsd);
+    return { ...answer, costUsd, rejectedFor: [...this.defects] };
+  }
+
+  /**
+   * When no model did better, the caller still gets an answer: the agent loop explains a wrong
+   * tool call to the model, which an error would prevent.
+   */
+  serveBest(attemptsCount: number): SmartExecuteResult | undefined {
+    if (!this.best) return undefined;
+    const { costUsd } = this;
+    return { ...this.best, attemptsCount, costUsd, rejectedFor: [...this.defects] };
+  }
 }
 
 interface ExecutionBudget {
@@ -388,11 +427,12 @@ export class SmartLayer {
     const effectiveRequest = withRecipeTemperature(limited.request, budget.recipe);
     let attemptsCount = 0;
     let lastError: unknown = null;
+    const rejected = new RejectedAnswers();
 
     for await (const candidate of this.iterateEligibleCandidates(budget)) {
       attemptsCount = candidate.attempt;
       try {
-        return await this.executeAttempt(
+        const answer = await this.executeAttempt(
           candidate.modelId,
           effectiveRequest,
           limited.options,
@@ -401,12 +441,19 @@ export class SmartLayer {
           candidate.family,
           attemptsCount,
         );
+        const defects = findResponseDefects(answer.result, request);
+        if (defects.length === 0) return rejected.serve(answer);
+        // The provider works: its health and its key are left alone.
+        rejected.add(answer, defects);
+        console.warn(`[SmartLayer] ${candidate.modelId} rejected: ${defects.join(', ')}`);
       } catch (error: unknown) {
         lastError = error;
         await this.handleCandidateFailure(candidate, error, options);
       }
     }
 
+    const served = rejected.serveBest(attemptsCount);
+    if (served) return served;
     throw (
       lastError ||
       new Error(

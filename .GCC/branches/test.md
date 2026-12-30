@@ -1149,6 +1149,12 @@ Status: **VERIFIED WORKING**
 - `cascadeBudget.test.ts` : budget épuisé, aucun appel ; budget dépassé par l'appel, un seul appel ; une panne ordinaire passe toujours au modèle suivant. Vérifié sans option, famille conservée, modèle imposé et recette de service.
 - Sans le correctif, 9 des 13 tests échouent.
 
+## 📅 Date: 2026-12-29 (Contrôle des réponses, PR G2)
+
+- ✅ `smartLayerRejection.test.ts` : candidat suivant pour chaque défaut, circuit et clé inchangés, coûts additionnés, budget dépassé, repli sur la meilleure réponse écartée.
+- ✅ `quality.test.ts` : verdict, faux positifs évités, écriture dans l'audit en `observe` et `enforce`.
+- ⏳ Non testé : vrais fournisseurs, taux de rejet réel.
+
 ## 📅 Date: 2026-12-29 (`chat()` sur `SmartLayer`, PR M5)
 
 - `chatEngineParity.test.ts` : 10 demandes passées aux deux moteurs avec les vrais adaptateurs et un `fetch` simulé ; mêmes requêtes envoyées, même modèle, même usage, mêmes clés bloquées.

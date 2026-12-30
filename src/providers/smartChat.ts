@@ -25,6 +25,7 @@ export interface SmartChatResponse extends AdapterChatResult {
   usedFamily: string;
   usedModel: string;
   costUsd?: number;
+  rejectedFor?: readonly string[];
 }
 
 /**
@@ -69,6 +70,7 @@ export async function chatThroughSmartLayer(
     usedFamily: execution.usedProvider,
     usedModel: execution.usedModel,
     costUsd: execution.costUsd,
+    rejectedFor: execution.rejectedFor,
   };
 }
 

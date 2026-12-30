@@ -2,6 +2,7 @@ import type { AdapterChatResult } from '../../providers/types.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
 import { currentAgentContext } from './agentContext.js';
 import { conversationVaults, type OpenVault } from './armor/ConversationVaults.js';
+import { judgeResponse, type JudgedCall } from './armor/qualityVerdict.js';
 import { scrubMessages } from './armor/scrubMessages.js';
 import { mayReceiveSecrets, toolsReceivingSecrets } from './armor/secretTools.js';
 import { SensitiveVault } from './armor/SensitiveVault.js';
@@ -14,11 +15,14 @@ export interface RoutedResponse extends AdapterChatResult {
   usedFamily?: string;
   usedModel?: string;
   costUsd?: number;
+  /** Défauts des réponses écartées avant celle-ci. */
+  rejectedFor?: readonly string[];
 }
 
-interface RequestedModel {
+interface RequestedCall {
   readonly family?: string;
   readonly model?: string;
+  readonly tools?: readonly unknown[];
 }
 
 export interface InterceptorDependencies {
@@ -46,7 +50,7 @@ export class EvaluationInterceptor {
 
   async run<R extends RoutedResponse>(
     messages: unknown[],
-    requested: RequestedModel,
+    requested: RequestedCall,
     route: (messages: unknown[]) => Promise<R>,
   ): Promise<R> {
     const settings = this.dependencies.settings();
@@ -84,16 +88,20 @@ export class EvaluationInterceptor {
       throw error;
     }
 
+    const { tools } = requested;
+    const issuedTokens = isEnforced ? new Set(vault.entries().map(([token]) => token)) : undefined;
+    const qualityIssues = issuesOf(response, { messages, tools, allowlist, issuedTokens });
     const served = isEnforced
       ? restoreResponse(response, vault, toolsReceivingSecrets(settings.secret_tools))
       : response;
     const maskedResponse = maskResponse(served, vault);
-    audit({ ...successOf(served), maskedMessages, maskedResponse, redactions: vault.counts() });
+    const redactions = vault.counts();
+    audit({ ...successOf(served), qualityIssues, maskedMessages, maskedResponse, redactions });
     return served;
   }
 
   /** Le contexte est lu une seule fois : hors d'un tour, chaque lecture ouvre une autre trace. */
-  private startAudit(requested: RequestedModel): (outcome: CallOutcome) => void {
+  private startAudit(requested: RequestedCall): (outcome: CallOutcome) => void {
     const context = currentAgentContext();
     const startedAt = new Date();
     const start = performance.now();
@@ -133,6 +141,17 @@ async function routeWithoutContent<R extends RoutedResponse>(
 
 function successOf({ usedFamily, usedModel, usage, costUsd }: RoutedResponse): CallOutcome {
   return { status: 'success', family: usedFamily, model: usedModel, usage, costUsd };
+}
+
+/** Un contrôle impossible ne fait pas perdre une réponse déjà payée. */
+function issuesOf(response: RoutedResponse, call: JudgedCall): string[] {
+  const rejectedFor = response.rejectedFor ?? [];
+  try {
+    return [...new Set([...rejectedFor, ...judgeResponse(response, call)])];
+  } catch (error: unknown) {
+    console.error(`[Évaluation] Réponse non contrôlée : ${extractErrorMessage(error)}`);
+    return [...rejectedFor];
+  }
 }
 
 function isMessage(message: unknown): message is object {
