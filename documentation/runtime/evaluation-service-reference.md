@@ -70,7 +70,8 @@ Un taux n'est calculé qu'à partir de 20 appels, ou de 20 exécutions d'outils.
 
 ## Limites
 
-- Les sessions Gemini Live, dont les messages vocaux en mode natif, ne sont ni masquées, ni auditées, ni soumises à la suspension.
+- L'audio d'une session Gemini Live n'est pas masquable : la voix part telle quelle, même en `enforce`. Le reste de la session suit le mode : prompt système, arguments et résultats d'outils, suspension, et une ligne d'audit `speech` sans contenu.
+- Gemini Live peut prononcer un jeton à voix haute : la consigne l'interdit, mais l'audio reçu n'est pas contrôlé.
 - Les images et les fichiers audio ne sont pas analysés. Leur envoi, comme celui d'un texte à lire à voix haute, est audité sans contenu ni masquage.
 - Un outil de `secret_tools` peut transmettre un secret ailleurs : gardez cette liste courte.
 - Dans un groupe, tout membre peut réutiliser le jeton d'un secret visible.

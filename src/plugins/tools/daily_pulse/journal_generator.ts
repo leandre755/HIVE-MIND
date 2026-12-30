@@ -93,8 +93,7 @@ Si le chat est vide ou ennuyeux, moque-toi du silence.
 
       console.log('[DailyPulse] 🔊 Génération audio HD en cours...');
 
-      // Le script n'est pas masqué : un jeton serait prononcé. La suspension a déjà été vérifiée
-      // par `chat()`, qui vient de l'écrire.
+      // Le script n'est pas masqué : un jeton serait prononcé. `chat()` a vérifié la suspension.
       const wavPath = await auditEgress(
         { kind: 'speech', family: 'gemini', model: provider.model },
         async () => {

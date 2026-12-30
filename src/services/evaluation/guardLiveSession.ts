@@ -8,20 +8,15 @@ import { evaluationSettings } from './evaluationSettings.js';
 import { agentBlockGate } from './governance/AgentBlockGate.js';
 import { LIVE_SENSITIVE_DATA_RULES } from './sensitiveDataRules.js';
 
-type ToolArguments = Record<string, unknown>;
-type ToolResult = Record<string, unknown>;
+type ToolData = Record<string, unknown>;
 
 /** Le texte échangé pendant une session ; l'audio n'y figure pas, il n'est pas masquable. */
 export interface LiveSession {
   readonly systemPrompt?: string;
-  readonly executeTool: (name: string, args: ToolArguments) => Promise<ToolResult>;
+  readonly executeTool: (name: string, args: ToolData) => Promise<ToolData>;
 }
 
-interface LiveAnswer {
-  readonly transcribedText: string | null;
-}
-
-const UNMASKABLE_RESULT: ToolResult = {
+const UNMASKABLE_RESULT: ToolData = {
   error: 'MASKING_FAILED',
   message: 'The tool ran, but its result could not be masked and is withheld. Do not run it again.',
 };
@@ -31,7 +26,7 @@ const UNMASKABLE_RESULT: ToolResult = {
  * et des résultats d'outils, réinsertion dans les arguments, puis une ligne d'audit sans contenu.
  * La voix de l'utilisateur part telle quelle, dans tous les modes.
  */
-export async function guardLiveSession<R extends LiveAnswer>(
+export async function guardLiveSession<R extends { readonly transcribedText: string | null }>(
   model: string,
   original: LiveSession,
   open: (session: LiveSession) => Promise<R>,
@@ -75,7 +70,7 @@ export async function guardLiveSession<R extends LiveAnswer>(
     }
   };
   const executeTool: LiveSession['executeTool'] = async (name, args) => {
-    let result: ToolResult;
+    let result: ToolData;
     try {
       const realArguments = isEnforced ? restoreArguments(name, args, vault, secretTools) : args;
       result = await original.executeTool(name, realArguments);
@@ -109,20 +104,20 @@ export async function guardLiveSession<R extends LiveAnswer>(
 
 function restoreArguments(
   name: string,
-  args: ToolArguments,
+  args: ToolData,
   vault: SensitiveVault,
   secretTools: readonly string[],
-): ToolArguments {
+): ToolData {
   const serialized = JSON.stringify(args);
   const withSecrets = mayReceiveSecrets(name, serialized, secretTools);
-  return JSON.parse(vault.restoreToolArguments(serialized, { withSecrets })) as ToolArguments;
+  return JSON.parse(vault.restoreToolArguments(serialized, { withSecrets })) as ToolData;
 }
 
 /**
  * Masqué sous sa forme sérialisée, celle qui part : le nom d'un champ y révèle un secret sans
  * forme reconnaissable. Le tableau garde un JSON lisible quand l'outil renvoie un simple texte.
  */
-function maskResult(result: ToolResult, vault: SensitiveVault): ToolResult {
-  const [masked] = JSON.parse(vault.scrub(JSON.stringify([result]))) as [ToolResult];
+function maskResult(result: ToolData, vault: SensitiveVault): ToolData {
+  const [masked] = JSON.parse(vault.scrub(JSON.stringify([result]))) as [ToolData];
   return masked;
 }

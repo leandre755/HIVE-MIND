@@ -103,9 +103,9 @@ L'état est relu au plus toutes les 30 secondes, lors d'un appel. L'appel qui d�
 
 Lisez `optimization_recommendations`, puis passez `status` à `accepted`, `rejected` ou `applied`. Tant qu'elle reste `proposed`, l'agent n'en reçoit pas d'autre.
 
-### Masquer aussi les messages vocaux
+### Ne pas envoyer la voix à Gemini Live
 
-Dans `models_config.json`, passez `reglages_generaux.audio_strategy.prefer_native` à `false` : l'audio est transcrit, puis le texte suit le chemin masqué.
+Dans `models_config.json`, passez `reglages_generaux.audio_strategy.prefer_native` à `false` : l'audio part au service de transcription, puis le texte suit le chemin masqué.
 
 ## Retour arrière
 
