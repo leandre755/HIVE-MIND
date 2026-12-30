@@ -14,6 +14,8 @@
 - **File**: `.githooks/_common/run-tests.sh`, `.githooks/pre-push`
 - **Exact Technical Change**: limite des tests de 300 à 1 200 secondes.
 - **File**: `documentation/how-to/activer-hooks-git-howto.md`, `documentation/00_index.md`, `CONTRIBUTING.md`
+- **File**: `src/tests/unit/plugins/PersistentShell.test.ts`
+- **Exact Technical Change**: la marge laissée à l'arrêt d'une commande trop longue passe de 2 à 7 secondes (échec vu au premier `pre-push` réel, 2 368 tests sur 2 369).
 
 ## 🛠️ Static Codebase Health
 - **Verification Command Run**: `QUALITY_GATE_SCOPE=full git hook run pre-commit`.
