@@ -171,6 +171,8 @@ const pingPlugin: Plugin = {
 };
 ```
 
+Quand la commande échoue (`success: false`), la personne lit un message générique. Pour montrer un refus ou un mode d'emploi, renvoyez aussi `userFacing: true` avec un `message` sans détail technique. Si le module a déjà répondu lui-même (un audio, une image), renvoyez `userFacing: false` avec le succès : rien d'autre n'est envoyé.
+
 ## Vérification & Validation
 
 Exécutez la suite de tests unitaires du validateur d'outils pour vérifier l'application des contraintes Ajv et le rejet des propriétés imprévues :

@@ -17,6 +17,17 @@
 - `src/tests/unit` : 169 suites et 2283 tests passés. `build`, `lint:fast`, ESLint sans erreur.
 - Non testé : un `tool_calls` venant d'un vrai modèle.
 
+## 📅 Date: 2026-12-29 (Erreurs techniques des commandes texte, branche `fix/text-command-error-leak`)
+
+- Windows, `npm run build`, `lint:fast`, ESLint et Prettier (fins de ligne automatiques) sans erreur ; `test:unit` : `167 passed` suites, `2276 passed` tests.
+- `textCommandErrors.test.ts` : les 7 modules à commandes texte, vrais, chargés dans le vrai chargeur. Avant correctif, les textes d'erreur arrivaient au transport et `.task` laissait remonter l'exception.
+- Contre-épreuve : filtre saboté de deux façons, `1` puis `12` échecs.
+- `PersistentShell`, commande trop longue : 1 échec dans la suite complète, passée seule puis dans la suite complète suivante. Fichier non modifié.
+- Bugs corrigés : `.tts` et `.gtts` échouaient toujours en commande (`container` absent) ; le filtre de groupe affichait « Fallback (API error) ».
+- Bugs non corrigés : `TransportManager` sans `banUser`, `tagAll`, `kickUser`, `sendContact` ; `[sticker]` appelle des méthodes détachées ; le ban planifié annonce une réussite sans bannir ; le filtre sanctionne quand l'IA est en panne ; les réponses de commande partent par le canal principal.
+- Non testé : bot en marche, vrai WhatsApp, vraie synthèse vocale.
+- 2026-12-30, report sur `master` (`5ac79f5`), branche `fix/text-command-error-leak-v2` : `build`, `lint:fast`, ESLint, Prettier sans erreur. Première suite complète : `2367` sur `2369`, les deux échecs attendant les anciens libellés (vocal, ban planifié), corrigés. Seconde suite, processeur saturé : `2366` sur `2369`, trois échecs de délai (`armor`, `toolArguments`, `portableWorkspace`) dans des fichiers que le correctif ne touche pas ; `armor` et `toolArguments` passent relancés ; `portableWorkspace` passe (`3` sur `3`) avec sa limite de `60 s` élargie le temps d'un essai.
+
 ## 📅 Date: 2026-12-29 (Tables absentes de `supabase_setup.sql`)
 
 - PostgreSQL 19 (PGlite), hors dépôt : base neuve, base créée par l'ancien script, script lancé deux fois, anciennes tables du même nom conservées. Les cinq noms manquaient avant, aucun après.

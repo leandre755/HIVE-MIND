@@ -2,6 +2,8 @@
 
 Ce document référence l'intégralité des commandes disponibles, qu'elles soient déclenchées par texte (Regex) ou par l'Intelligence Artificielle.
 
+Quand une commande texte tombe en panne, la conversation reçoit « Oups, j'ai bugué 😅 Réessaie ! » et la cause s'affiche dans le terminal du bot. Les modes d'emploi et les refus rédigés par un module (commande réservée, image manquante, article introuvable) s'affichent tels quels. Un non-administrateur qui tape `.task`, `ban` ou `tagall` pour agir sur le groupe ne reçoit pas de réponse.
+
 ---
 
 ## 🛠️ Commandes Développeur / Système (Préfixe ".")

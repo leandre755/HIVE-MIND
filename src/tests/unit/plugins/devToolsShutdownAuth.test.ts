@@ -41,6 +41,7 @@ describe('dev_tools — autorisation de .shutdown', () => {
 
     expect(result).toEqual({
       success: false,
+      userFacing: true,
       message: 'UNAUTHORIZED: global admin required for .shutdown',
     });
     expect(killSpy).not.toHaveBeenCalled();
@@ -51,6 +52,7 @@ describe('dev_tools — autorisation de .shutdown', () => {
 
     expect(result).toEqual({
       success: false,
+      userFacing: true,
       message: 'UNAUTHORIZED: global admin required for .shutdown',
     });
     expect(isGlobalAdminMock).not.toHaveBeenCalled();

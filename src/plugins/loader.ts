@@ -61,6 +61,8 @@ interface PluginResult {
   readonly message: string;
   readonly error?: string;
   readonly gracefulDegradation?: boolean;
+  /** `message` peut-il être montré par une commande texte ? Par défaut : seulement après un succès. */
+  readonly userFacing?: boolean;
   readonly [key: string]: unknown;
 }
 

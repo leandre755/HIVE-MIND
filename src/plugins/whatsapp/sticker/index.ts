@@ -134,6 +134,7 @@ export default {
     if (!mediaMessage && !directBuffer) {
       return {
         success: false,
+        userFacing: true,
         message:
           'IMAGE_REQUIRED: Send, reply to an image/video, or provide a URL to create a sticker.',
       };

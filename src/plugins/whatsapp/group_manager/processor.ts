@@ -204,10 +204,10 @@ Few-shot examples:
       return { shouldAct: false, reason: 'AI response not parseable' };
     } catch (error: unknown) {
       console.error('[Filter] Contextual analysis error:', error);
-      // On API error, apply default rule
+      // On API error, apply default rule. The reason is posted to the group: no technical detail.
       return {
         shouldAct: true,
-        reason: 'Fallback (API error)',
+        reason: 'mot interdit',
         severity: filter.severity,
       };
     }
