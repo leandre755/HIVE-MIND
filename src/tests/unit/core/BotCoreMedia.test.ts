@@ -39,6 +39,10 @@ jest.unstable_mockModule('../../../services/audio/audioConverter.js', () => ({
 
 const { botCore } = await import('../../../core/index.js');
 const { container } = await import('../../../core/ServiceContainer.js');
+const { config } = await import('../../../config/index.js');
+const { currentAgentContext } = await import('../../../services/evaluation/agentContext.js');
+const { agentBlockGate } =
+  await import('../../../services/evaluation/governance/AgentBlockGate.js');
 const { tieredContextLoader } = await import('../../../core/context/TieredContextLoader.js');
 const {
   safeWriteFileSync,
@@ -134,6 +138,53 @@ describe('BotCore Media & Audio Lifecycle', () => {
       loadSpy.mockRestore();
       getToolsSpy.mockRestore();
     }
+  });
+
+  it('masque un vocal sous l’identité de l’agent du groupe, et le refuse suspendu', async () => {
+    const retention = { content_days: 30, metadata_days: 365 };
+    jest.replaceProperty(process, 'env', { ...process.env, EVALUATION_HASH_KEY: 'cle-de-test' });
+    jest.replaceProperty(config.app, 'evaluation', { mode: 'enforce', allowlist: [], retention });
+    jest.spyOn(tieredContextLoader, 'load').mockResolvedValue({
+      systemPrompt: 'Utilisatrice : awa.diop@example.com',
+      blueprint: { metadata: { id: 'agent_du_groupe' } },
+    } as unknown as Awaited<ReturnType<typeof tieredContextLoader.load>>);
+    const core = botCore as unknown as Record<string, () => Promise<unknown>>;
+    const steps = {
+      _checkAutonomousEventTriggers: undefined,
+      _performIdentityLinking: undefined,
+      _handleTextCommandOrInterception: false,
+      _shouldProcessMessage: { process: true },
+      _recordUserMessageAndPresence: null,
+      _getLiveAudioTools: [],
+      _executeLiveTool: { envoye: 'awa.diop@example.com' },
+    };
+    for (const [step, result] of Object.entries(steps)) {
+      jest.spyOn(core, step).mockResolvedValue(result);
+    }
+    const sent: unknown[] = [];
+    type Live = { systemPrompt: string; toolExecutor: (name: string, args: object) => unknown };
+    const processAudioWithTools = async ({ systemPrompt, toolExecutor }: Live) => {
+      sent.push(currentAgentContext(), systemPrompt, await toolExecutor('outil', {}));
+      return { audioFile: null, transcribedText: null };
+    };
+    container.register('geminiLiveProvider', () => ({ processAudioWithTools }), {
+      singleton: true,
+    });
+    container.register('config', () => ({ models: {} }), { singleton: true });
+    container.register('workingMemory', () => ({}), { singleton: true });
+    const sendText = jest.spyOn(botCore.transport, 'sendText').mockResolvedValue(undefined);
+    const isAllowed = jest.spyOn(agentBlockGate, 'assertCurrentAgentAllowed').mockResolvedValue();
+    const data = { chatId: 'c', text: '', useNativeAudio: true, audioBuffer: Buffer.from('voix') };
+    const event = { data } as unknown as Parameters<typeof botCore._handleMessage>[0];
+
+    await botCore._handleMessage(event);
+    expect(sent[0]).toMatchObject({ agent_id: 'agent_du_groupe', chat_ref: expect.any(String) });
+    expect(JSON.stringify(sent)).not.toContain('awa.diop');
+
+    isAllowed.mockRejectedValue(new Error('AGENT_BLOCKED'));
+    await botCore._handleMessage(event);
+    expect(sent).toHaveLength(3);
+    expect(sendText).toHaveBeenCalledWith('c', expect.stringContaining('suspendu'));
   });
 
   it('loggue une erreur si safeUnlink échoue avec une erreur autre que ENOENT lors du nettoyage', async () => {

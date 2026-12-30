@@ -82,6 +82,7 @@ Si le chat est vide ou ennuyeux, moque-toi du silence.
         await import('../../../providers/geminiLive.js');
       const { envResolver } = await import('../../../services/envResolver.js');
       const { config } = await import('../../../config/index.js');
+      const { auditEgress } = await import('../../../services/evaluation/auditEgress.js');
 
       // Initialiser le provider
       // On choisit une voix "Radio Host" (ex: Zephyr ou Puck)
@@ -92,14 +93,19 @@ Si le chat est vide ou ennuyeux, moque-toi du silence.
 
       console.log('[DailyPulse] 🔊 Génération audio HD en cours...');
 
-      // Générer l'audio
-      const result = await provider.textToSpeech(script);
-
-      if (!result.filePath) throw new Error('Pas de fichier audio généré');
+      // Le script n'est pas masqué : un jeton serait prononcé. La suspension a déjà été vérifiée
+      // par `chat()`, qui vient de l'écrire.
+      const wavPath = await auditEgress(
+        { kind: 'speech', family: 'gemini', model: provider.model },
+        async () => {
+          const { filePath } = await provider.textToSpeech(script);
+          if (!filePath) throw new Error('Pas de fichier audio généré');
+          return filePath;
+        },
+      );
 
       // Une note vocale est lue en OGG/Opus : le WAV du modèle y serait illisible.
       const { wavToOgg, cleanupTempFiles } = await import('../../../utils/audioConverter.js');
-      const wavPath = result.filePath;
       const oggPath = await wavToOgg(wavPath).finally(() => cleanupTempFiles(wavPath));
       console.log(`[DailyPulse] ✅ Audio généré: ${oggPath}`);
       return oggPath;

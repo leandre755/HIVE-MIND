@@ -50,6 +50,7 @@ import { tieredContextLoader } from './context/TieredContextLoader.js';
 import type { ToolInfo } from '../services/agentic/Planner.js';
 import { permissionManager } from './security/PermissionManager.js';
 import { runAsAgent, runInNewTrace } from '../services/evaluation/agentContext.js';
+import { guardLiveSession } from '../services/evaluation/guardLiveSession.js';
 import { blueprintManager, AgentBlueprint } from './blueprint/AgentBlueprint.js';
 import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
@@ -151,15 +152,23 @@ function exhaustedBudgetMessage(): string {
   return budgetPauseMessage(activeFinOps()?.exhaustedPeriod() ?? null);
 }
 
+const BLOCKED_AGENT_MESSAGE = "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
+
 function failedTurnMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('BUDGET_EXCEEDED')) {
     return exhaustedBudgetMessage();
   }
   if (message.includes('AGENT_BLOCKED')) {
-    return "⛔ Cet agent est suspendu par l'administrateur. Réessaie plus tard.";
+    return BLOCKED_AGENT_MESSAGE;
   }
   return "Oups, j'ai bugué 😅 Réessaie !";
+}
+
+function failedVoiceTurnMessage(error: string): string {
+  return error.includes('AGENT_BLOCKED')
+    ? BLOCKED_AGENT_MESSAGE
+    : "⚠️ Une erreur technique s'est produite avec l'API vocale (timeout ou déconnexion). Peux-tu reformuler ?";
 }
 
 export class BotCore {
@@ -1089,6 +1098,7 @@ export class BotCore {
       authority?: unknown;
       systemPrompt?: string;
       history?: Record<string, unknown>[];
+      blueprint?: { metadata?: { id?: string } };
     } = await tieredContextLoader.load(
       chatId,
       message as unknown as {
@@ -1101,7 +1111,7 @@ export class BotCore {
 
     const relevantTools = await this._getLiveAudioTools();
 
-    geminiLive.toolExecutor = async (
+    const executeTool = async (
       name: string,
       args: Record<string, unknown>,
     ): Promise<Record<string, unknown>> => {
@@ -1115,27 +1125,38 @@ export class BotCore {
       )) as Record<string, unknown>;
     };
 
+    type LiveOptions = Parameters<typeof geminiLive.processAudioWithTools>[0];
+    const audioOptions = {
+      audioBuffer: message.audioBuffer,
+      tools: relevantTools as unknown as LiveOptions['tools'],
+      voice: hiveCfg.models?.reglages_generaux?.audio_strategy?.native_voice || 'Aoede',
+    };
+    const agentId = context.blueprint?.metadata?.id ?? this.currentBlueprint.metadata.id;
+
     let response: {
       audioFile?: string | null;
       transcribedText?: string | null;
       toolCalls?: unknown[];
     } | null = null;
     try {
-      response = await geminiLive.processAudioWithTools({
-        audioBuffer: message.audioBuffer,
-        systemPrompt: context.systemPrompt,
-        tools: relevantTools as unknown as Parameters<
-          typeof geminiLive.processAudioWithTools
-        >[0]['tools'],
-        voice: hiveCfg.models?.reglages_generaux?.audio_strategy?.native_voice || 'Aoede',
-      });
+      // Sans `allowedTools` : la liste proposée ici n'est pas filtrée par le blueprint, l'agent
+      // serait noté « critique » pour un outil que le système lui a donné.
+      response = await runAsAgent(agentId, () =>
+        guardLiveSession(
+          geminiLive.model,
+          { systemPrompt: context.systemPrompt, executeTool },
+          (session) =>
+            geminiLive.processAudioWithTools({
+              ...audioOptions,
+              systemPrompt: session.systemPrompt,
+              toolExecutor: session.executeTool,
+            }),
+        ),
+      );
     } catch (apiError: unknown) {
       const apiMsg = apiError instanceof Error ? apiError.message : String(apiError);
       console.error('[Core] ❌ Erreur API Gemini Live:', apiMsg);
-      await this.transport.sendText(
-        chatId,
-        "⚠️ Une erreur technique s'est produite avec l'API vocale (timeout ou déconnexion). Peux-tu reformuler ?",
-      );
+      await this.transport.sendText(chatId, failedVoiceTurnMessage(apiMsg));
       return true;
     }
 
@@ -1816,17 +1837,15 @@ RULES:
     );
 
     try {
-      if (message.useNativeAudio && (await this._handleNativeAudioFlow(message, chatId))) {
-        return;
-      }
-      await runInNewTrace(this.currentBlueprint.metadata.id, chatId, () =>
-        this._executeReActLoopAndResponse(
+      await runInNewTrace(this.currentBlueprint.metadata.id, chatId, async () => {
+        if (message.useNativeAudio && (await this._handleNativeAudioFlow(message, chatId))) return;
+        await this._executeReActLoopAndResponse(
           message,
           check.mentionsBot,
           check.isContextualReply,
           recorded,
-        ),
-      );
+        );
+      });
     } catch (e: unknown) {
       const eMsg = e instanceof Error ? e.message : String(e);
       console.error('[Core] ❌ Erreur _handleMessage:', eMsg);
