@@ -1,5 +1,13 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-30 (Documentation du service d'évaluation, PR G6)
+
+- Requêtes SQL du guide exécutées sur PostgreSQL 17 avec la section 6 de `supabase_setup.sql` : aucune erreur. Suspension levée et recommandation close par ces requêtes.
+- `EvaluationInterceptor` et `AgentBlockGate` réels, sans réseau : envoi, audit et suspension conformes au tableau des trois modes. Une suspension levée cesse à l'appel qui suit la relecture.
+- Liens, clés, tâches, tables et codes de défaut comparés au dépôt : aucun écart. Trois pages relues après rendu.
+- Limite trouvée : les sessions Gemini Live (`_handleNativeAudioFlow`) ne passent ni par `chat()` ni par `auditEgress`. Le prompt système y part donc sans masquage, audit ni contrôle de suspension.
+- Non testé : le guide complet sur un vrai projet Supabase.
+
 ## 📅 Date: 2026-12-30 (Hooks Git sous Windows, branche `fix/windows-git-hooks`)
 
 - Avant correction, clone neuf avec `core.autocrlf=true` : Oxlint sur 504 fichiers répond « La ligne de commande est trop longue » ; Prettier refuse un fichier en CRLF et accepte le même contenu en LF ; les tests dépassent 300 s (384, 591 et 693 s mesurés) ; `src/é-probe.ts` mal formaté passe le contrôle (code 0).
@@ -11,14 +19,6 @@
 - Trouvé, hors hooks : sans Visual Studio Build Tools, `npm ci` échoue sur `hnswlib-node` et 3 suites ne se chargent pas.
 - Premier `pre-push` réel : 2 368 tests sur 2 369, en 324 s. Le test d'arrêt d'une commande trop longue ne laissait que 2 s à l'arrêt. Arrêt ralenti de 3 s : il échoue à l'identique ; avec 7 s de marge il passe, et échoue toujours si l'arrêt ne tue rien.
 - Second `pre-push` réel (`git push` depuis le clone neuf, code 0, 503 s) : 2 369 tests sur 2 369 en 191 s, puis contrôle complet sur 514 fichiers.
-
-## 📅 Date: 2026-12-30 (Documentation du service d'évaluation, PR G6)
-
-- Requêtes SQL du guide exécutées sur PostgreSQL 17 avec la section 6 de `supabase_setup.sql` : aucune erreur. Suspension levée et recommandation close par ces requêtes.
-- `EvaluationInterceptor` et `AgentBlockGate` réels, sans réseau : envoi, audit et suspension conformes au tableau des trois modes. Une suspension levée cesse à l'appel qui suit la relecture.
-- Liens, clés, tâches, tables et codes de défaut comparés au dépôt : aucun écart. Trois pages relues après rendu.
-- Limite trouvée : les sessions Gemini Live (`_handleNativeAudioFlow`) ne passent ni par `chat()` ni par `auditEgress`. Le prompt système y part donc sans masquage, audit ni contrôle de suspension.
-- Non testé : le guide complet sur un vrai projet Supabase.
 
 ## 📅 Date: 2026-12-29 (Appels d'outils avec Hugging Face, branche `fix/huggingface-tool-calls`)
 
