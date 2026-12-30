@@ -1,5 +1,13 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-30 (Documentation du service d'évaluation, PR G6)
+
+- Requêtes SQL du guide exécutées sur PostgreSQL 17 avec la section 6 de `supabase_setup.sql` : aucune erreur. Suspension levée et recommandation close par ces requêtes.
+- `EvaluationInterceptor` et `AgentBlockGate` réels, sans réseau : envoi, audit et suspension conformes au tableau des trois modes. Une suspension levée cesse à l'appel qui suit la relecture.
+- Liens, clés, tâches, tables et codes de défaut comparés au dépôt : aucun écart. Trois pages relues après rendu.
+- Limite trouvée : les sessions Gemini Live (`_handleNativeAudioFlow`) ne passent ni par `chat()` ni par `auditEgress`. Le prompt système y part donc sans masquage, audit ni contrôle de suspension.
+- Non testé : le guide complet sur un vrai projet Supabase.
+
 ## 📅 Date: 2026-12-29 (Appels d'outils avec Hugging Face, branche `fix/huggingface-tool-calls`)
 
 - Avant correction : `huggingfaceTools.test.ts` échoue (ni `tools` dans le corps HTTP, ni `toolCalls` en retour). Après : passe, avec `adapterCancellation.test.ts` (19 tests).

@@ -51,6 +51,12 @@ Chaque sous-système de ce domaine est documenté selon le triplet canonique Di�
 
 ---
 
+### Service transverse — Évaluation (masquage, audit, gouvernance des agents)
+- **📜 Référence :** [Modes, Réglages, Tables, Seuils & Limites](./evaluation-service-reference.md)
+- **🛠️ Guide Pratique :** [Comment Activer, Surveiller et Arrêter le Service d'Évaluation](./evaluation-service-howto.md)
+
+---
+
 ## 🔗 Navigation Inter-Domaines
 
 - **Index Central de la Documentation :** [`../00_index.md`](../00_index.md)
