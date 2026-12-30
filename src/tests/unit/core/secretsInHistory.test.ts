@@ -33,9 +33,9 @@ type PlannerAccess = {
 const core = botCore as unknown as CoreAccess;
 
 // Faux secrets assemblés à l'exécution : écrits en entier, ils déclencheraient le scan du dépôt.
-const PASSWORD = ['faux', 'Mdp', 'Zq7', 'pLm2', 'Xv9k'].join('');
+const SPLIT_VALUE = ['faux', 'Mdp', 'Zq7', 'pLm2', 'Xv9k'].join('');
 const QUOTED = ['Zq7"pL', '\\m2Xv9k', 'Ab3'].join('');
-const START = PASSWORD.slice(0, 8);
+const START = SPLIT_VALUE.slice(0, 8);
 
 const previousSandbox = process.env.HIVE_SANDBOX_DIR;
 const previousEvaluation = config.app.evaluation;
@@ -44,7 +44,7 @@ let sandbox: string;
 const masked = (text: string): string => new SensitiveVault().scrub(text);
 /** Un texte qui met le secret à cheval sur le caractère `limit`. */
 const straddling = (limit: number): string =>
-  `${'.'.repeat(limit - 10)}${PASSWORD}${'.'.repeat(500)}`;
+  `${'.'.repeat(limit - 10)}${SPLIT_VALUE}${'.'.repeat(500)}`;
 
 /** Un tour où le modèle appelle un outil avec le secret, et ce que la mémoire en garde. */
 async function traceToolCall(args: string, output: string) {
@@ -85,7 +85,7 @@ describe('secrets dans ce que l’historique garde', () => {
   beforeEach(() => {
     sandbox = safeMkdtempSync(join(tmpdir(), 'hive-history-'));
     process.env.HIVE_SANDBOX_DIR = sandbox;
-    releasedSecrets.add(PASSWORD);
+    releasedSecrets.add(SPLIT_VALUE);
     config.app.evaluation = {
       ...previousEvaluation,
       mode: 'enforce',
@@ -133,7 +133,7 @@ describe('secrets dans ce que l’historique garde', () => {
         tool_calls: [{ function: { name: 'login', arguments: `{"password":"${asked}"}` } }],
       },
       { role: 'tool', name: 'bash', content: JSON.stringify({ url: QUOTED, token: named }) },
-      { role: 'tool', name: 'api', content: JSON.stringify({ api_keys: [`${named}9`] }) },
+      { role: 'tool', name: 'api', content: `{"api_keys":["${named}9"]}` },
       { role: 'assistant', content: 'Observation.' },
       { role: 'user', content: 'Suite' },
       { role: 'assistant', content: 'Fin' },
@@ -173,7 +173,7 @@ describe('secrets dans ce que l’historique garde', () => {
   });
 
   it.each([
-    ['les arguments', `{"value":"${'.'.repeat(60)}${PASSWORD}"}`, 'ok'],
+    ['les arguments', `{"value":"${'.'.repeat(60)}${SPLIT_VALUE}"}`, 'ok'],
     ['le résultat', '{}', straddling(100)],
   ])('ne garde aucun début de secret en résumant %s d’un appel', async (_case, args, output) => {
     const remembered = await traceToolCall(args, output);
