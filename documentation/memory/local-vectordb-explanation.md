@@ -43,7 +43,7 @@ L'architecture locale articule la vectorisation multimodale externe et l'indexat
 |   * Modèle: gemini-embedding-2     |               |   * media_vectors.dat (HNSW binaire|
 |   * Sortie: vecteur 3072 dimensions|               |   * media_embeddings.json (métas)  |
 | - Résumé visuel auto (Gemini Flash)|               | - Écriture atomique (tmp + rename) |
-+------------------------------------+               | - Hooks d'arrêt SIGINT/SIGTERM     |
++------------------------------------+               | - Hook d'arrêt 'exit'              |
                    |                                 +------------------------------------+
                    +───────────────────────────────────────────────────+
                                              |
@@ -74,7 +74,14 @@ L'état de la base repose sur deux fichiers synchronisés sous le répertoire `m
 Toutes les écritures JSON utilisent le pattern de sauvegarde atomique : écriture dans un fichier temporaire `media_embeddings.json.tmp` suivie d'un renommage atomique synchrone via `safeRenameSync()`.
 
 ### 2.4. Crochets d'Arrêt Système (Shutdown Hooks)
-Pour parer aux interruptions imprévues, `MultimodalEmbeddingService` enregistre un crochet d'arrêt global sur les événements Node.js `exit`, `SIGINT` et `SIGTERM`. Tout service portant des données non sauvegardées (`dirty === true`) force la sérialisation immédiate sur disque avant la libération du processus.
+`MultimodalEmbeddingService` enregistre un seul crochet d'arrêt, sur l'événement Node.js `exit` : quand Node l'émet, tout service portant des données non sauvegardées (`dirty === true`) les écrit sur disque.
+
+Le service n'écoute ni `SIGINT` ni `SIGTERM`. L'arrêt central (`src/bin/hive-mind.ts`) reçoit ces signaux, synchronise les tampons, ferme la connexion WhatsApp et le journal d'audit, puis appelle `process.exit`, ce qui déclenche le crochet. Un gestionnaire de signal propre au service est inutile, et ses deux formes simples sont nuisibles :
+
+- s'il quitte le processus, il coupe l'arrêt central à sa première attente ;
+- s'il se contente de sauvegarder, Ctrl+C n'arrête plus un script sans arrêt central.
+
+Dans un tel script lancé par la commande `tsx`, c'est `tsx` qui appelle `process.exit` à la réception du signal : le crochet s'exécute aussi. Il ne s'exécute pas quand le système tue le processus (`SIGKILL`, ou `process.kill` envoyé à soi-même sous Windows). `MediaIndexer` appelle par ailleurs `save()` après chaque modification.
 
 ---
 

@@ -602,7 +602,14 @@ Finaliser la livraison de la branche `docs/tui-decoupling-and-readme-rework` (PR
 - **Discarded Options**: Conserver la saisie du numéro dans l'événement socket avec un timer d'attente (rejeté : le socket expire pendant la saisie de l'utilisateur) ; utiliser un tuple de browser libre (rejeté : WhatsApp bloque les pairings non reconnus).
 - **Rationale**: (1) Demande synchrone du numéro de téléphone de manière découpée *avant* l'instanciation de `makeWASocket()`. (2) Utilisation du signature `Browsers.ubuntu('Chrome')` natif de Baileys. (3) Validation réseau en direct via requêtes `fetch` sécurisées par `AbortSignal.timeout(8000)` auprès de l'API Telegram (`/getMe`) et Discord (`/users/@me`) avant tout enregistrement dans `.env`. (4) Nettoyage des dossiers de session par les wrappers sûrs `safeRemoveDirectorySync` de `safeFs.ts`.
 
+- [2026-12-29] **Le service média n'écoute plus `SIGINT` ni `SIGTERM`** : il sauvegarde son index sur `exit` seulement, que le `process.exit` de l'arrêt central déclenche.
+  - **Écarté** : un gestionnaire de signal sans `process.exit` (Ctrl+C n'arrêterait plus un script sans arrêt central) ; un appel depuis `hive-mind.ts` (le crochet `exit` couvre déjà cet arrêt).
+
 ## 🐛 Known Bugs / Technical Debt
+
+- [2026-12-29] **Le service média ne se charge pas avec `npm start`** (ouvert) : `MultimodalEmbeddingService.ts` importe `{ HierarchicalNSW }` depuis `hnswlib-node`, module CommonJS sans exports nommés en ESM. `getMediaIndexer` affiche « MediaIndexer non disponible » : aucun document, vidéo ou audio reçu n'est indexé (les images ne passent pas par l'index, elles vont au modèle de discussion). Jest charge ce module sans erreur, donc les tests ne le voient pas. Le réparer enverrait ces fichiers à Gemini pour l'indexation, alors que `BotCore.getMediaSearch` n'a aucun appelant.
+- [2026-12-30] **Index média : deux défauts dormants** (ouvert) : après `removeEntry`, les numéros HNSW ne suivent plus la liste `entries`, donc `search` rend de mauvaises entrées ; `applyRetention` appelle `getContextEntries('')`, donc la limite de 500 entrées par conversation ne s'applique jamais. `applyRetention` n'a aucun appelant.
+- [2026-12-29] **Sous Windows, le bot ne s'arrête pas proprement de lui-même** (ouvert) : `process.kill(process.pid, 'SIGTERM')` (`hive-mind.ts`, `plugins/base/system`, `plugins/base/dev_tools`) tue le processus sans lancer aucun gestionnaire.
 
 - [2026-08-31] **Le workflow de release construit sur un runtime que le dépôt déclare interdit** — ✅ **RÉSOLU le 2026-09-03** (commit de session, mise à niveau de `node-version: '22'` dans `.github/workflows/release.yml`, validation `verify_workflows.py` à 7/7 conformes sans erreur).
 - **Fichiers concernés**: `.github/workflows/release.yml` l. 43 (`node-version: '22'`), désormais aligné sur `package.json` (`"node": ">=22.0.0"`), `AGENTS.md` §2 (`Node.js >= 22`) et `README.md`.

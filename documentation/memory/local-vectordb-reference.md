@@ -119,7 +119,7 @@ constructor(config: MultimodalEmbeddingConfig)
 public init(): void
 ```
 
-Crée le répertoire `mediaDB/` si absent, charge `media_embeddings.json`, initialise ou charge l'index binaire `media_vectors.dat` et enregistre les hooks d'arrêt `SIGINT`, `SIGTERM` et `exit`.
+Crée le répertoire `mediaDB/` si absent, charge `media_embeddings.json`, initialise ou charge l'index binaire `media_vectors.dat` et enregistre un hook `exit` qui sauvegarde les données non écrites. N'enregistre aucun gestionnaire `SIGINT` ou `SIGTERM`.
 
 ```typescript
 public save(): void
