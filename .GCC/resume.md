@@ -2,7 +2,7 @@
 
 ## 🎯 Functional Outcome & Task Reality
 - **Requested Task**: empêcher `MultimodalEmbeddingService` de couper l'arrêt propre sur Ctrl+C ou redéploiement ; signaler que `BotCore.getMediaSearch` n'a aucun appelant.
-- **Functional Status**: SUCCESS, commité sur `fix/media-service-signal-exit`, pas encore poussé. Le défaut ne pouvait pas encore se produire avec `npm start`, car le service ne se charge pas.
+- **Functional Status**: SUCCESS, proposé en PR depuis `fix/media-service-signal-exit`, pas encore fusionné. Le défaut ne pouvait pas encore se produire avec `npm start`, car le service ne se charge pas.
 - **Behavioral Proof**: voir la dernière entrée de `.GCC/branches/test.md`.
 
 ## ⚡ Technical Diffs / Atomic Modifications
@@ -22,5 +22,5 @@
 
 ## 👉 Handover Directives for the Next Agent
 1. **Target File**: `src/services/ai/MultimodalEmbeddingService.ts`
-2. **Immediate Action**: attendre l'accord du mainteneur pour pousser et ouvrir la PR. Elle doit être fusionnée avant toute réparation du chargement du service.
+2. **Immediate Action**: lire la CI et la revue de la PR de `fix/media-service-signal-exit`. Elle doit être fusionnée avant toute réparation du chargement du service.
 3. **Verification Command**: `npm test -- MultimodalEmbeddingService`
