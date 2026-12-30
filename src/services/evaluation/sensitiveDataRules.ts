@@ -2,6 +2,13 @@ import { toolsReceivingSecrets } from './armor/secretTools.js';
 import { evaluationSettings } from './evaluationSettings.js';
 
 /**
+ * Version courte pour Gemini Live, placée en tête : le prompt y est coupé à 2 000 caractères, bien
+ * avant la consigne complète.
+ */
+export const LIVE_SENSITIVE_DATA_RULES =
+  'Text such as [[HM_KIND_id]] is a placeholder for a real value hidden from you. In tool arguments, copy it exactly. Never say it aloud, alter it or guess its value: say "the address" or "the key you gave me".';
+
+/**
  * Consigne ajoutée au prompt système quand le fournisseur reçoit des jetons. L'exemple n'a pas la
  * forme exacte d'un jeton : le masquage le neutraliserait avant l'envoi.
  */

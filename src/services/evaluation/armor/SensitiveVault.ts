@@ -56,7 +56,12 @@ export class SensitiveVault {
     private readonly allowlist: ReadonlySet<string> = new Set(),
     private readonly memory?: VaultMemory,
   ) {
-    for (const [token, value] of memory?.known ?? []) this.valueByToken.set(token, value);
+    this.recall(memory?.known ?? new Map());
+  }
+
+  /** Ajoute des jetons des appels précédents, cités en cours de session. */
+  recall(known: ReadonlyMap<string, string>): void {
+    for (const [token, value] of known) this.valueByToken.set(token, value);
   }
 
   /**
@@ -130,7 +135,7 @@ export class SensitiveVault {
   private scrubPlain(text: string): string {
     // Un numéro se devine : un jeton écrit d'avance désignerait la donnée d'un autre.
     const neutralized = text.replace(PLACEHOLDER, (token) =>
-      this.memory?.known.has(token) ? token : token.replace('[[HM_', '[[HM-'),
+      this.memory && this.valueByToken.has(token) ? token : token.replace('[[HM_', '[[HM-'),
     );
     const withoutReleased = releasedSecrets
       .all()

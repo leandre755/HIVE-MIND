@@ -1,6 +1,7 @@
 import { currentAgentContext } from './agentContext.js';
 import { SensitiveVault } from './armor/SensitiveVault.js';
 import { auditTrail } from './audit/AuditTrail.js';
+import type { AuditedCall } from './audit/buildCallRecord.js';
 import type { EvaluationCallRecord } from './audit/EvaluationRepository.js';
 import { evaluationSettings } from './evaluationSettings.js';
 
@@ -8,6 +9,19 @@ export interface EgressTarget {
   readonly kind: Exclude<EvaluationCallRecord['kind'], 'chat'>;
   readonly family: string;
   readonly model?: string;
+}
+
+type EgressOutcome = Pick<AuditedCall, 'status' | 'redactions' | 'qualityIssues'>;
+
+/** Mesure un envoi à partir de maintenant ; la fonction rendue écrit sa ligne, sans contenu. */
+export function startEgressAudit(target: EgressTarget): (outcome: EgressOutcome) => void {
+  const context = currentAgentContext();
+  const startedAt = new Date();
+  const start = performance.now();
+  return (outcome) => {
+    const durationMs = performance.now() - start;
+    auditTrail.record({ ...target, context, startedAt, durationMs, ...outcome });
+  };
 }
 
 /**
@@ -28,14 +42,9 @@ export async function auditEgress<T>(
     const masked = vault.scrubByKind(text);
     return mode === 'enforce' ? masked : text;
   };
-  const context = currentAgentContext();
-  const startedAt = new Date();
-  const start = performance.now();
-  const record = (status: 'success' | 'failure'): void => {
-    const durationMs = performance.now() - start;
-    const redactions = vault.counts();
-    auditTrail.record({ ...target, context, startedAt, durationMs, status, redactions });
-  };
+  const audit = startEgressAudit(target);
+  const record = (status: 'success' | 'failure'): void =>
+    audit({ status, redactions: vault.counts() });
 
   try {
     const result = await send(mask);
