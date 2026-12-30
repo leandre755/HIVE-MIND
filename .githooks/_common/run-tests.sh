@@ -2,7 +2,7 @@
 # Script to run fast unit tests
 # Automatically detects project type and executes appropriate test runner
 # Timeout: 20 minutes max to prevent hanging processes (the unit tests alone take
-# 6 to 12 minutes on a 2-core Windows laptop)
+# 3 to 12 minutes on a 2-core Windows laptop, depending on its load)
 
 set -e
 

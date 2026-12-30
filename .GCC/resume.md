@@ -23,7 +23,7 @@
 
 ## 🚧 Unfinished Work & Technical Failures
 - Sans Visual Studio Build Tools, `npm ci` échoue sur `hnswlib-node` : sur ce poste, le binaire a été copié du dossier principal.
-- Le `pre-push` dure environ une heure sur ce portable à 2 cœurs (ESLint et Semgrep : environ 22 minutes chacun, machine chargée).
+- Le `pre-push` a duré 503 s sur ce portable à 2 cœurs au repos ; quand d'autres sessions le chargent, ESLint et Semgrep prennent à eux seuls environ 22 minutes chacun.
 - `core.hooksPath` n'est pas réglé sur ce poste : à faire après la fusion.
 - La garde `.env` ne voit que la racine du dépôt ; l'aide d'installation de gitleaks dans `detect-secrets.sh` ne vise que Linux.
 

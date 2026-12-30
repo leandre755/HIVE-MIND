@@ -53,7 +53,8 @@ git hook run pre-push
 ```
 
 La dernière ligne utile est `Pre-push validé : tests + Quality Gate dépôt entier`. Sur un portable
-à 2 cœurs, comptez environ une heure. Les tests unitaires ont leur propre limite : 20 minutes.
+à 2 cœurs, comptez environ 10 minutes, et jusqu'à une heure si la machine est chargée. Les tests
+unitaires ont leur propre limite : 20 minutes.
 
 Un commit qui touche un fichier protégé (`package.json`, `.githooks/pre-commit`, etc.) demande
 l'accord du mainteneur, puis, dans Git Bash, `ALLOW_CONFIG_EDIT=1 git commit`.
