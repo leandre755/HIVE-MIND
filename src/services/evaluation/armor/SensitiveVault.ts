@@ -1,5 +1,5 @@
 import { DETECTORS, type Detector, type SensitiveKind } from './detectors.js';
-import { releasedSecrets } from './releasedSecrets.js';
+import { releasedSecrets, type WrittenSecret } from './releasedSecrets.js';
 
 export const PLACEHOLDER = /\[\[HM_(SECRET|JID|EMAIL|IBAN|CARD|PHONE)_[0-9a-f]+\]\]/g;
 const JSON_LITERAL = /"(?:[^"\\]|\\.)*"\s*:?|-?\d[\d.eE+-]*|\}/g;
@@ -132,22 +132,30 @@ export class SensitiveVault {
     return cleaned.startsWith(prefix) ? cleaned.slice(prefix.length) : this.scrubPlain(value);
   }
 
-  private scrubPlain(text: string): string {
+  scrubPlain(text: string): string {
     // Un numéro se devine : un jeton écrit d'avance désignerait la donnée d'un autre.
     const neutralized = text.replace(PLACEHOLDER, (token) =>
       this.memory && this.valueByToken.has(token) ? token : token.replace('[[HM_', '[[HM-'),
     );
     const withoutReleased = releasedSecrets
-      .all()
-      .reduce((cleaned, value) => this.maskExact(cleaned, value), neutralized);
+      .written()
+      .reduce((cleaned, found) => this.maskExact(cleaned, found), neutralized);
     return DETECTORS.reduce(
       (cleaned, detector) => this.maskKind(cleaned, detector),
       withoutReleased,
     );
   }
 
-  private maskExact(text: string, secret: string): string {
-    return text.includes(secret) ? text.replaceAll(secret, this.tokenFor('SECRET', secret)) : text;
+  /** `written` est la forme lue dans le texte ; le jeton, lui, désigne le secret tel quel. */
+  private maskExact(text: string, { written, secret, isSpotted }: WrittenSecret): string {
+    if (!text.includes(written)) return text;
+    const [first = '', ...rest] = text.split(written);
+    return rest.reduce((done, after) => {
+      // Repéré avant une coupe puis collé à d'autres caractères : c'est le début d'une clé plus
+      // longue, que son format reconnaîtra en entier.
+      const isLongerKey = isSpotted && /^[\w-]/.test(after);
+      return `${done}${isLongerKey ? written : this.tokenFor('SECRET', secret)}${after}`;
+    }, first);
   }
 
   private maskKind(text: string, { kind, pattern, confirm }: Detector): string {

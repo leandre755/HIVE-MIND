@@ -40,6 +40,9 @@ Preparation de la distribution (#96) : eliminer les imports dynamiques calcules,
 
 ## 🧠 Decisions Made
 
+- [2026-12-30] **Masquage actif, une coupe ne traverse aucune donnée sensible** (`src/services/evaluation/armor/maskableCut.ts`) : le masquage, fait à l'envoi, ne reconnaît qu'une valeur entière. Un secret n'est retenu par sa valeur que si le texte raccourci ou réécrit le laisserait passer. L'historique garde les vraies valeurs, donc les jetons restent réutilisables. Masquage éteint, rien ne change.
+  - **Écarté** : retenir tout secret repéré (un identifiant de code pris pour un secret serait masqué partout).
+  - **Écarté** : remplacer les valeurs par des jetons ou `[secret]` avant de couper (l'historique perdrait la valeur que le modèle doit réutiliser, et le modèle la verrait changée même masquage éteint).
 - [2026-12-29] **Hugging Face reçoit les outils en natif, et ses deux modèles configurés sont remplacés** : le routeur ne les sert plus (`providers: []`, 400 `model_not_supported`). `Qwen/Qwen3.5-9B` et `moonshotai/Kimi-K2.6` sont servis par 4 et 7 fournisseurs, tous avec les outils.
   - **Écarté** : `meta-llama/Llama-3.1-8B-Instruct` (deux fournisseurs sur quatre sans outils, et le routeur choisit seul) ; `openai/gpt-oss-20b` (identifiant déjà dans la famille `groq`).
 - [2026-12-29] **Une clé d'IA de l'environnement suffit, quel que soit le fournisseur** : `<FAMILLE>_KEY[_n]`, ou `HF_TOKEN` pour Hugging Face, lus par le même résolveur au démarrage et à l'inférence. Sans clé, arrêt avec message dans le terminal ; une clé qui échoue donne seulement « Oups, j'ai bugué » à la conversation.

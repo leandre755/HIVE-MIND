@@ -1,3 +1,4 @@
+import { maskableCut } from '../evaluation/armor/maskableCut.js';
 import { isSavedResult, saveFullText } from './toolResultStore.js';
 
 export const MAX_RESULT_CHARS = 30_000;
@@ -24,13 +25,6 @@ export function resultLimitPerCall(historyLimit: number, callCount: number): num
   return Math.min(MAX_RESULT_CHARS, Math.max(MIN_RESULT_CHARS, share));
 }
 
-/** Recule d'un caractère si la coupe tombait au milieu d'un emoji. */
-function safeCutIndex(text: string, index: number): number {
-  const previous = text.charCodeAt(index - 1);
-  const isHighSurrogate = previous >= 0xd800 && previous <= 0xdbff;
-  return isHighSurrogate ? index - 1 : index;
-}
-
 /**
  * Indique où relire un résultat retiré de l'historique. S'il avait déjà été coupé, son premier
  * fichier est plus complet. Une page web peut contenir la même phrase : le fichier doit exister ici.
@@ -52,9 +46,12 @@ function cutMiddle(toolName: string, text: string, limit: number): string {
   const describeCut = (count: number) =>
     `\n\n... [${count} characters truncated. ${reference}] ...\n\n`;
   const room = Math.max(0, limit - describeCut(text.length).length);
-  const headEnd = safeCutIndex(text, Math.ceil(room / 2));
-  const tailStart = safeCutIndex(text, text.length - Math.floor(room / 2));
-  return `${text.slice(0, headEnd)}${describeCut(tailStart - headEnd)}${text.slice(tailStart)}`;
+  const cut = maskableCut(text);
+  const headEnd = cut.headEnd(Math.ceil(room / 2));
+  const tailStart = cut.tailStart(text.length - Math.floor(room / 2));
+  const shortened = `${text.slice(0, headEnd)}${describeCut(tailStart - headEnd)}${text.slice(tailStart)}`;
+  cut.rememberLost(shortened);
+  return shortened;
 }
 
 /** Le fichier lu existe déjà : on s'arrête à une ligne entière et on dit où reprendre. */
@@ -65,12 +62,17 @@ function cutFile(args: Fields, text: string, limit: number): string {
   else if (typeof startLine === 'number') firstLine = Math.max(1, startLine);
 
   const room = Math.max(0, limit - FILE_NOTICE_CHARS);
-  const end = text.lastIndexOf('\n', room);
+  const cut = maskableCut(text);
+  let end = text.lastIndexOf('\n', cut.headEnd(room));
+  // Une valeur sur plusieurs lignes, comme une clé privée : on s'arrête à la ligne d'avant.
+  while (end > 0 && cut.headEnd(end) < end) end = text.lastIndexOf('\n', cut.headEnd(end));
   if (end <= 0) {
-    const shown = text.slice(0, safeCutIndex(text, room));
+    const shown = text.slice(0, cut.headEnd(room));
+    cut.rememberLost(shown);
     return `${shown}\n\n... [Line ${firstLine} is too long to be shown whole. Read the rest with execute_bash_command, for example with cut -c]`;
   }
   const head = text.slice(0, end);
+  cut.rememberLost(head);
   const nextLine = firstLine + head.split('\n').length;
   return `${head}\n\n... [Truncated to keep the result short. Continue with read_file and start_line ${nextLine}]`;
 }

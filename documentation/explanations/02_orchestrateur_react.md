@@ -60,7 +60,7 @@ Pour les requêtes multi-étapes complexes, le `Planner` (`src/services/agentic/
 
 À chaque itération :
 
-1. **Optimisation de la fenêtre de contexte** : L'historique est compressé (`_compactHistory`) par un modèle LLM rapide ou tronqué mécaniquement (`_optimizeHistory`) pour respecter les limites de tokens.
+1. **Optimisation de la fenêtre de contexte** : L'historique est compressé (`_compactHistory`) par un modèle LLM rapide ou tronqué mécaniquement (`_optimizeHistory`) pour respecter les limites de tokens. Le masquage, fait à l'envoi, ne reconnaît qu'une valeur entière : quand il est actif (`observe` ou `enforce`), une coupe (résultat d'outil, historique, résumé d'action) ne traverse aucune donnée sensible, et un secret que le texte raccourci ou réécrit laisserait passer est retenu pour être masqué par sa valeur.
 2. **Appel LLM** : `providerRouter.chat()` invoque le Smart Router (voir doc 03).
 3. **Détection d'hallucinations de format** : `extractToolCallsFromText()` intercepte les appels d'outils écrits en texte brut par le LLM et les convertit au format natif.
 4. **Exécution des outils** :
