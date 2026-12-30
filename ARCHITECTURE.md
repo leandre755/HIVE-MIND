@@ -38,6 +38,13 @@ Detailed technical reference for the **HIVE-MIND** repository. Lean operational 
                                      │ AI model inference
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
+│                   EVALUATION SERVICE (off by default)                   │
+│  EvaluationInterceptor: agent suspension, Model Armor masking, audit    │
+│  Agent scoring  ·  Human-approved suspension  ·  Recommendations        │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │ Original or masked messages
+                                     ▼
+┌─────────────────────────────────────────────────────────────────────────┐
 │                      TWO-LAYER SMART ROUTER                             │
 │  Layer 1 (SmartLayer): ServiceRegistry, Key Rotation, Tier Balancing    │
 │  Layer 0 (ExecutionLayer): ModelRegistry, Protocol Families, Adapters   │
@@ -119,6 +126,8 @@ The HIVE-MIND codebase has been audited and decoupled into **26 autonomous, extr
    Deployed in `AI Runtime Control` (SS-21) and `Layer 1 SmartLayer` (SS-12). Couples VIGIL pre-action safety, Ralph anti-slop verification, Lagrange budget regulation ($\lambda = (\text{cost}/\text{budget})^4$), and sliding-window circuit breakers.
 5. **Pattern 5: Deterministic Line-Anchored Reconciliation**  
    Implemented in `Hash-Anchored Edit` (SS-23). Uses FNV-1a uint32 hashing per line to guarantee fault-tolerant, drift-free code patch applications.
+6. **Pattern 6: Evaluation Around Every `chat()` Call**  
+   Implemented in `src/services/evaluation/`. `ProviderRouter.chat()` hands each call to `EvaluationInterceptor`, which refuses a suspended agent, replaces sensitive values with placeholders, checks the answer, and queues one audit row without delaying the call. `evaluation.mode` (`config.json`) is `off`, `observe` (the provider receives the original, the audit a masked copy) or `enforce` (the provider only receives the masked copy). `AsyncLocalStorage` carries the agent identity and the trace. Embeddings, media, transcription and speech go through `auditEgress`; Gemini Live sessions do not. An hourly job scores each agent, and only a human can approve a suspension. Behind the interceptor, `reglages_generaux.chat_engine` (`models_config.json`) selects the `legacy` cascade or `smart` (SS-12). See the [operations guide](documentation/runtime/evaluation-service-howto.md) and the [reference](documentation/runtime/evaluation-service-reference.md).
 
 ---
 
@@ -141,7 +150,7 @@ The HIVE-MIND codebase has been audited and decoupled into **26 autonomous, extr
 - `src/plugins/`: Modular tool plugins (system, dev tools, dynamic tools).
 - `src/providers/`: Two-layer routing architecture (Layer 0 execution adapters, Layer 1 SmartLayer router, protocol families, `messageConverter.ts`).
 - `src/scheduler/`: Task scheduling and database monitoring.
-- `src/services/`: Memory management (L1 Redis, L2 Supabase, graph memory), agentic planner, sub-agent engine, PTC VM engine, and runtime safety infrastructure.
+- `src/services/`: Memory management (L1 Redis, L2 Supabase, graph memory), agentic planner, sub-agent engine, PTC VM engine, runtime safety infrastructure, and the evaluation service (`src/services/evaluation/`).
 - `src/supabase/`: Single idempotent database setup script (`supabase_setup.sql`) supporting fresh installs and in-place upgrades without migrations, pgvector match functions, and the evaluation tables (reserved to the Supabase secret key, `sb_secret_...`).
 - `src/utils/`: Safe filesystem wrappers (`safeFs.ts`), cryptography, logger, PID lock, and tool execution error handlers.
 - `src/tests/`: Unit (`src/tests/unit/`), Integration (`src/tests/integration/`), and E2E suites (`src/tests/e2e/`).
