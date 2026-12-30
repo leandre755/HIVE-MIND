@@ -23,6 +23,8 @@ jest.unstable_mockModule('../../../plugins/base/dev_tools/FileState.js', () => (
 const { default: BashTool } = await import('../../../plugins/base/dev_tools/BashTool.js');
 const { persistentShell } = await import('../../../plugins/base/dev_tools/PersistentShell.js');
 const permModule = await import('../../../core/security/PermissionManager.js');
+const { SensitiveVault } = await import('../../../services/evaluation/armor/SensitiveVault.js');
+const { config } = await import('../../../config/index.js');
 
 const mockShellExecute = persistentShell.execute as jest.MockedFunction<
   typeof persistentShell.execute
@@ -208,5 +210,27 @@ describe('BashTool (MOD 3 + MOD 7 + MOD 8)', () => {
   it('returns null for unknown toolName', async () => {
     const result = await BashTool.execute({}, baseContext, 'wrong_tool');
     expect(result).toBeNull();
+  });
+
+  it('ne met aucun morceau de secret dans la raison d’un échec', async () => {
+    const previous = config.app.evaluation;
+    config.app.evaluation = {
+      mode: 'enforce',
+      allowlist: [],
+      retention: { content_days: 30, metadata_days: 365 },
+    };
+    // Assemblé à l'exécution, et à cheval sur les 300 derniers caractères.
+    const value = ['raison', 'Val', 'Xc6', 'fGt1', 'Hy9w'].join('');
+    mockShellExecute.mockResolvedValue({
+      stdout: `token=${value}${'.'.repeat(290)}`,
+      exitCode: 1,
+    } as Awaited<ReturnType<typeof persistentShell.execute>>);
+
+    const result = await BashTool.execute({ command: 'ls' }, baseContext, 'execute_bash_command');
+    config.app.evaluation = previous;
+
+    const reason = String((result as { message?: string } | null)?.message);
+    expect(reason).toContain('Exit code 1');
+    expect(new SensitiveVault().scrub(reason)).not.toContain(value.slice(-8));
   });
 });

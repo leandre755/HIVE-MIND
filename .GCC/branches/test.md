@@ -1,5 +1,11 @@
 # Test Execution Log
 
+## 📅 Date: 2026-12-30 (Secrets sur une coupe, branche `fix/mask-before-truncating`)
+
+- Avant correction : 7 des 8 premiers cas de `secretsAcrossCuts.test.ts` (le huitième est le témoin) et les 6 premiers cas de `secretsInHistory.test.ts` échouent (des morceaux de faux secrets partent vers le fournisseur).
+- Relecture indépendante de la première version : mot de passe d'URL très court qui effaçait toute une sortie, fragment retenu qui laissait fuir la clé entière, coupes encore brutes dans `BashTool` et `ActionEvaluator`. Corrigés.
+- Restent, antérieurs à ce changement : plafond de 500 secrets retenus, données personnelles après un retour à la ligne dans le prompt de compaction, pagination par lignes de `read_file` qui peut séparer une clé privée, coupes de `memory`, `workingMemory`, `schedulerHandler` et de `describeValue`.
+
 ## 📅 Date: 2026-12-30 (Documentation du service d'évaluation, PR G6)
 
 - Requêtes SQL du guide exécutées sur PostgreSQL 17 avec la section 6 de `supabase_setup.sql` : aucune erreur. Suspension levée et recommandation close par ces requêtes.

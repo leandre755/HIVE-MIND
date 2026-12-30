@@ -57,6 +57,7 @@ import { fileStateCache } from '../utils/fileStateCache.js';
 import { stripHashes } from '../services/anchor/lineHashing.js';
 import { resolveTempDir } from '../config/ConfigPathResolver.js';
 import { historyCharLimit, splitForCompaction } from './context/historyWindow.js';
+import { keptHead, rememberLost } from '../services/evaluation/armor/maskableCut.js';
 import { withSpeakerLabel, type MemoryEntry } from './context/currentMessage.js';
 import { describeStoppedWork, STEP_LIMIT_INSTRUCTION } from './stepLimit.js';
 import {
@@ -1758,8 +1759,8 @@ RULES:
 
       toolsUsedThisTurn.push({
         name: toolName,
-        args_summary: (toolCall.function.arguments || '').substring(0, 80),
-        result_summary: (typeof llmContent === 'string' ? llmContent : '').substring(0, 100),
+        args_summary: keptHead(toolCall.function.arguments || '', 80),
+        result_summary: keptHead(typeof llmContent === 'string' ? llmContent : '', 100),
       });
 
       return {
@@ -2797,12 +2798,9 @@ RULES:
 
     await workingMemory.addActionTrace(chatId, {
       turn: 1,
-      user_query: (typeof message.text === 'string' ? message.text : '(multimodal)').substring(
-        0,
-        100,
-      ),
+      user_query: keptHead(typeof message.text === 'string' ? message.text : '(multimodal)', 100),
       tools_used: toolsUsedThisTurn,
-      response_preview: finalResponse.substring(0, 100),
+      response_preview: keptHead(finalResponse, 100),
     });
 
     if (isStorable(finalResponse, 'assistant')) {
@@ -3280,6 +3278,8 @@ Historique à compresser :
 ${textToCompress}`,
       },
     ];
+    // Réécrit en JSON dans le prompt, un secret sous son nom ne serait plus reconnu.
+    rememberLost(messagesToCompress, summaryPrompt[0].content);
 
     try {
       const response = await providerRouter.chat(summaryPrompt, {
@@ -3346,17 +3346,18 @@ ${textToCompress}`,
       const msg = Reflect.get(optimizedHistory, i) as
         { role?: string; name?: string; content?: string } | undefined;
 
-      const isAlreadyCut = msg?.content?.includes('\n... [TRONQUÉ: ', TOOL_OUTPUT_LIMIT);
+      // L'avis est la dernière ligne : le début gardé est parfois plus court que la limite.
+      const isAlreadyCut = /\n\.\.\. \[TRONQUÉ: \d+ chars masqués\][^\n]*$/.test(
+        msg?.content ?? '',
+      );
       if (
         msg?.role === 'tool' &&
         msg.content &&
         msg.content.length > TOOL_OUTPUT_LIMIT &&
         !isAlreadyCut
       ) {
-        const originalLen = msg.content.length;
-        msg.content =
-          msg.content.substring(0, TOOL_OUTPUT_LIMIT) +
-          `\n... [TRONQUÉ: ${originalLen - TOOL_OUTPUT_LIMIT} chars masqués]${this._whereToReadAgain(msg)}`;
+        const head = keptHead(msg.content, TOOL_OUTPUT_LIMIT);
+        msg.content = `${head}\n... [TRONQUÉ: ${msg.content.length - head.length} chars masqués]${this._whereToReadAgain(msg)}`;
         trimmedCount++;
 
         currentSize = JSON.stringify(optimizedHistory).length;

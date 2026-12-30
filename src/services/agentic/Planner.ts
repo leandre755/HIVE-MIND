@@ -7,6 +7,7 @@ import { providerRouter } from '../../providers/index.js';
 import { actionMemory } from '../memory/ActionMemory.js';
 import { tryParseJson } from '../../utils/ResponseFormatEnforcer.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { keptHead, rememberLost } from '../evaluation/armor/maskableCut.js';
 
 interface PlanStep {
   id: number;
@@ -907,7 +908,7 @@ Plan:`;
     ) {
       const stdout = ((finalResult.llmOutput as Record<string, unknown>).stdout as string) || '';
       throw new Error(
-        `[BASH EXIT CODE ${(finalResult.llmOutput as Record<string, unknown>).exitCode}] Command failed.\nOutput: ${stdout.substring(0, 500)}`,
+        `[BASH EXIT CODE ${(finalResult.llmOutput as Record<string, unknown>).exitCode}] Command failed.\nOutput: ${keptHead(stdout, 500)}`,
       );
     }
   }
@@ -1164,14 +1165,15 @@ Plan:`;
           outputStr = JSON.stringify(result);
         }
 
-        if (outputStr.length > 3000) {
-          outputStr = outputStr.substring(0, 3000) + '\n... [TRUNCATED]';
-        }
+        const kept = keptHead(outputStr, 3000);
+        if (kept.length < outputStr.length) outputStr = kept + '\n... [TRUNCATED]';
 
-        return `### Step ${s.id} (${s.action}) - ${status}
+        const section = `### Step ${s.id} (${s.action}) - ${status}
 - Tool: ${s.tool}
 - Params: ${JSON.stringify(s.params)}
 - Output/Error: ${outputStr}`;
+        rememberLost([s.params, result], section);
+        return section;
       })
       .join('\n\n');
 

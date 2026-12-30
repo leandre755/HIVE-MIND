@@ -1,5 +1,6 @@
 import { permissionManager } from '../../../core/security/PermissionManager.js';
 import { persistentShell } from './PersistentShell.js';
+import { keptTail } from '../../../services/evaluation/armor/maskableCut.js';
 import { releasedSecrets } from '../../../services/evaluation/armor/releasedSecrets.js';
 import { z } from 'zod';
 import { defineZodTool } from '../../../utils/toolExecution.js';
@@ -85,7 +86,7 @@ export default {
             // Pour le journal des actions ; le modèle reçoit `llmOutput`.
             message: isSuccess
               ? undefined
-              : `Exit code ${exitCode}: ${stdout.slice(-MAX_REASON_LENGTH)}`,
+              : `Exit code ${exitCode}: ${keptTail(stdout, MAX_REASON_LENGTH)}`,
             llmOutput: {
               stdout: stdout || (isSuccess ? 'No output (success)' : 'No output (error)'),
               exitCode,

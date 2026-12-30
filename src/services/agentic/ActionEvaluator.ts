@@ -8,6 +8,7 @@
 import { supabase } from '../supabase.js';
 import { providerRouter } from '../../providers/index.js';
 import { extractErrorMessage } from '../../utils/errorMessages.js';
+import { keptSerialized } from '../evaluation/armor/maskableCut.js';
 
 interface ActionInput {
   id: string;
@@ -133,8 +134,8 @@ Low scores flag under-performing tools; high scores reinforce successful ones.
 
 <tool_execution>
 Tool: ${action.tool}
-Input: ${JSON.stringify(action.params).substring(0, 200)}
-Output: ${JSON.stringify(action.result).substring(0, 500)}
+Input: ${keptSerialized(action.params, 200)}
+Output: ${keptSerialized(action.result, 500)}
 </tool_execution>
 
 <evaluation_criteria>
