@@ -2,7 +2,7 @@
 # Git Hook: pre-push
 # Barrière avant synchronisation vers origin : dépôt ENTIER.
 # 1. Scan gitleaks de l'historique complet (_common/detect-secrets.sh, mode history)
-# 2. Tests unitaires (timeout 5 min) via _common/run-tests.sh
+# 2. Tests unitaires (timeout 20 min) via _common/run-tests.sh
 # 3. Quality Gate complète (QUALITY_GATE_SCOPE=full sur .githooks/pre-commit)
 # Bloque le push à la première étape en échec.
 
@@ -43,7 +43,7 @@ fi
 
 # Étape 2 : tests unitaires
 echo ""
-echo -e "${BLUE}[2/3] Tests unitaires (timeout : 5 minutes)...${NC}"
+echo -e "${BLUE}[2/3] Tests unitaires (timeout : 20 minutes)...${NC}"
 if [ ! -f "$SCRIPTS_DIR/run-tests.sh" ]; then
     echo -e "${RED}❌ run-tests.sh introuvable${NC}"
     exit 1

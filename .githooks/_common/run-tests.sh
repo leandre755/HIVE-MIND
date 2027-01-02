@@ -1,7 +1,8 @@
 #!/bin/bash
 # Script to run fast unit tests
 # Automatically detects project type and executes appropriate test runner
-# Timeout: 5 minutes max to prevent hanging processes
+# Timeout: 20 minutes max to prevent hanging processes (the unit tests alone take
+# 3 to 12 minutes on a 2-core Windows laptop, depending on its load)
 
 set -e
 
@@ -11,9 +12,9 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-TEST_TIMEOUT=300  # 5 minutes
+TEST_TIMEOUT=1200  # 20 minutes
 
-echo -e "${BLUE}🧪 Running unit tests (timeout: 5 min)...${NC}"
+echo -e "${BLUE}🧪 Running unit tests (timeout: 20 min)...${NC}"
 
 # Detect project type based on files present
 if [ -f "package.json" ]; then
@@ -28,7 +29,7 @@ if [ -f "package.json" ]; then
             timeout $TEST_TIMEOUT $TEST_CMD 2>&1 || {
                 EXIT_CODE=$?
                 if [ $EXIT_CODE -eq 124 ]; then
-                    echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                    echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                     exit 1
                 else
                     echo -e "${RED}❌ Tests failed${NC}"
@@ -49,7 +50,7 @@ elif [ -f "pyproject.toml" ] || [ -f "setup.py" ] || [ -f "requirements.txt" ]; 
         timeout $TEST_TIMEOUT pytest -x --tb=short 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -60,7 +61,7 @@ elif [ -f "pyproject.toml" ] || [ -f "setup.py" ] || [ -f "requirements.txt" ]; 
         timeout $TEST_TIMEOUT python -m unittest discover -s . -p "test_*.py" 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -78,7 +79,7 @@ elif [ -f "pom.xml" ]; then
         timeout $TEST_TIMEOUT mvn test -q 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -96,7 +97,7 @@ elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
         timeout $TEST_TIMEOUT gradle test 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -114,7 +115,7 @@ elif [ -f "go.mod" ]; then
         timeout $TEST_TIMEOUT go test ./... 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -132,7 +133,7 @@ elif [ -f "Cargo.toml" ]; then
         timeout $TEST_TIMEOUT cargo test 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -150,7 +151,7 @@ elif [ -f ".sln" ]; then
         timeout $TEST_TIMEOUT dotnet test 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"
@@ -168,7 +169,7 @@ elif [ -f "composer.json" ]; then
         timeout $TEST_TIMEOUT phpunit 2>&1 || {
             EXIT_CODE=$?
             if [ $EXIT_CODE -eq 124 ]; then
-                echo -e "${RED}❌ Tests timed out (>5 min)${NC}"
+                echo -e "${RED}❌ Tests timed out (>20 min)${NC}"
                 exit 1
             else
                 echo -e "${RED}❌ Tests failed${NC}"

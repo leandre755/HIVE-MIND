@@ -109,6 +109,7 @@ En complément des 26 sous-systèmes, HIVE-MIND dispose d'un corpus de guides g�
 - **Ajouter et Configurer un Modèle IA :** [`how-to/ajouter_modele_ia.md`](./how-to/ajouter_modele_ia.md)
 - **Personnaliser la Persona & le Comportement de l'Agent :** [`how-to/personnaliser_persona.md`](./how-to/personnaliser_persona.md)
 - **Activer, Surveiller et Arrêter le Service d'Évaluation :** [`runtime/evaluation-service-howto.md`](./runtime/evaluation-service-howto.md)
+- **Activer les Contrôles Git sur un Clone :** [`how-to/activer-hooks-git-howto.md`](./how-to/activer-hooks-git-howto.md)
 - **Guide Stratégique du Choix des LLM :** [`how-to/guide-choisir-llm-harnais-agentique.docx`](./how-to/guide-choisir-llm-harnais-agentique.docx)
 
 ### 📜 3. Références Techniques Globales
