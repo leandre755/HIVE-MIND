@@ -40,6 +40,7 @@ import { extractErrorMessage } from '../utils/errorMessages.js';
 interface WaParticipant {
   id: string;
   jid?: string;
+  phoneNumber?: string;
   lid?: string;
   name?: string;
   notify?: string;
@@ -180,10 +181,10 @@ export const groupService = {
     try {
       const admins = waMetadata.participants
         .filter((p) => p.admin === 'admin' || p.admin === 'superadmin')
-        .map((p) => p.id);
+        .map((p) => p.phoneNumber || p.jid || p.id);
 
       const members: GroupMember[] = waMetadata.participants.map((p) => {
-        const realJid = p.jid || p.id;
+        const realJid = p.phoneNumber || p.jid || p.id;
         const lid = p.lid || (p.id.endsWith('@lid') ? p.id : null);
 
         if (realJid.endsWith('@s.whatsapp.net') && lid && this.userService) {

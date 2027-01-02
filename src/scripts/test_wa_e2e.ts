@@ -196,7 +196,7 @@ async function sendAndWaitForResponse(
     const receivedFiles: string[] = [];
     const messageListener = (upsert: { messages: proto.IWebMessageInfo[] }) => {
       for (const msg of upsert.messages) {
-        if (msg.key.remoteJid !== jid || msg.key.fromMe) continue;
+        if (msg.key?.remoteJid !== jid || msg.key?.fromMe) continue;
         const text = captureMessageText(msg);
         if (!shouldFilter(text) && text) {
           console.log(`\n[TEST-RUNNER] 📥 Received text:\n---\n${text}\n---`);

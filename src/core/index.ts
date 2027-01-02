@@ -3663,7 +3663,7 @@ ${textToCompress}`,
       action: string;
     };
 
-    if (['promote', 'demote', 'remove'].includes(action)) {
+    if (['promote', 'demote', 'remove', 'modify'].includes(action)) {
       await groupService.invalidateCache(groupId);
     }
 

@@ -110,7 +110,7 @@ async function sendAndWaitForResponse(
 
     const messageListener = (upsert: { messages: proto.IWebMessageInfo[] }) => {
       for (const msg of upsert.messages) {
-        if (msg.key.remoteJid === jid && !msg.key.fromMe) {
+        if (msg.key?.remoteJid === jid && !msg.key?.fromMe) {
           const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
           if (msg.message?.audioMessage) console.log('\n[TEST-RUNNER] 📥 Received Voice Note');
           else if (msg.message?.documentMessage)

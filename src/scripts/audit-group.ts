@@ -77,13 +77,13 @@ async function main() {
 
       // C. IDENTITÉS (JID vs LID)
       console.log('\nANALYSE DES IDs (Live):');
-      const hasJid = liveMeta.participants.some((p) => p.jid);
+      const hasJid = liveMeta.participants.some((p) => Boolean(p.phoneNumber));
       const hasLidInId = liveMeta.participants.some((p) => p.id.endsWith('@lid'));
       const realJids = liveMeta.participants.filter(
-        (p) => p.jid || p.id.includes('@s.whatsapp.net'),
+        (p) => Boolean(p.phoneNumber) || p.id.includes('@s.whatsapp.net'),
       ).length;
 
-      console.log(`  Champs 'jid' présents ? ${hasJid ? '✅ OUI' : '❌ NON'}`);
+      console.log(`  Champs 'phoneNumber' présents ? ${hasJid ? '✅ OUI' : '❌ NON'}`);
       console.log(`  Champs 'id' sont des LIDs ? ${hasLidInId ? '⚠️ OUI' : '❌ NON'}`);
       console.log(`  Vrais JIDs récupérables : ${realJids}/${liveCount}`);
 

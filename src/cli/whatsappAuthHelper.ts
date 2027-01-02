@@ -209,7 +209,9 @@ export function cleanupActiveSocket(socket: WASocket | null): void {
   try {
     socket.ev.removeAllListeners('creds.update');
     socket.ev.removeAllListeners('connection.update');
-    socket.end(undefined);
+    void Promise.resolve(socket.end(undefined)).catch(() => {
+      // Ignore async socket cleanup error
+    });
   } catch {
     // Ignore socket cleanup error
   }

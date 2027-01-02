@@ -19,8 +19,8 @@ jest.unstable_mockModule('fs', () => ({
       return 'System Template: {{CURRENT_CHANNEL}} | {{CURRENT_TIMESTAMP}} | {{USER_PASSPORT}} | {{SCRATCHPAD}} | {{ACTION_HISTORY}} | {{AGENT_NAME}} | {{AGENT_ROLE}} | {{LANGUAGE_STYLE}}';
     }
     return Reflect.apply(fsActual.readFileSync, fsActual, [
-      String(path),
-      (options as { encoding?: BufferEncoding })?.encoding,
+      path as Parameters<typeof fsActual.readFileSync>[0],
+      options as Parameters<typeof fsActual.readFileSync>[1],
     ]);
   }),
   existsSync: jest.fn((path: unknown) => {
@@ -28,7 +28,9 @@ jest.unstable_mockModule('fs', () => ({
     if (pathStr.includes('system.md')) {
       return true;
     }
-    return Reflect.apply(fsActual.existsSync, fsActual, [String(path)]);
+    return Reflect.apply(fsActual.existsSync, fsActual, [
+      path as Parameters<typeof fsActual.existsSync>[0],
+    ]);
   }),
 }));
 
