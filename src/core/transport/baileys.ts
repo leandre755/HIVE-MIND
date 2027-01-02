@@ -10,6 +10,8 @@ import {
   isRealMessage,
   type WAMessage,
   type GroupMetadata,
+  type GroupParticipant,
+  type ParticipantAction,
   type proto,
   type AuthenticationState,
   type AnyMessageContent,
@@ -353,7 +355,7 @@ class BaileysTransport extends EventEmitter {
     try {
       console.log("[Baileys] Nettoyage de l'ancienne connexion...");
       this._removeRegisteredListeners();
-      this.sock.end(new Error('Reconnecting'));
+      await this.sock.end(new Error('Reconnecting'));
       this.sock = null;
       await new Promise<void>((resolve) => setTimeout(resolve, 500));
     } catch (e: unknown) {
@@ -537,7 +539,7 @@ class BaileysTransport extends EventEmitter {
     if (msg.key.fromMe) return true;
 
     // Filtrage des messages de protocole/système
-    if (!isRealMessage(msg, this.sock?.user?.id ?? '')) return true;
+    if (!isRealMessage(msg)) return true;
 
     // Vérification de sécurité supplémentaire
     if (!msg.message) {
@@ -725,10 +727,17 @@ class BaileysTransport extends EventEmitter {
 
     this.sock.ev.on(
       'group-participants.update',
-      async (event: { id: string; participants: string[]; action: string }) => {
+      async (event: {
+        id: string;
+        participants: Array<GroupParticipant | string>;
+        action: ParticipantAction;
+      }) => {
+        const participantIds = event.participants.map((p) =>
+          typeof p === 'string' ? p : p.phoneNumber || p.id,
+        );
         const normalizedEvent: TransportGroupEvent = {
           groupId: event.id,
-          participants: event.participants,
+          participants: participantIds,
           action: event.action,
           timestamp: Date.now(),
         };
@@ -1009,7 +1018,7 @@ class BaileysTransport extends EventEmitter {
       if (!metadata || !metadata.participants) return false;
 
       const participant = metadata.participants.find(
-        (p: { id: string; admin?: string | null }) => p.id === userId,
+        (p: GroupParticipant) => p.id === userId || p.phoneNumber === userId,
       );
       return participant
         ? participant.admin === 'admin' || participant.admin === 'superadmin'
@@ -1516,7 +1525,7 @@ class BaileysTransport extends EventEmitter {
       this._removeRegisteredListeners();
 
       // 4. Fermer le socket proprement
-      this.sock.end(undefined);
+      await this.sock.end(undefined);
       this.sock = null;
 
       console.log('[Baileys] ✅ Connexion fermée proprement.');

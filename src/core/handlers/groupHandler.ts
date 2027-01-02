@@ -46,7 +46,7 @@ export class GroupHandler {
     const { groupId, participants, action } = event.data;
 
     // Invalider le cache Redis sur les événements critiques
-    if (['promote', 'demote', 'remove'].includes(action)) {
+    if (['promote', 'demote', 'remove', 'modify'].includes(action)) {
       await groupService.invalidateCache(groupId);
     }
 

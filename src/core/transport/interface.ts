@@ -38,6 +38,7 @@ export interface TransportGroupParticipant {
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   lid?: string;
+  phoneNumber?: string;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { downloadMediaMessage, type WAMessage, type proto } from '@whiskeysockets/baileys';
+import { downloadMediaMessage, type WAMessage } from '@whiskeysockets/baileys';
 import createPinoLogger from 'pino';
 import { resolveWithinRoot, safeMkdir, safeWriteFile, safeUnlink } from '../../../utils/safeFs.js';
 import { workingMemory } from '../../../services/workingMemory.js';
@@ -23,7 +23,7 @@ interface AudioTransportHost {
   container: ServiceContainer | null;
   groupService?: GroupSettingsReader | null;
   sock: {
-    updateMediaMessage: (message: proto.IWebMessageInfo) => Promise<proto.IWebMessageInfo>;
+    updateMediaMessage: (message: WAMessage) => Promise<WAMessage>;
     user?: { id?: string; lid?: string };
   } | null;
 }

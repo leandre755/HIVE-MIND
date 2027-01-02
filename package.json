@@ -81,6 +81,7 @@
     "proper-lockfile": "^4.1.2",
     "qrcode-terminal": "^0.12.0",
     "redis": "^6.4.0",
+    "sharp": "^0.35.0",
     "shell-quote": "^1.12.0",
     "simple-git": "^4.3.0",
     "strip-ansi": "^8.0.0",
@@ -136,8 +137,8 @@
   "allowScripts": {
     "@ffmpeg-installer/linux-x64@4.1.0": true,
     "@parcel/watcher@2.6.0": true,
-    "@whiskeysockets/baileys@6.7.24": true,
-    "agent-browser@0.43.0": true,
+    "@whiskeysockets/baileys@7.3.1": true,
+    "agent-browser@0.45.1": true,
     "bufferutil@4.1.0": true,
     "es5-ext@0.10.64": true,
     "esbuild@0.28.1": true,
